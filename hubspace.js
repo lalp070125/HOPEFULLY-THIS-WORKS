@@ -119,6 +119,33 @@ function statesOf(d) {
   return [];
 }
 
+// Supported white temperatures from the device's function definitions (best effort).
+function tempSupport(d) {
+  const fns = (d.description && d.description.functions) || d.functions || [];
+  const f = Array.isArray(fns) ? fns.find((x) => x && x.functionClass === 'color-temperature') : null;
+  const list = [];
+  let min = null;
+  let max = null;
+  if (f && Array.isArray(f.values)) {
+    f.values.forEach((v) => {
+      const n = parseInt(String(v && (v.name != null ? v.name : v.value)), 10);
+      if (Number.isFinite(n)) list.push(n);
+      const r = v && v.range;
+      if (r && Number.isFinite(Number(r.min)) && Number.isFinite(Number(r.max))) { min = Number(r.min); max = Number(r.max); }
+    });
+  }
+  if (list.length) { min = Math.min.apply(null, list); max = Math.max.apply(null, list); }
+  if (!(min >= 1000 && max <= 10000 && min < max)) { min = 2000; max = 6500; list.length = 0; }
+  return { list: list, min: min, max: max, fn: f };
+}
+
+// Writes temperatures in the same style the light reports them (4000K vs 4000).
+function fmtTemp(sample, n) {
+  if (typeof sample === 'number') return n;
+  const s = String(sample == null ? '' : sample);
+  return /^\d+$/.test(s) ? String(n) : n + 'K';
+}
+
 function toLight(d) {
   if (!d || (d.typeId && d.typeId !== 'metadevice.device')) return null;
   const dev = (d.description && d.description.device) || {};
@@ -126,10 +153,28 @@ function toLight(d) {
   if (cls !== 'light' || !d.id) return null;
   const states = statesOf(d);
   const find = (fc) => states.find((s) => s.functionClass === fc);
+  const inst = (s) => (s && s.functionInstance != null ? s.functionInstance : null);
   const power = find('power');
   const bright = find('brightness');
   const avail = find('available');
+  const tempS = find('color-temperature');
+  const colorS = find('color-rgb');
+  const modeS = find('color-mode');
   const n = Number(bright && bright.value);
+
+  const support = tempS ? tempSupport(d) : null;
+  const tn = tempS ? parseInt(String(tempS.value), 10) : NaN;
+
+  let color = null;
+  if (colorS && colorS.value && typeof colorS.value === 'object') {
+    const c = colorS.value['color-rgb'] || colorS.value;
+    const r = Number(c.r);
+    const g = Number(c.g);
+    const b = Number(c.b);
+    if ([r, g, b].every(Number.isFinite)) color = { r: Math.round(r), g: Math.round(g), b: Math.round(b) };
+  }
+  const mode = modeS && (modeS.value === 'color' || modeS.value === 'white') ? modeS.value : null;
+
   return {
     pub: {
       id: String(d.id),
@@ -138,10 +183,22 @@ function toLight(d) {
       brightness: bright && Number.isFinite(n) ? Math.round(n) : null,
       canDim: !!bright,
       available: avail ? avail.value !== false : true,
+      canTemp: !!tempS,
+      canColor: !!colorS,
+      temp: Number.isFinite(tn) ? tn : null,
+      tempMin: support ? support.min : null,
+      tempMax: support ? support.max : null,
+      color: color,
+      mode: mode,
     },
     // Reuse each light's own functionInstance names when sending commands.
-    power: power ? { functionClass: 'power', functionInstance: power.functionInstance == null ? null : power.functionInstance } : null,
-    bright: bright ? { functionClass: 'brightness', functionInstance: bright.functionInstance == null ? null : bright.functionInstance } : null,
+    power: power ? { functionClass: 'power', functionInstance: inst(power) } : null,
+    bright: bright ? { functionClass: 'brightness', functionInstance: inst(bright) } : null,
+    temp: tempS ? { functionClass: 'color-temperature', functionInstance: inst(tempS), sample: tempS.value, list: support.list, min: support.min, max: support.max } : null,
+    color: colorS ? { functionClass: 'color-rgb', functionInstance: inst(colorS) } : null,
+    mode: modeS ? { functionClass: 'color-mode', functionInstance: inst(modeS) } : null,
+    fn: support ? support.fn : null,
+    raw: { tempS: tempS, colorS: colorS, modeS: modeS },
   };
 }
 
@@ -346,12 +403,20 @@ class Hubspace {
     if (!Array.isArray(list)) throw fail('INVALID_RESPONSE', 'Device list was not a list');
     const map = new Map();
     list.map(toLight).filter(Boolean).forEach((l) => map.set(l.pub.id, l));
-    // Safe diagnostics (no tokens): which state names a light exposes when no on/off control is found.
+    // Safe diagnostics (no tokens): what each light exposes, logged once per light.
+    this._logged = this._logged || new Set();
     list.forEach((d) => {
       const l = toLight(d);
-      if (l && !l.power) {
+      if (!l || this._logged.has(l.pub.id)) return;
+      this._logged.add(l.pub.id);
+      if (!l.power) {
         console.log('Light without a power state:', l.pub.name, 'keys=' + Object.keys(d).join(','),
           'states=' + statesOf(d).map((s) => s.functionClass + '/' + s.functionInstance).join(','));
+      }
+      if (l.temp || l.color) {
+        console.log('Light color support:', l.pub.name,
+          'temp=' + JSON.stringify(l.raw.tempS), 'color=' + JSON.stringify(l.raw.colorS), 'mode=' + JSON.stringify(l.raw.modeS),
+          'tempFn=' + JSON.stringify(l.fn).slice(0, 400));
       }
     });
     this.cache = { at: Date.now(), map: map };
@@ -376,7 +441,27 @@ class Hubspace {
     if (typeof patch.on === 'boolean' && l.power) {
       values.push({ functionClass: l.power.functionClass, functionInstance: l.power.functionInstance, value: patch.on ? 'on' : 'off', lastUpdateTime: now });
     }
-    if (!values.length) throw fail('BAD_REQUEST', 'This light has no on/off control the app can use yet.');
+
+    // White temperature or color. Each one also switches the light's color mode.
+    let appliedTemp = null;
+    let appliedColor = null;
+    if (typeof patch.temperature === 'number' && l.temp) {
+      let k = Math.round(patch.temperature);
+      if (l.temp.list.length >= 2) {
+        k = l.temp.list.reduce((best, t) => (Math.abs(t - k) < Math.abs(best - k) ? t : best), l.temp.list[0]);
+      } else {
+        k = Math.max(l.temp.min, Math.min(l.temp.max, k));
+      }
+      appliedTemp = k;
+      if (l.mode) values.push({ functionClass: l.mode.functionClass, functionInstance: l.mode.functionInstance, value: 'white', lastUpdateTime: now });
+      values.push({ functionClass: l.temp.functionClass, functionInstance: l.temp.functionInstance, value: fmtTemp(l.temp.sample, k), lastUpdateTime: now });
+    } else if (patch.color && l.color) {
+      const c = patch.color;
+      appliedColor = { r: Math.round(c.r), g: Math.round(c.g), b: Math.round(c.b) };
+      if (l.mode) values.push({ functionClass: l.mode.functionClass, functionInstance: l.mode.functionInstance, value: 'color', lastUpdateTime: now });
+      values.push({ functionClass: l.color.functionClass, functionInstance: l.color.functionInstance, value: { 'color-rgb': appliedColor }, lastUpdateTime: now });
+    }
+    if (!values.length) throw fail('BAD_REQUEST', 'This light has no control the app can use for that yet.');
 
     const acct = await this._account();
     await this._api('PUT', '/v1/accounts/' + acct + '/metadevices/' + encodeURIComponent(id) + '/state', {
@@ -386,6 +471,8 @@ class Hubspace {
     // Apply what we sent to the cache so the next read matches.
     if (typeof patch.on === 'boolean') l.pub.on = patch.on;
     if (typeof patch.brightness === 'number' && l.bright) l.pub.brightness = Math.max(1, Math.min(100, Math.round(patch.brightness)));
+    if (appliedTemp != null) { l.pub.temp = appliedTemp; l.pub.mode = 'white'; l.temp.sample = fmtTemp(l.temp.sample, appliedTemp); }
+    if (appliedColor) { l.pub.color = appliedColor; l.pub.mode = 'color'; }
     this.cache.at = now;
     return l.pub;
   }

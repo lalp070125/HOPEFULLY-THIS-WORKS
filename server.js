@@ -101,6 +101,11 @@ async function handleApi(req, res, urlPath, query) {
       const patch = {};
       if (typeof body.on === 'boolean') patch.on = body.on;
       if (typeof body.brightness === 'number') patch.brightness = body.brightness;
+      if (typeof body.temperature === 'number' && body.temperature >= 1000 && body.temperature <= 10000) patch.temperature = body.temperature;
+      const c = body.color;
+      if (c && typeof c === 'object' && [c.r, c.g, c.b].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) {
+        patch.color = { r: c.r, g: c.g, b: c.b };
+      }
       const light = await hs.setLight(decodeURIComponent(m[1]), patch);
       return sendJson(res, 200, { light: light });
     }

@@ -12,7 +12,6 @@ const { ClaudeLog } = require('./claudelog');
 const { sendJson, sendHubspaceError } = require('./routes/common');
 const { UsageStore } = require('./usagestore');
 const { HealthStore } = require('./healthstore');
-const { ProjectStore } = require('./projectstore');
 const { WebPush } = require('./webpush');
 const { Alerts } = require('./alerts');
 const { Backups } = require('./backups');
@@ -68,7 +67,6 @@ const healthStore = new HealthStore({ file: path.join(path.dirname(sessionFile),
 const usageStore = new UsageStore({ file: path.join(path.dirname(sessionFile), 'claude-usage.json') });
 const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'claude-log.json') });
 
-const projects = new ProjectStore({ file: path.join(path.dirname(sessionFile), 'projects.json') });
 const passkeys = new Passkeys({ file: path.join(path.dirname(sessionFile), 'passkeys.json') });
 
 const backups = new Backups({
@@ -79,7 +77,6 @@ const backups = new Backups({
     'claude-log.json': () => claudeLog.reload(),
     'claude-usage.json': () => usageStore.reload(),
     'health.json': () => healthStore.reload(),
-    'projects.json': () => projects.reload(),
   },
 });
 backups.start();
@@ -159,10 +156,10 @@ const push = new WebPush({
   file: path.join(path.dirname(sessionFile), 'push.json'),
   subject: process.env.VAPID_SUBJECT || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'mailto:owner@localhost'),
 });
-const ctx = { push, hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, projects, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { push, hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'projects', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 

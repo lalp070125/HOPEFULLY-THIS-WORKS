@@ -242,7 +242,6 @@
       if (name === 'home') { render(); refreshQuick(); }
       if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
-      if (name === 'projects') pjLoad();
     });
   });
 
@@ -328,7 +327,6 @@
   $('cancelBtn').addEventListener('click', closeSheet);
   function dismiss() {
     if (promptResolve) finishPrompt(null);
-    else if (itemSheet.classList.contains('open')) pjClose();
     else if ($('widgetSheet').classList.contains('open')) closeWidgets();
     else if ($('settingsSheet').classList.contains('open')) closeSettings();
     else closeSheet();
@@ -1146,141 +1144,6 @@
     } else go();
     wmEl = t;
     return t;
-  }
-
-  // ---------- Projects: folders that hold entries (name, status, money, notes), saved on the server ----------
-  var pj = { folders: [] }, pjOpen = null, pjEdit = null, pjLoaded = false;
-  var PJ_STATUS = ['Watching', 'Bought', 'Repairing', 'Listed', 'Sold'];
-  var PJ_ICON = '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-  function pjMoney(n) { return (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US'); }
-  function pjProfit(it) { return it.sell != null && it.paid != null ? it.sell - it.paid - (it.repairs || 0) : null; }
-  function pjTotal(f) { var t = null; f.items.forEach(function (it) { var p = pjProfit(it); if (p != null && it.status === 'Sold') t = (t || 0) + p; }); return t; }
-  function pjId() { return Math.random().toString(36).slice(2, 10); }
-  function pjSave() {
-    api('/api/projects', { method: 'PUT', body: pj }).then(function (r) { if (r.status !== 200) toast('Could not save projects', '#ff3b30'); });
-  }
-  function pjFolder() { return pj.folders.filter(function (f) { return f.id === pjOpen; })[0] || null; }
-  function pjRender() {
-    var body = $('pjBody'), f = pjFolder();
-    body.textContent = '';
-    $('pjTop').hidden = !f;
-    if (!f) {
-      pjOpen = null;
-      $('pjTitle').textContent = 'Projects';
-      $('pjSub').textContent = pj.folders.length ? pj.folders.length + (pj.folders.length === 1 ? ' folder' : ' folders') : '';
-      var g = el('div', 'pj-folders');
-      pj.folders.forEach(function (fd) {
-        var b = el('button', 'pj-folder');
-        b.type = 'button';
-        var ic = el('div'); ic.innerHTML = PJ_ICON; b.appendChild(ic);
-        var tx = el('div');
-        tx.appendChild(el('div', 'fn', fd.name));
-        var tot = pjTotal(fd);
-        tx.appendChild(el('div', 'fs', fd.items.length + (fd.items.length === 1 ? ' entry' : ' entries') + (tot != null ? ' · ' + pjMoney(tot) + ' profit' : '')));
-        b.appendChild(tx);
-        b.addEventListener('click', function () { pjOpen = fd.id; pjRender(); window.scrollTo(0, 0); });
-        g.appendChild(b);
-      });
-      var nb = el('button', 'pj-folder new', '+ New folder');
-      nb.type = 'button';
-      nb.addEventListener('click', function () {
-        askInput({ title: 'New folder', hint: 'For example BajaMotors cars.', label: 'Folder name', ok: 'Create' }).then(function (v) {
-          if (!v) return;
-          var nf = { id: pjId(), name: v, items: [] };
-          pj.folders.push(nf); pjOpen = nf.id; pjSave(); pjRender();
-        });
-      });
-      g.appendChild(nb);
-      body.appendChild(g);
-      if (!getPin() && !pjLoaded) body.insertBefore(el('div', 'pj-empty', 'Enter your PIN on the Lights tab to load your folders.'), g);
-      return;
-    }
-    $('pjTitle').textContent = f.name;
-    var tot2 = pjTotal(f);
-    $('pjSub').textContent = f.items.length + (f.items.length === 1 ? ' entry' : ' entries') + (tot2 != null ? ' · sold profit ' + pjMoney(tot2) : '');
-    var add = el('button', 'pj-add', 'Add entry');
-    add.type = 'button';
-    add.addEventListener('click', function () { pjEditor(null); });
-    body.appendChild(add);
-    if (!f.items.length) body.appendChild(el('div', 'pj-empty', 'Nothing in this folder yet.'));
-    f.items.slice().sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); }).forEach(function (it) {
-      var r = el('button', 'pj-row');
-      r.type = 'button';
-      var rt = el('div', 'rt');
-      rt.appendChild(el('div', 'rn', it.name));
-      var rs = el('div', 'rs');
-      rs.appendChild(el('span', 'pj-badge ' + it.status, it.status));
-      rt.appendChild(rs);
-      r.appendChild(rt);
-      var p = pjProfit(it);
-      if (p != null) r.appendChild(el('div', 'rp ' + (p >= 0 ? 'good' : 'bad'), pjMoney(p)));
-      else if (it.sell != null) r.appendChild(el('div', 'rp', pjMoney(it.sell)));
-      r.addEventListener('click', function () { pjEditor(it); });
-      body.appendChild(r);
-    });
-  }
-  var itemSheet = $('itemSheet'), pjStatus = 'Watching';
-  function pjClose() { scrim.classList.remove('open'); itemSheet.classList.remove('open'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); pjEdit = null; }
-  function pjPaintStatus() {
-    var box = $('itStatus'); box.textContent = '';
-    PJ_STATUS.forEach(function (sname) {
-      var b = el('button', sname === pjStatus ? 'on' : '', sname);
-      b.type = 'button';
-      b.addEventListener('click', function () { pjStatus = sname; pjPaintStatus(); });
-      box.appendChild(b);
-    });
-  }
-  function pjEditor(it) {
-    pjEdit = it || { id: pjId(), isNew: true };
-    $('itTitle').textContent = it ? 'Edit entry' : 'New entry';
-    $('itName').value = it ? it.name : '';
-    $('itPaid').value = it && it.paid != null ? it.paid : '';
-    $('itRep').value = it && it.repairs != null ? it.repairs : '';
-    $('itSell').value = it && it.sell != null ? it.sell : '';
-    $('itNotes').value = it ? it.notes : '';
-    $('itDelete').style.visibility = it ? 'visible' : 'hidden';
-    pjStatus = it ? it.status : 'Watching';
-    pjPaintStatus();
-    scrim.classList.add('open'); itemSheet.classList.add('open');
-  }
-  function pjNum(id) { var v = $(id).value.replace(/[$,\s]/g, ''); if (v === '') return null; var n = Number(v); return isFinite(n) && n >= 0 ? n : null; }
-  itemSheet.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var f = pjFolder(), name = $('itName').value.trim();
-    if (!f || !pjEdit) return;
-    if (!name) { toast('Give it a name', '#ff3b30'); return; }
-    var rec = { id: pjEdit.id, name: name, status: pjStatus, paid: pjNum('itPaid'), repairs: pjNum('itRep'), sell: pjNum('itSell'), notes: $('itNotes').value.trim(), updated: Date.now() };
-    var i = f.items.map(function (x) { return x.id; }).indexOf(rec.id);
-    if (i >= 0) f.items[i] = rec; else f.items.push(rec);
-    pjClose(); pjSave(); pjRender();
-  });
-  $('itDelete').addEventListener('click', function () {
-    var f = pjFolder();
-    if (!f || !pjEdit) return;
-    if (!window.confirm('Delete "' + (pjEdit.name || 'this entry') + '"?')) return;
-    f.items = f.items.filter(function (x) { return x.id !== pjEdit.id; });
-    pjClose(); pjSave(); pjRender();
-  });
-  $('pjBack').addEventListener('click', function () { pjOpen = null; pjRender(); });
-  $('pjRename').addEventListener('click', function () {
-    var f = pjFolder(); if (!f) return;
-    askInput({ title: 'Rename folder', label: 'Folder name', value: f.name, ok: 'Rename' }).then(function (v) {
-      if (!v) return;
-      f.name = v; pjSave(); pjRender();
-    });
-  });
-  $('pjDel').addEventListener('click', function () {
-    var f = pjFolder(); if (!f) return;
-    if (!window.confirm('Delete the folder "' + f.name + '" and its ' + f.items.length + ' entries?')) return;
-    pj.folders = pj.folders.filter(function (x) { return x.id !== f.id; });
-    pjOpen = null; pjSave(); pjRender();
-  });
-  function pjLoad() {
-    if (!getPin() || (faceOn() && !memPin)) { pjRender(); return; }
-    api('/api/projects').then(function (r) {
-      if (r.status === 200 && r.data && Array.isArray(r.data.folders)) { pj = r.data; pjLoaded = true; }
-      pjRender();
-    });
   }
 
   // ---------- Gradient frame (original code, same look as Aceternity "Background Gradient") ----------

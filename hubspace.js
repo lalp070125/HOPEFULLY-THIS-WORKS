@@ -111,12 +111,20 @@ function codeFromLocation(loc) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- light mapping ---------- */
+// The device list has been seen with states under "states" and under "state.values".
+function statesOf(d) {
+  if (Array.isArray(d.states)) return d.states;
+  if (d.state && Array.isArray(d.state.values)) return d.state.values;
+  if (Array.isArray(d.state)) return d.state;
+  return [];
+}
+
 function toLight(d) {
   if (!d || (d.typeId && d.typeId !== 'metadevice.device')) return null;
   const dev = (d.description && d.description.device) || {};
   const cls = dev.deviceClass || d.deviceClass;
   if (cls !== 'light' || !d.id) return null;
-  const states = Array.isArray(d.states) ? d.states : [];
+  const states = statesOf(d);
   const find = (fc) => states.find((s) => s.functionClass === fc);
   const power = find('power');
   const bright = find('brightness');
@@ -338,6 +346,14 @@ class Hubspace {
     if (!Array.isArray(list)) throw fail('INVALID_RESPONSE', 'Device list was not a list');
     const map = new Map();
     list.map(toLight).filter(Boolean).forEach((l) => map.set(l.pub.id, l));
+    // Safe diagnostics (no tokens): which state names a light exposes when no on/off control is found.
+    list.forEach((d) => {
+      const l = toLight(d);
+      if (l && !l.power) {
+        console.log('Light without a power state:', l.pub.name, 'keys=' + Object.keys(d).join(','),
+          'states=' + statesOf(d).map((s) => s.functionClass + '/' + s.functionInstance).join(','));
+      }
+    });
     this.cache = { at: Date.now(), map: map };
     return this._publicList();
   }
@@ -360,7 +376,7 @@ class Hubspace {
     if (typeof patch.on === 'boolean' && l.power) {
       values.push({ functionClass: l.power.functionClass, functionInstance: l.power.functionInstance, value: patch.on ? 'on' : 'off', lastUpdateTime: now });
     }
-    if (!values.length) throw fail('BAD_REQUEST', 'Nothing to change');
+    if (!values.length) throw fail('BAD_REQUEST', 'This light has no on/off control the app can use yet.');
 
     const acct = await this._account();
     await this._api('PUT', '/v1/accounts/' + acct + '/metadevices/' + encodeURIComponent(id) + '/state', {

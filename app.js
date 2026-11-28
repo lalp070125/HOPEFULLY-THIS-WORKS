@@ -813,6 +813,18 @@
     return r;
   }
 
+  // Tap the lamp itself to switch the selected light on or off
+  (function () {
+    var hero = document.querySelector('.lv-hero');
+    if (!hero) return;
+    hero.style.cursor = 'pointer';
+    hero.addEventListener('click', function () {
+      var l = lights.filter(function (x) { return x.id === selId; })[0];
+      if (!l || !l.available) return;
+      setLight(l.id, { on: !l.on });
+    });
+  })();
+
   async function loadLights(opts) {
     opts = opts || {};
     if (lightsLoading) return;

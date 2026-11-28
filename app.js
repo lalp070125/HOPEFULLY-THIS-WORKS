@@ -1414,14 +1414,13 @@
     } });
     list.push({ id: 'agents', zone: 'fav', name: 'Agents', build: function () {
       var c = agCounts(), live = c.working + c.waiting, total = agentList.length;
-      var t = tile('fv purple rg', function () { goTab('projects'); });
+      var t = tile('fv purple rg ag-pill', function () { goTab('projects'); });
       dotGlow(t, c.waiting ? [255, 140, 30] : c.working ? [47, 209, 88] : [150, 150, 160], { intensity: total ? 0.5 + 0.5 * Math.min(1, live / Math.max(1, total)) : 0.35 });
-      var b = el('div');
-      b.appendChild(el('div', 'tl', 'Claude'));
-      b.appendChild(el('div', 'tt', 'Agents'));
-      t.appendChild(b);
-      t.appendChild(el('div', 'ts', total ? c.working + ' working' + (c.waiting ? ' \u00b7 ' + c.waiting + ' waiting' : '') : (getPin() ? 'None reporting' : 'Tap to open')));
       t.appendChild(ringArt(total ? c.working / total * 100 : 0, String(c.working), '#ffffff'));
+      var b = el('div', 'ag-pt');
+      b.appendChild(el('div', 'tt', 'Agents'));
+      b.appendChild(el('div', 'ts', total ? c.working + ' working' + (c.waiting ? ' \u00b7 ' + c.waiting + ' waiting on you' : '') + (c.done ? ' \u00b7 ' + c.done + ' done' : '') : (getPin() ? 'None reporting' : 'Tap to open')));
+      t.appendChild(b);
       return t;
     } });
     list.push({ id: 'map', zone: 'fav', name: 'World map', build: function () { return worldMapTile(); } });

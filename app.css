@@ -587,3 +587,10 @@ html.set-open #settingsSheet { bottom: calc(var(--bar-b) + 70px + 12px); max-hei
 .ag-empty { padding: 20px 4px; font-size: 17px; line-height: 1.4; color: var(--muted); }
 .ag-hint { margin-top: 16px; padding: 14px 16px; border-radius: 20px; background: var(--pill); font-size: 14px; line-height: 1.4; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .ag-dot.working { animation: none; } }
+
+/* Agents tile on Home: a long pill */
+.tile.ag-pill { grid-column: 1 / -1; height: 84px; border-radius: 999px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px; padding: 0 28px 0 16px; }
+.tile.ag-pill .ring-wrap { position: relative; top: auto; right: auto; flex: 0 0 auto; width: 54px; height: 54px; }
+.tile.ag-pill .ag-pt { min-width: 0; }
+.tile.ag-pill .tt { font-size: 22px; line-height: 1.1; }
+.tile.ag-pill .ts { margin-top: 3px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

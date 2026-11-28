@@ -362,6 +362,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .wx-h2 { grid-column: 1 / -1; margin: 14px 4px 0; font-size: 22px; font-weight: 400; letter-spacing: -0.3px; }
 .wx-av .tt { max-width: none; display: flex; align-items: center; gap: 10px; }
 .wx-cat { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; color: #111; background: #9a9aa0; }
+.wx-old { font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 999px; color: #111; background: #f0b45a; margin-left: 6px; }
 .wx-cat.VFR { background: #5fd48a; } .wx-cat.MVFR { background: #6fb0ff; } .wx-cat.IFR { background: #ff6a5c; } .wx-cat.LIFR { background: #d98bff; }
 .wx-raw { margin-top: 10px; padding: 12px 14px; border-radius: 18px; background: rgba(255,255,255,.07); font: 12.5px/1.45 ui-monospace, Menlo, monospace; color: #d8d8dc; overflow-wrap: anywhere; white-space: pre-wrap; }
 .wx-note { grid-column: 1 / -1; font-size: 13px; color: var(--muted); padding: 0 6px; }

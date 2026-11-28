@@ -26,7 +26,7 @@ If your Hubspace account has a login code, the app asks for the code the first t
 
 On/off, brightness, white temperature, color and daily schedules are supported. Anyone with the link still needs `APP_PIN`.
 
-`WEATHER_LAT`, `WEATHER_LON`, `WEATHER_NAME`, `AVIATION_STATIONS` (all optional) | Weather location (default Mexicali) and the airports shown on the weather page (default `MMML,KCXL,KIPL,KNYL,KSAN`).
+`WEATHER_LAT`, `WEATHER_LON`, `WEATHER_NAME`, `AVIATION_STATIONS`, `AVIATION_BACKUP` (all optional) | Weather location (default Mexicali), the airports shown on the weather page (default `MMML,KCXL,KIPL,KNYL,KSAN`) and spare airports that appear only when a main one has no fresh report (default `KNJK,KYUM,MMTJ,KTRM,MMPE`).
 `RAILWAY_API_TOKEN` (optional) | Optional. A Railway account token (Account settings → Tokens). Turns the Railway spend tile from an estimate into your real usage. `RAILWAY_WORKSPACE_ID` is optional if you have more than one workspace.
 `SCHEDULE_TZ` (optional): time zone for light schedules | Optional. Time zone for light schedules (default `America/Tijuana`, Pacific). Schedules are saved next to the session file on the volume.
 

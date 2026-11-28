@@ -9,6 +9,7 @@ const https = require('https');
 const http = require('http');
 
 const CACHE_MS = 10 * 60 * 1000;
+const OLD_MS = 3 * 60 * 60 * 1000; // a METAR older than this counts as out of date
 const FORECAST = process.env.OPEN_METEO_URL || 'https://api.open-meteo.com/v1/forecast';
 const AIR = process.env.OPEN_METEO_AQ_URL || 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const AVWX = process.env.AVWX_URL || 'https://aviationweather.gov/api/data';
@@ -60,6 +61,7 @@ class Weather {
     this.name = opts.name;
     this.tz = opts.tz;
     this.stations = opts.stations;
+    this.backups = (opts.backups || []).filter((x) => !opts.stations.includes(x)); // spare airports, shown only when a main one has no fresh report
     this.cache = null;
     this.busy = null;
   }
@@ -108,7 +110,8 @@ class Weather {
   }
 
   async _aviation() {
-    const ids = this.stations.join(',');
+    const all = this.stations.concat(this.backups);
+    const ids = all.join(',');
     const [metars, tafs] = await Promise.all([
       getJson(AVWX + '/metar?format=json&ids=' + encodeURIComponent(ids)),
       getJson(AVWX + '/taf?format=json&ids=' + encodeURIComponent(ids)).catch(() => []),
@@ -117,21 +120,27 @@ class Weather {
     (Array.isArray(tafs) ? tafs : []).forEach((t) => { if (t && t.icaoId && t.rawTAF) tafBy[t.icaoId] = String(t.rawTAF); });
     const byId = {};
     (Array.isArray(metars) ? metars : []).forEach((m) => { if (m && m.icaoId && !byId[m.icaoId]) byId[m.icaoId] = m; }); // newest first
-    return this.stations.map((id) => {
+    const one = (id) => {
       const m = byId[id];
       if (!m) return { id, missing: true, taf: tafBy[id] || null };
       const clouds = (m.clouds || []).map((c) => ({ cover: c.cover, baseFt: num(c.base) }));
       const visSm = num(m.visib);
       const tempC = num(m.temp);
       const altim = num(m.altim);
+      const obsTime = num(m.obsTime) ? num(m.obsTime) * 1000 : null;
       return {
-        id, name: m.name || null, obsTime: num(m.obsTime) ? num(m.obsTime) * 1000 : null, raw: m.rawOb || null, taf: tafBy[id] || null,
+        id, name: m.name || null, obsTime, old: obsTime != null && Date.now() - obsTime > OLD_MS, raw: m.rawOb || null, taf: tafBy[id] || null,
         cat: m.fltCat || category(visSm, clouds),
         tempC, dewC: num(m.dewp), windDir: num(m.wdir), windVar: String(m.wdir) === 'VRB', windKt: num(m.wspd), gustKt: num(m.wgst),
         visSm, altimHpa: altim, clouds, wx: m.wxString || null,
         alt: altitudes(tempC, altim, num(m.elev)),
       };
-    });
+    };
+    const main = this.stations.map(one);
+    const needSpare = main.some((a) => a.missing || a.old);
+    // Spares: only airports with a fresh report, and only returned when a main airport is missing or old.
+    const spare = needSpare ? this.backups.map(one).filter((a) => !a.missing && !a.old) : [];
+    return { main, spare };
   }
 
   async _load() {
@@ -142,6 +151,7 @@ class Weather {
       const k = jobs[i][0];
       if (r.status === 'fulfilled') {
         if (k === 'forecast') Object.assign(out, r.value);
+        else if (k === 'aviation') { out.aviation = r.value.main; out.aviationSpare = r.value.spare; }
         else out[k] = r.value;
       } else { out.errors[k] = r.reason && r.reason.message || 'failed'; }
     });

@@ -68,6 +68,25 @@
     fill.style.height = pct + '%';
   }
 
+  function stripRow(label, e, blue) {
+    var r = el('div', 'us-row');
+    r.appendChild(el('span', 'us-l', label));
+    var bar = el('div', 'us-bar' + (blue ? ' blue' : '') + (e.pct >= ALERT_AT ? ' hot' : ''));
+    var f = document.createElement('i'); f.style.width = Math.max(2, Math.min(100, e.pct)) + '%';
+    bar.appendChild(f); r.appendChild(bar);
+    var v = el('span', 'us-v', Math.round(e.pct) + '%');
+    v.appendChild(el('span', '', ' \u00b7 ' + (e.left > 0 ? partsText(parts(e.left)) : 'reset')));
+    r.appendChild(v);
+    return r;
+  }
+  function renderStrip(s, w) {
+    var b = $('usageStrip');
+    if (!b) return;
+    b.textContent = '';
+    b.appendChild(stripRow('Session', s, false));
+    b.appendChild(stripRow('Weekly', w, true));
+  }
+
   function render() {
     var s = effective(state.sessionPct, state.sessionResetAt);
     var w = effective(state.weeklyPct, state.weeklyResetAt);
@@ -83,6 +102,7 @@
     $('cardWeekSub').textContent = w.left > 0 ? 'Resets in ' + partsText(parts(w.left)) : 'Reset. Enter new numbers.';
 
     $('badge').hidden = Math.max(s.pct, w.pct) < ALERT_AT;
+    renderStrip(s, w);
 
     if (gaugesLive) {
       setGauge($('fillSess'), $('lblSess'), s.pct);
@@ -209,6 +229,7 @@
   function changed(a) { return a.some(function (id) { return $(id).value.trim() !== orig[id]; }); }
 
   $('addBtn').addEventListener('click', openSheet);
+  $('usageStrip').addEventListener('click', openSheet);
   $('cancelBtn').addEventListener('click', closeSheet);
   function dismiss() {
     if (promptResolve) finishPrompt(null);
@@ -744,10 +765,75 @@
   function openLight(id) { selId = id; try { localStorage.setItem(SEL_KEY, selId); } catch (e) {} goTab('lights'); }
 
   // Every Home widget: { id, name (for the picker), build() -> tile }
+  function ringArt(pct, label, color) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var w = el('div', 'ring-wrap');
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 100 100');
+    var C = 2 * Math.PI * 40;
+    var tr = document.createElementNS(NS, 'circle'); tr.setAttribute('class', 'rt'); tr.setAttribute('cx', '50'); tr.setAttribute('cy', '50'); tr.setAttribute('r', '40');
+    var pr = document.createElementNS(NS, 'circle'); pr.setAttribute('class', 'rp'); pr.setAttribute('cx', '50'); pr.setAttribute('cy', '50'); pr.setAttribute('r', '40');
+    pr.setAttribute('stroke', color);
+    pr.setAttribute('stroke-dasharray', C.toFixed(1));
+    pr.setAttribute('stroke-dashoffset', (C * (1 - Math.max(0, Math.min(100, pct)) / 100)).toFixed(1));
+    svg.appendChild(tr); svg.appendChild(pr); w.appendChild(svg);
+    w.appendChild(el('div', 'rv', label));
+    return w;
+  }
+
   function widgetList() {
     var list = [];
     var onN = lights.filter(function (l) { return l.on && l.available; }).length;
     var avail = lights.filter(function (l) { return l.available; }).length;
+
+    list.push({ id: 'weather', name: 'Weather', build: function () {
+      var d = lastWeather;
+      var heat = heatNow();
+      var t = tile('hero' + (heat && heat.hot ? ' hot' : ''), openWeather);
+      if (!(d && d.current)) {
+        t.appendChild(el('div', 'tl', 'Weather'));
+        t.appendChild(el('div', 'tt', 'Tap to open'));
+        return t;
+      }
+      var top = el('div', 'hero-top');
+      var left = el('div');
+      left.appendChild(el('div', 'tl', d.place));
+      left.appendChild(el('div', 'hero-t' + (heat && heat.hot ? ' slow' : ''), tdeg(d.current.temp)));
+      var f = d.daily && d.daily[0];
+      left.appendChild(el('div', 'hero-s', wxKind(d.current.code)[0] + (f ? ' \u00b7 H ' + tdeg(f.max) + ' L ' + tdeg(f.min) : '')));
+      top.appendChild(left);
+      top.appendChild(wxIcon(d.current.code, d.current.isDay, 'hero-ic'));
+      t.appendChild(top);
+      var hrs = (d.hourly || []).slice(0, 13).filter(function (h) { return h.temp != null; });
+      var read = el('div', 'hero-read', heat && heat.hot && heat.at ? 'Feels ' + tdeg(heat.peak) + ' around ' + h12(heat.at) : 'Drag across the chart for each hour');
+      if (hrs.length > 2) {
+        var W = 320, H = 86, pad = 8;
+        var lo = Math.min.apply(null, hrs.map(function (h) { return h.temp; })), hi = Math.max.apply(null, hrs.map(function (h) { return h.temp; }));
+        var span = Math.max(1, hi - lo);
+        var xs = function (i) { return pad + i * (W - 2 * pad) / (hrs.length - 1); };
+        var ys = function (v) { return H - 14 - (v - lo) / span * (H - 30); };
+        var NS = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('class', 'hero-chart'); svg.setAttribute('preserveAspectRatio', 'none');
+        var path = document.createElementNS(NS, 'path'); path.setAttribute('class', 'hl');
+        path.setAttribute('d', hrs.map(function (h, i) { return (i ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(h.temp).toFixed(1); }).join(''));
+        var gl = document.createElementNS(NS, 'line'); gl.setAttribute('class', 'hg'); gl.setAttribute('y1', '4'); gl.setAttribute('y2', String(H - 4)); gl.style.display = 'none';
+        var dot = document.createElementNS(NS, 'circle'); dot.setAttribute('class', 'hd'); dot.setAttribute('r', '5'); dot.style.display = 'none';
+        svg.appendChild(path); svg.appendChild(gl); svg.appendChild(dot);
+        var scrub = function (e) {
+          var r = svg.getBoundingClientRect();
+          var i = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (hrs.length - 1));
+          gl.setAttribute('x1', xs(i)); gl.setAttribute('x2', xs(i)); gl.style.display = '';
+          dot.setAttribute('cx', xs(i)); dot.setAttribute('cy', ys(hrs[i].temp)); dot.style.display = '';
+          read.textContent = (i === 0 ? 'Now' : h12(hrs[i].t)) + ' \u00b7 ' + tdeg(hrs[i].temp) + (hrs[i].rain >= 20 ? ' \u00b7 rain ' + hrs[i].rain + '%' : '');
+        };
+        svg.addEventListener('pointerdown', scrub);
+        svg.addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'touch') scrub(e); });
+        svg.addEventListener('click', function (e) { e.stopPropagation(); }); // taps on the chart scrub, they do not open the page
+        t.appendChild(svg);
+      }
+      t.appendChild(read);
+      return t;
+    } });
 
     list.push({ id: 'all', name: 'All lights', build: function () {
       var t = tile('', function () { goTab('lights'); });
@@ -776,7 +862,7 @@
     var nx = nextChange();
     list.push({ id: 'next', name: 'Next schedule', build: function () {
       var lt = nx && lights.filter(function (x) { return x.id === nx.id; })[0];
-      var t = tile('', function () { if (nx) openLight(nx.id); else goTab('lights'); });
+      var t = tile('cp', function () { if (nx) openLight(nx.id); else goTab('lights'); });
       var sb = el('div');
       sb.appendChild(el('div', 'tl', 'Next schedule'));
       sb.appendChild(el('div', 'tt', nx ? displayName(nx.id, lt && lt.name) + ' ' + nx.edge : 'None set'));
@@ -789,7 +875,7 @@
     } });
 
     list.push({ id: 'hours', name: 'Lights on today', build: function () {
-      var t = tile('', function () { goTab('stats'); });
+      var t = tile('cp', function () { goTab('stats'); });
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Today'));
       b.appendChild(el('div', 'tt', 'Lights on'));
@@ -803,7 +889,7 @@
     } });
 
     list.push({ id: 'server', name: 'Server', build: function () {
-      var t = tile('', function () { goTab('stats'); });
+      var t = tile('cp', function () { goTab('stats'); });
       var sbox = el('div');
       sbox.appendChild(el('div', 'tl', 'Stats'));
       sbox.appendChild(el('div', 'tt', 'Server'));
@@ -818,57 +904,33 @@
     } });
 
     list.push({ id: 'railway', name: 'Railway spend', build: function () {
-      var t = tile('', function () { goTab('stats'); });
+      var t = tile('rg', function () { goTab('stats'); });
+      var r = lastServer && lastServer.railway;
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Railway'));
       b.appendChild(el('div', 'tt', 'Spend'));
       t.appendChild(b);
-      var v = el('div');
-      var r = lastServer && lastServer.railway;
-      if (r) {
-        v.appendChild(el('div', 'tv' + (r.used / r.included * 100 >= ALERT_AT ? ' slow' : ''), money(r.used)));
-        v.appendChild(el('div', 'ts', railSub(r)));
-      } else v.appendChild(el('div', 'ts', 'Tap to open'));
-      t.appendChild(v);
-      return t;
-    } });
-
-    list.push({ id: 'weather', name: 'Weather', build: function () {
-      var t = tile('', openWeather);
-      var b = el('div');
-      var d = lastWeather;
-      b.appendChild(el('div', 'tl', d ? d.place : 'Weather'));
-      b.appendChild(el('div', 'tt', 'Weather'));
-      t.appendChild(b);
-      var v = el('div');
-      if (d && d.current) {
-        var heat = heatNow();
-        v.appendChild(el('div', 'tv' + (heat && heat.hot ? ' slow' : ''), tdeg(d.current.temp)));
-        var f = d.daily && d.daily[0];
-        v.appendChild(el('div', 'ts', wxKind(d.current.code)[0] + (f ? ' \u00b7 H ' + tdeg(f.max) : '')));
-      } else v.appendChild(el('div', 'ts', 'Tap to open'));
-      t.appendChild(v);
+      t.appendChild(el('div', 'ts', r ? railSub(r) : 'Tap to open'));
+      var pct = r ? r.used / r.included * 100 : 0;
+      t.appendChild(ringArt(pct, r ? money(r.used) : '–', pct >= ALERT_AT ? '#ff8a5c' : '#6fb0ff'));
       return t;
     } });
 
     list.push({ id: 'health', name: 'Apple Watch health', build: function () {
-      var t = tile('', function () { goTab('stats'); });
+      var t = tile('rg', function () { goTab('stats'); });
+      var h = healthToday();
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Today'));
       b.appendChild(el('div', 'tt', 'Steps'));
       t.appendChild(b);
-      var v = el('div');
-      var h = healthToday();
-      if (h && h.steps != null) {
-        v.appendChild(el('div', 'tv', nfmt(h.steps)));
-        v.appendChild(el('div', 'ts', h.restingHR != null ? 'resting ' + Math.round(h.restingHR) + ' bpm' : 'of ' + nfmt(STEP_GOAL)));
-      } else v.appendChild(el('div', 'ts', lastHealth ? 'No data yet today' : 'Tap to open'));
-      t.appendChild(v);
+      t.appendChild(el('div', 'ts', h && h.steps != null ? (h.restingHR != null ? 'of ' + nfmt(STEP_GOAL) + ' \u00b7 resting ' + Math.round(h.restingHR) + ' bpm' : 'of ' + nfmt(STEP_GOAL) + ' steps') : (lastHealth ? 'No data yet' : 'Tap to open')));
+      var pct = h && h.steps != null ? h.steps / STEP_GOAL * 100 : 0;
+      t.appendChild(ringArt(pct, h && h.steps != null ? nfmt(h.steps) : '–', '#ff6f91'));
       return t;
     } });
 
     list.push({ id: 'clog', name: 'Claude log', build: function () {
-      var t = tile('', function () { goTab('stats'); });
+      var t = tile('cp', function () { goTab('stats'); });
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Claude'));
       b.appendChild(el('div', 'tt', 'Log'));

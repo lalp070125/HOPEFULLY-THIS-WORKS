@@ -49,3 +49,5 @@ Weather widgets (Home weather tile, Weather page hero, Wind, UV and Air quality 
 The Welcome to Jarvis screen plays once per app launch, right after the first successful login (Face ID or PIN), not before it. The Steps tile uses the same dotted glow in purple.
 
 Top bar order: Edit widgets (the + tile on Home) has up/down arrows next to each top-bar item (Lights, Claude, Railway, Server, Claude log). The order is saved in this browser (`claude-usage-chiporder`). "Show all widgets" in Settings also resets the order. The Steps tile's dots run at 50% with no steps and reach full brightness at the 10,000 goal.
+
+Status dots (top bar): the Lights chip has a dot, green when any light is on and red when all are off. The Server chip's dot comes from a ping to `/healthz` every 30 seconds while Home is open (not counted in the request stats): green = answered in under 1.5 s, yellow = slow, red = no answer (the chip then says "Offline").

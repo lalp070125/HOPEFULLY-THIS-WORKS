@@ -1097,8 +1097,9 @@
     return s;
   }
 
-  function chip(icon, name, sub, state, onTap) {
+  function chip(icon, name, sub, state, onTap, dot) {
     var c = el('div', 'chip' + (state ? ' ' + state : ''));
+    if (dot) { var hd = el('i', 'hd ' + dot); hd.setAttribute('aria-hidden', 'true'); c.appendChild(hd); }
     c.addEventListener('click', onTap);
     var ci = el('div', 'ci'); ci.appendChild(uiIcon(icon));
     c.appendChild(ci);
@@ -1141,7 +1142,7 @@
 
     // ----- chips (zone 'chip'): tap to jump to the page -----
     list.push({ id: 'all', zone: 'chip', name: 'Lights summary', build: function () {
-      return chip('bulb', 'Lights', onN + ' of ' + lights.length + ' on', onN > 0 ? 'on' : '', function () { goTab('lights'); });
+      return chip('bulb', 'Lights', onN + ' of ' + lights.length + ' on', onN > 0 ? 'on' : '', function () { goTab('lights'); }, lights.length ? (onN > 0 ? 'ok' : 'off') : '');
     } });
     list.push({ id: 'usage', zone: 'chip', name: 'Claude usage', build: function () {
       var s = effective(state.sessionPct, state.sessionResetAt), w = effective(state.weeklyPct, state.weeklyResetAt);
@@ -1153,7 +1154,8 @@
     } });
     list.push({ id: 'server', zone: 'chip', name: 'Server', build: function () {
       var sub = lastServer ? (lastServer.errors > 0 ? lastServer.errors + (lastServer.errors === 1 ? ' error' : ' errors') : 'Healthy · ' + dur(lastServer.uptimeSec)) : 'Tap to open';
-      return chip('server', 'Server', sub, lastServer && lastServer.errors > 0 ? 'hot' : '', function () { goTab('stats'); });
+      if (srvPing && srvPing.state === 'off') sub = 'Offline';
+      return chip('server', 'Server', sub, lastServer && lastServer.errors > 0 ? 'hot' : '', function () { goTab('stats'); }, srvPing ? srvPing.state : '');
     } });
     list.push({ id: 'clog', zone: 'chip', name: 'Claude log', build: function () {
       return chip('chat', 'Claude log', lastLog ? lastLog.total + (lastLog.total === 1 ? ' entry' : ' entries') : 'Tap to open', '', function () { goTab('stats'); });
@@ -2035,21 +2037,39 @@
   }
 
   var tilePoll = null;
+  // Server health dot: ping the public /healthz (not counted in the request stats). green = fast, yellow = slow, red = no answer
+  var srvPing = null;
+  async function pingServer() {
+    var t0 = Date.now(), st = 'off', ms = 0, to = null;
+    try {
+      var ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (ac) to = setTimeout(function () { ac.abort(); }, 8000);
+      var r = await fetch('/healthz', { cache: 'no-store', signal: ac ? ac.signal : undefined });
+      ms = Date.now() - t0;
+      st = r.ok ? (ms > 1500 ? 'lag' : 'ok') : 'off';
+    } catch (e) { st = 'off'; }
+    if (to) clearTimeout(to);
+    var changed = !srvPing || srvPing.state !== st;
+    srvPing = { state: st, ms: ms };
+    if (changed && lights.length) renderQuick();
+  }
+
   function startTilePoll() {
     clearInterval(tilePoll);
     tilePoll = setInterval(function () {
       if (document.hidden) return;
-      if ($('view-home').classList.contains('active')) refreshQuick();
+      if ($('view-home').classList.contains('active')) { refreshQuick(); pingServer(); }
       if ($('view-stats').classList.contains('active')) loadServer();
       pullUsage();
       if (Date.now() - lastWxAt > 5 * 60 * 1000 && ($('view-home').classList.contains('active') || $('view-weather').classList.contains('active'))) loadWeather(false);
     }, 30000);
   }
   renderQuick();
+  pingServer();
   renderStats(getPin() ? undefined : null);
   pullUsage();
   loadWeather(false);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) pullUsage(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { pullUsage(); pingServer(); } });
   refreshQuick().then(function () { loadServer(); });
   startTilePoll();
 

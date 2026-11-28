@@ -424,7 +424,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 /* Home v3: chips, favorites, camera, lights with sliders */
 .chips { display: flex; gap: 10px; overflow-x: auto; padding: 18px 22px 0; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: 0 0 120px; height: 128px; box-sizing: border-box; border-radius: 28px; padding: 14px; background: #1b1b1d; color: #f5f5f7; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.chip { position: relative; flex: 0 0 120px; height: 128px; box-sizing: border-box; border-radius: 28px; padding: 14px; background: #1b1b1d; color: #f5f5f7; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chip .ci { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.1); display: grid; place-items: center; }
 .chip .ci svg, .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chip .cn { font-size: 17px; line-height: 1.15; }
@@ -530,3 +530,9 @@ input, select, textarea { font-size: max(16px, 1em); } /* iOS zooms into smaller
 .wmv { display: inline-flex; gap: 6px; flex: none; }
 .wmv button { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--pill); color: var(--text); font: inherit; font-size: 18px; line-height: 1; }
 .wmv button:disabled { opacity: 0.3; }
+
+/* Status dot, top right of a top-bar chip */
+.chip .hd { position: absolute; top: 13px; right: 13px; width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0,0,0,0.28); }
+.chip .hd.ok { background: #2fd158; }
+.chip .hd.lag { background: #ffcc1a; }
+.chip .hd.off { background: #ff3b30; }

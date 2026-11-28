@@ -242,7 +242,7 @@ html.lights-active .sbfade { display: none !important; }
 
 /* The lamp: everything here reads --lamp-rgb (color) and --glow (brightness) so it reacts live */
 /* stacking inside the stage: lamp at the back, text and controls always in front of it */
-.lv-hero { position: relative; z-index: 0; margin-top: 2px; pointer-events: none; }
+.lv-hero { position: relative; z-index: 0; margin-top: 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .lv-title, .lv-sub, .lv-quick, .lv-card { position: relative; z-index: 2; }
 .lamp { display: block; width: 100%; max-width: 250px; height: auto; margin: 0 auto; overflow: visible; }
 .lamp path, .lamp ellipse, .lamp rect { stroke: none; }

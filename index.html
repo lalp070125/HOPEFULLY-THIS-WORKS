@@ -1349,6 +1349,22 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       return t;
     } });
 
+    list.push({ id: 'railway', name: 'Railway spend', build: function () {
+      var t = tile('', function () { goTab('stats'); });
+      var b = el('div');
+      b.appendChild(el('div', 'tl', 'Railway'));
+      b.appendChild(el('div', 'tt', 'Spend'));
+      t.appendChild(b);
+      var v = el('div');
+      var r = lastServer && lastServer.railway;
+      if (r) {
+        v.appendChild(el('div', 'tv' + (r.used / r.included * 100 >= ALERT_AT ? ' slow' : ''), money(r.used)));
+        v.appendChild(el('div', 'ts', railSub(r)));
+      } else v.appendChild(el('div', 'ts', 'Tap to open'));
+      t.appendChild(v);
+      return t;
+    } });
+
     TBA.forEach(function (id, i) {
       list.push({ id: id, name: 'To be added ' + (i + 1), build: function () {
         var t = tile('tba');
@@ -1419,6 +1435,12 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     }
   }
 
+  function money(n) { return '$' + (n < 10 ? n.toFixed(2) : n.toFixed(1)); }
+  function railSub(r) {
+    if (r.source === 'railway') return 'of $' + r.included + ' included' + (r.daysLeft != null ? ' · ' + r.daysLeft + (r.daysLeft === 1 ? ' day' : ' days') + ' left' : '');
+    return 'server estimate · not the bill';
+  }
+
   function barRow(label, pct) {
     var b = el('div', 'bar');
     var row = el('div', 'row');
@@ -1472,6 +1494,28 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       if (!ids.length) hr.appendChild(el('div', 'ts', 'The server checks your lights every minute. Check back soon.'));
       hr.appendChild(hb);
       statTiles.appendChild(hr);
+
+      var r = d.railway;
+      if (r) {
+        var rt = tile('wide');
+        rt.appendChild(el('div', 'tl', 'Railway spend'));
+        rt.appendChild(el('div', 'tt', money(r.used) + (r.source === 'railway' ? ' used this period' : ' estimated so far')));
+        var pct = r.used / r.included * 100;
+        var rb = barRow('of $' + r.included + ' included', pct);
+        rt.appendChild(rb);
+        var lines = [];
+        if (r.source === 'railway') {
+          if (r.projected != null) lines.push('On pace for about ' + money(r.projected) + (r.projected > r.included ? ' (you pay the extra above $' + r.included + ')' : ' by the end of the period'));
+          if (r.periodEnd) lines.push('Period ends ' + new Date(r.periodEnd).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' }) + (r.daysLeft != null ? ' · ' + r.daysLeft + ' days left' : ''));
+          lines.push('Hobby plan is billed $' + r.included + ' either way; only usage above it costs extra.');
+        } else {
+          lines.push('Priced from this server\u2019s own CPU and memory since ' + new Date(r.since).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' }) + '. Leaves out your volume and network, so the real number is higher.');
+          lines.push(r.hasToken ? 'Railway didn\u2019t answer: ' + (r.error || 'unknown error') : 'For the exact number, add RAILWAY_API_TOKEN in Railway Variables (Account settings \u2192 Tokens).');
+        }
+        if (r.source === 'railway' && r.error) lines.push('Last refresh failed: ' + r.error);
+        lines.forEach(function (x) { var n = el('div', 'ts', x); n.style.marginTop = '10px'; rt.appendChild(n); });
+        statTiles.appendChild(rt);
+      }
     }
 
     if (!d) {

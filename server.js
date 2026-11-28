@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { Hubspace } = require('./hubspace');
 const { Schedules } = require('./schedules');
 const { Metrics } = require('./metrics');
+const { RailwayUsage } = require('./railway');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -42,6 +43,13 @@ const metrics = new Metrics({
   tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
 });
 metrics.start();
+
+const railway = new RailwayUsage({
+  token: process.env.RAILWAY_API_TOKEN,
+  workspaceId: process.env.RAILWAY_WORKSPACE_ID,
+  file: path.join(path.dirname(sessionFile), 'railway.json'),
+});
+railway.start();
 
 // Time the calls that actually go out to Hubspace
 const rawLights = hs.lights.bind(hs);
@@ -171,6 +179,7 @@ async function handleApi(req, res, urlPath, query) {
         requests: snap.requests, errors: snap.errors, lastCommand: snap.lastCommand, onSec: snap.onSec, elapsedSec: snap.elapsedSec,
         schedules: { active: Object.values(schedules.all()).filter((x) => x.enabled).length, next: schedules.next() },
         lights: (hs.cache ? hs._publicList() : []).map((l) => ({ id: l.id, name: l.name })),
+        railway: railway.snapshot(),
       });
     }
 

@@ -154,89 +154,76 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .empty { padding: 36px 22px 0; }
 .empty p { margin-top: 12px; font-size: 18px; color: var(--muted); }
 
-/* Lights */
-.quick { margin-top: 20px; padding-inline: 22px; display: flex; gap: 10px; }
-.chip { height: 48px; padding: 0 22px; border-radius: 999px; background: var(--pill); font-size: 18px; color: var(--text); }
-.light-list { margin-top: 20px; padding-inline: 22px; display: flex; flex-direction: column; gap: 10px; }
-.light { border-radius: 34px; padding: 20px 22px; background: var(--pill); color: var(--text); transition: background 200ms; }
-.light.on { background: var(--green); color: var(--card-text); }
-.light.offline { opacity: 0.55; }
-.light.has-tab { padding-bottom: 6px; }
-/* Tab at the bottom of a card: tap it, or swipe down from it, to pull the tune bubble out from behind the card */
-.ltab { display: flex; align-items: center; justify-content: center; width: calc(100% + 44px); height: 40px; margin: 6px -22px 0; border-radius: 0 0 34px 34px; color: inherit; opacity: 0.7; touch-action: none; -webkit-tap-highlight-color: transparent; }
-.ltab svg { width: 26px; height: 26px; stroke-width: 2; transition: transform 280ms ease; }
-.lgroup.open .ltab svg { transform: rotate(180deg); }
-.drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms ease; }
-.drawer > .dw { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s 300ms; }
-.lgroup.open .drawer { grid-template-rows: 1fr; }
-.lgroup.open .drawer > .dw { visibility: visible; transition-delay: 0s; }
-.dwi { padding-top: 10px; }
-.dwi .tcard { box-shadow: none; }
-.light-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.light-name { font-size: 22px; line-height: 1.15; overflow-wrap: anywhere; }
-.light-sub { margin-top: 4px; font-size: 16px; color: var(--muted); }
-.light.on .light-sub { color: var(--card-muted); }
-.switch { position: relative; flex: 0 0 auto; width: 68px; height: 40px; border-radius: 999px; background: var(--outline); transition: background 200ms; }
-.switch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: transform 200ms; }
-.light.on .switch { background: var(--gauge-fill); }
-.light.on .switch::after { transform: translateX(28px); }
-input[type=range].dim {
-  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 34px; margin: 14px 0 0; background: transparent;
-}
-input[type=range].dim::-webkit-slider-runnable-track {
-  height: 14px; border-radius: 999px;
-  background: linear-gradient(to right, var(--gauge-fill) var(--pct, 50%), var(--stripes) var(--pct, 50%));
-}
-input[type=range].dim::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -10px; border-radius: 50%; background: #fff; border: 0; }
-input[type=range].dim::-moz-range-track { height: 14px; border-radius: 999px; background: var(--stripes); }
-input[type=range].dim::-moz-range-progress { height: 14px; border-radius: 999px; background: var(--gauge-fill); }
-input[type=range].dim::-moz-range-thumb { width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 0; }
+/* Lights: a dark scene with frosted-glass cards. The lamp and the glow behind it take the light's color. */
 .msg { margin: 20px 22px 0; padding: 22px; border-radius: 34px; background: var(--pill); font-size: 18px; line-height: 1.3; }
 .msg[hidden] { display: none; }
 .msg .btn { margin-top: 16px; width: 100%; flex: none; }
 
-/* Tune bubble: sits under each light that has temperature or color */
-.tcard {
-  --tc-bg: #fff; --tc-text: #0f1115; --tc-muted: #7a8494; --tc-chip: #eeeff2; --tc-tick: #8a93a0; --tc-off: #e3e5e9;
-  background: var(--tc-bg); color: var(--tc-text); border-radius: 40px; padding: 24px 22px 22px;
-  box-shadow: 0 18px 50px rgba(30,40,60,0.10), 0 2px 8px rgba(30,40,60,0.05);
-}
-@media (prefers-color-scheme: dark) {
-  .tcard { --tc-bg: #171a18; --tc-text: #f5f5f7; --tc-muted: #98989d; --tc-chip: #262a28; --tc-tick: #6f7680; --tc-off: #3a3f3c; box-shadow: none; }
-}
-.trow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.ttitle { font-size: 26px; font-weight: 500; letter-spacing: -0.3px; }
-.tsub { margin-top: 2px; font-size: 18px; color: var(--tc-muted); overflow-wrap: anywhere; }
-.tlabel { font-size: 18px; color: var(--tc-muted); }
-.tlabel.small { margin-top: 18px; font-size: 16px; }
-/* Flat controls: solid fills, no outlines, no shadows, no gradients */
-.gswitch { position: relative; flex: 0 0 auto; width: 74px; height: 42px; border-radius: 999px; background: #34c759; border: 0; transition: background 200ms; }
-.gswitch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 34px; height: 34px; border-radius: 50%; background: #fff; transform: translateX(32px); transition: transform 200ms; }
-.gswitch[aria-checked="false"] { background: var(--tc-off); }
-.gswitch[aria-checked="false"]::after { transform: none; }
-.seg { margin-top: 18px; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--tc-chip); }
-.seg[hidden] { display: none; }
-.seg button { flex: 1; height: 42px; border-radius: 999px; font-size: 17px; color: var(--tc-muted); }
-.seg button[aria-pressed="true"] { background: var(--tc-bg); color: var(--tc-text); }
-.chip-row { margin-top: 22px; }
-.tchip { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 10px; border-radius: 20px; background: var(--tc-chip); font-size: 26px; letter-spacing: -0.3px; white-space: nowrap; }
-.chip-row .tlabel { white-space: nowrap; }
-.tdot { width: 28px; height: 28px; border-radius: 50%; background: #ebb667; flex: 0 0 auto; }
-input[type=range].tslider { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 54px; margin: 16px 0 0; background: transparent; }
-input[type=range].tslider::-webkit-slider-runnable-track { height: 54px; border-radius: 999px; background: var(--track); }
-input[type=range].tslider::-webkit-slider-thumb { -webkit-appearance: none; width: 42px; height: 42px; margin-top: 6px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 4px 14px rgba(30,40,60,0.22); }
-input[type=range].tslider::-moz-range-track { height: 54px; border-radius: 999px; background: var(--track); }
-input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 4px 14px rgba(30,40,60,0.22); }
-.tslider.temp { --track: linear-gradient(90deg, #e9b05d 0%, #f2d397 22%, #fbefd2 40%, #f6f8fc 55%, #d3e1f4 78%, #86a7d6 100%); }
-.tslider.hue { --track: linear-gradient(90deg, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)); }
-.tslider.sat { --track: linear-gradient(90deg, #fff, var(--sat-end, #f00)); }
-.ticks { margin-top: 14px; padding-inline: 21px; display: flex; justify-content: space-between; align-items: flex-start; height: 22px; }
-.ticks span { width: 2px; height: 13px; border-radius: 1px; background: var(--tc-tick); opacity: 0.8; }
-.ticks span.long { height: 21px; opacity: 1; }
-.tends { margin-top: 6px; display: flex; justify-content: space-between; font-size: 17px; color: var(--tc-muted); }
-.cta { margin-top: 26px; width: 100%; height: 64px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--tc-text); color: var(--tc-bg); font-size: 22px; font-weight: 500; border: 0; box-shadow: none; transition: opacity 200ms; }
-.cta svg { width: 26px; height: 26px; stroke-width: 1.8; }
-.cta:disabled { opacity: 0.35; cursor: default; }
+/* ---- Lights page ---- */
+html.lights-active, html.lights-active body { background: #0b0c10; }
+html.lights-active .sbfade { display: none !important; }
+.lv { --lamp-rgb: 84,84,90; --glow: 0; color: #fff; }
+.lv > *:not(.lv-bg) { position: relative; z-index: 1; }
+.lv-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(110% 62% at 50% 36%, rgba(var(--lamp-rgb), calc(var(--glow) * 0.40)) 0%, rgba(var(--lamp-rgb), 0) 68%),
+    linear-gradient(#171a21, #0a0b0e); }
+.lv .msg { background: rgba(255,255,255,0.10); color: #fff; }
+.lv .msg .btn.solid { background: #fff; color: #111; }
+.glass { background: rgba(255,255,255,0.09); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); }
+
+.lv-top { display: flex; align-items: center; gap: 10px; padding: 8px 18px 0; }
+.lv-circle { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.lv-circle svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.lv-pills { flex: 1; min-width: 0; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.lv-pills::-webkit-scrollbar { display: none; }
+.lv-pill { flex: 0 0 auto; height: 52px; padding: 0 24px; border-radius: 999px; background: rgba(255,255,255,0.12); color: #fff; font-size: 17px; white-space: nowrap; transition: background 200ms, color 200ms; }
+.lv-pill[aria-pressed="true"] { background: #fff; color: #111; }
+.lv-pill.offline { opacity: 0.5; }
+
+.lv-title { z-index: 2 !important; margin: 26px 18px 0; text-align: center; font-size: 38px; font-weight: 400; letter-spacing: -0.5px; line-height: 1.1; overflow-wrap: anywhere; text-shadow: 0 2px 22px rgba(0,0,0,0.4); }
+.lv-sub { margin-top: 6px; text-align: center; font-size: 17px; color: rgba(255,255,255,0.62); }
+
+/* The lamp: everything here reads --lamp-rgb (color) and --glow (brightness) so it reacts live */
+.lv-hero { margin-top: 2px; }
+.lamp { display: block; width: 100%; max-width: 250px; height: auto; margin: 0 auto; overflow: visible; }
+.lamp path, .lamp ellipse, .lamp rect { stroke: none; }
+.lamp .diffuser { fill: rgb(var(--lamp-rgb)); transition: fill 180ms; }
+.lamp .beam { opacity: var(--glow); transition: opacity 180ms; }
+.lamp .halo { opacity: calc(var(--glow) * 0.9); transition: opacity 180ms; }
+.lamp .beam-top { stop-color: rgb(var(--lamp-rgb)); }
+.lamp .halo-c { stop-color: rgb(var(--lamp-rgb)); }
+
+.lv-quick { margin-top: 4px; display: flex; justify-content: center; gap: 10px; }
+.lv-chip { height: 44px; padding: 0 24px; border-radius: 999px; font-size: 16px; color: #fff; }
+
+.lv-card { margin: 14px 18px 0; padding: 22px; border-radius: 36px; }
+.lv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lv-h { font-size: 28px; letter-spacing: -0.3px; }
+.lv-note { margin-top: 12px; font-size: 16px; color: rgba(255,255,255,0.62); line-height: 1.3; }
+.lv-switch { position: relative; flex: 0 0 auto; width: 66px; height: 40px; border-radius: 999px; background: rgba(255,255,255,0.22); transition: background 200ms; }
+.lv-switch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: transform 200ms; }
+.lv-switch[aria-checked="true"] { background: #000; }
+.lv-switch[aria-checked="true"]::after { transform: translateX(26px); }
+.lv-switch:disabled { opacity: 0.4; }
+.lv-sl { margin-top: 22px; }
+.lv-sl .lv-row { font-size: 17px; color: rgba(255,255,255,0.66); }
+.lv-sl .lv-row .num { color: #fff; }
+input[type=range].lv-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 40px; margin: 8px 0 0; background: transparent; }
+input[type=range].lv-range::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; background: var(--trk); }
+input[type=range].lv-range::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 34px; height: 34px; margin-top: -10px; border-radius: 50%; background: var(--thumb, #fff); border: 3px solid var(--ring, transparent); box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+input[type=range].lv-range::-moz-range-track { height: 14px; border-radius: 999px; background: var(--trk); }
+input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34px; height: 34px; border-radius: 50%; background: var(--thumb, #fff); border: 3px solid var(--ring, transparent); }
+.lv-range.bri { --trk: linear-gradient(90deg, #000 var(--pct, 50%), rgba(255,255,255,0.2) var(--pct, 50%)); }
+.lv-range.temp { --trk: linear-gradient(90deg, #e9b05d 0%, #f2d397 22%, #fbefd2 40%, #f6f8fc 55%, #d3e1f4 78%, #86a7d6 100%); --ring: #000; }
+.lv-range.hue { --trk: linear-gradient(90deg, #f33, #fe3 17%, #3f6 33%, #3ef 50%, #35f 67%, #f3f 83%, #f33); --ring: #000; }
+.lv-times { margin-top: 20px; display: flex; align-items: center; gap: 8px; }
+.lv-time { flex: 1; min-width: 0; height: 56px; padding: 0 12px 0 16px; border-radius: 999px; background: rgba(255,255,255,0.10); display: flex; align-items: center; gap: 6px; transition: opacity 200ms; }
+.lv-time span { font-size: 14px; color: rgba(255,255,255,0.6); }
+.lv-time input::-webkit-calendar-picker-indicator { display: none; }
+.lv-time input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: #fff; font: inherit; font-size: 17px; -webkit-appearance: none; appearance: none; }
+.lv-dash { width: 14px; height: 2px; border-radius: 1px; background: rgba(255,255,255,0.6); flex: 0 0 auto; }
+.lv-card.dim .lv-time { opacity: 0.55; }
 
 /* Tab bar */
 .tabbar {
@@ -315,7 +302,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .fill, .ind, .tab, .sheet, .scrim, .toast, .island, .isl-in { transition: none !important; }
+  .fill, .ind, .tab, .sheet, .scrim, .toast, .island, .isl-in, .lamp * { transition: none !important; }
 }
 </style>
 </head>
@@ -378,23 +365,42 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   <section id="view-projects" class="view"><div class="empty"><h1 class="title" style="padding:0">Projects</h1><p>Nothing here yet.</p></div></section>
   <section id="view-calendar" class="view"><div class="empty"><h1 class="title" style="padding:0">Calendar</h1><p>Nothing here yet.</p></div></section>
   <section id="view-stats" class="view"><div class="empty"><h1 class="title" style="padding:0">Stats</h1><p>Nothing here yet.</p></div></section>
-  <section id="view-lights" class="view">
-    <h1 class="title">Lights</h1>
-    <section class="net">
-      <div>
-        <div class="lbl">Lights on</div>
-        <div class="big num"><span id="onCount">0</span><span class="sm" id="onTotal">/0</span></div>
-      </div>
-      <button class="add" id="refreshBtn" type="button" aria-label="Refresh lights">
+  <section id="view-lights" class="view lv">
+    <div class="lv-bg" aria-hidden="true"></div>
+    <div class="lv-top">
+      <button class="lv-circle glass" id="refreshBtn" type="button" aria-label="Refresh lights">
         <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5"/></svg>
       </button>
-    </section>
-    <div class="quick">
-      <button class="chip" id="allOn" type="button">All on</button>
-      <button class="chip" id="allOff" type="button">All off</button>
+      <div class="lv-pills" id="lvPills"></div>
     </div>
-    <div class="light-list" id="lightList"></div>
     <div class="msg" id="lightMsg" role="status" hidden></div>
+    <div id="lvStage" hidden>
+      <h1 class="lv-title" id="lvTitle"></h1>
+      <div class="lv-sub num" id="lvSub"></div>
+      <div class="lv-hero">
+        <svg class="lamp" viewBox="0 0 300 330" aria-hidden="true">
+          <defs>
+            <linearGradient id="gShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1b1b1e"/><stop offset=".42" stop-color="#3d3d43"/><stop offset=".6" stop-color="#2a2a2f"/><stop offset="1" stop-color="#0e0e10"/></linearGradient>
+            <linearGradient id="gBrass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a97a49"/><stop offset=".45" stop-color="#f2c996"/><stop offset="1" stop-color="#9b6f42"/></linearGradient>
+            <linearGradient id="gBeam" x1="0" y1="0" x2="0" y2="1"><stop class="beam-top" offset="0" stop-opacity=".8"/><stop class="beam-top" offset="1" stop-opacity="0"/></linearGradient>
+            <radialGradient id="gHalo" cx=".5" cy=".5" r=".5"><stop class="halo-c" offset="0" stop-opacity=".55"/><stop class="halo-c" offset="1" stop-opacity="0"/></radialGradient>
+            <filter id="fSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+          </defs>
+          <rect class="halo" x="-40" y="150" width="380" height="260" fill="url(#gHalo)"/>
+          <line x1="150" y1="-70" x2="150" y2="94" stroke="#0a0a0b" stroke-width="2.5"/>
+          <g class="beam"><path d="M72 238 L228 238 L296 330 L4 330 Z" fill="url(#gBeam)" filter="url(#fSoft)"/></g>
+          <path d="M142 88 L158 88 C159 140 198 190 241 234 L59 234 C102 190 141 140 142 88 Z" fill="url(#gShade)"/>
+          <ellipse cx="150" cy="236" rx="93" ry="11" fill="url(#gBrass)"/>
+          <ellipse class="diffuser" cx="150" cy="238" rx="80" ry="6.5"/>
+        </svg>
+      </div>
+      <div class="lv-quick">
+        <button class="lv-chip glass" id="allOn" type="button">All on</button>
+        <button class="lv-chip glass" id="allOff" type="button">All off</button>
+      </div>
+      <section class="lv-card glass" id="lvControls"></section>
+      <section class="lv-card glass" id="lvSchedule"></section>
+    </div>
   </section>
 </div>
 
@@ -570,6 +576,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
         if (on) o.setAttribute('aria-current', 'page'); else o.removeAttribute('aria-current');
       });
       document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + name); });
+      document.documentElement.classList.toggle('lights-active', name === 'lights');
       placeInd(true);
       window.scrollTo(0, 0);
       if (name === 'home') render();
@@ -716,10 +723,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   });
   $('promptCancel').addEventListener('click', function () { finishPrompt(null); });
 
-  /* ---------- tune bubbles (power, white temperature, color) ---------- */
-  var openTune = {}; // which lights have their bubble pulled out
-  var drafts = {}; // unsaved edits per light, kept across list refreshes until applied
-
+  /* ---------- color helpers ---------- */
   function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
   function kelvinToRgb(k) { // Tanner Helland approximation
     var t = clamp(k, 1000, 40000) / 100, r, g, b;
@@ -745,113 +749,13 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     }
     return { h: Math.round((h + 360) % 360), s: Math.round(mx ? d / mx * 100 : 0) };
   }
-  function css(c) { return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')'; }
   function hex(c) { return '#' + [c.r, c.g, c.b].map(function (n) { return ('0' + n.toString(16)).slice(-2); }).join('').toUpperCase(); }
-
-  // Edits in progress win; otherwise the draft follows the light's real state.
-  function draftFor(l) {
-    var d = drafts[l.id];
-    if (d && d.dirty) return d;
-    var min = l.tempMin || 2000, max = l.tempMax || 6500;
-    var hsv = l.color ? rgbToHsv(l.color.r, l.color.g, l.color.b) : { h: 30, s: 80 };
-    d = {
-      dirty: false,
-      on: l.on,
-      mode: l.canColor && (l.mode === 'color' || !l.canTemp) ? 'color' : 'white',
-      temp: clamp(l.temp || Math.round((min + max) / 2 / 100) * 100, min, max),
-      hue: hsv.h, sat: hsv.s
-    };
-    drafts[l.id] = d;
-    return d;
-  }
-
-  function tuneBubble(l) {
-    var d = draftFor(l);
-    var min = l.tempMin || 2000, max = l.tempMax || 6500;
-    var el = document.createElement('div');
-    el.className = 'tcard';
-    el.innerHTML =
-      '<div class="trow"><div><div class="ttitle">Power</div><div class="tsub" data-r="name"></div></div>' +
-      '<button class="gswitch" type="button" role="switch" data-r="power"></button></div>' +
-      '<div class="seg" data-r="modes" hidden><button type="button" data-mode="white">White</button><button type="button" data-mode="color">Color</button></div>' +
-      '<div data-r="white">' +
-        '<div class="trow chip-row"><div class="tlabel">White temperature</div><div class="tchip num"><span class="tdot" data-r="dot"></span><span data-r="kelvin"></span></div></div>' +
-        '<input class="tslider temp" data-r="temp" type="range" aria-label="White temperature">' +
-        '<div class="ticks" data-r="ticks" aria-hidden="true"></div>' +
-        '<div class="tends"><span data-r="minlbl"></span><span data-r="maxlbl"></span></div>' +
-      '</div>' +
-      '<div data-r="color" hidden>' +
-        '<div class="trow chip-row"><div class="tlabel">Color</div><div class="tchip num"><span class="tdot" data-r="cdot"></span><span data-r="hex"></span></div></div>' +
-        '<div class="tlabel small">Hue</div><input class="tslider hue" data-r="hue" type="range" min="0" max="360" step="1" aria-label="Hue" style="margin-top:8px">' +
-        '<div class="tlabel small">Saturation</div><input class="tslider sat" data-r="sat" type="range" min="0" max="100" step="1" aria-label="Saturation" style="margin-top:8px">' +
-      '</div>' +
-      '<button class="cta" type="button" data-r="apply">Apply <svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>';
-    var q = function (n) { return el.querySelector('[data-r="' + n + '"]'); };
-
-    q('name').textContent = l.name;
-    var t = q('temp');
-    t.min = min; t.max = max; t.step = (max - min) >= 1000 ? 100 : 50;
-    q('minlbl').textContent = min + ' K · Warm';
-    q('maxlbl').textContent = max + ' K · Cool';
-    for (var i = 0; i < 12; i++) {
-      var tick = document.createElement('span');
-      if (i === 0 || i === 5 || i === 11) tick.className = 'long';
-      q('ticks').appendChild(tick);
-    }
-    q('modes').hidden = !(l.canTemp && l.canColor);
-    q('white').hidden = !l.canTemp && l.canColor;
-
-    function color() { return hsvToRgb(d.hue, d.sat, 100); }
-    function paint() {
-      q('power').setAttribute('aria-checked', d.on ? 'true' : 'false');
-      q('power').setAttribute('aria-label', l.name + ' power');
-      Array.prototype.forEach.call(q('modes').querySelectorAll('button'), function (b) {
-        b.setAttribute('aria-pressed', b.getAttribute('data-mode') === d.mode ? 'true' : 'false');
-      });
-      q('white').hidden = d.mode !== 'white';
-      q('color').hidden = d.mode !== 'color';
-      q('kelvin').textContent = d.temp + ' K';
-      q('dot').style.background = css(kelvinToRgb(d.temp));
-      t.value = d.temp;
-      var c = color();
-      q('hex').textContent = hex(c);
-      q('cdot').style.background = css(c);
-      q('hue').value = d.hue;
-      q('sat').value = d.sat;
-      q('sat').style.setProperty('--sat-end', css(hsvToRgb(d.hue, 100, 100)));
-      q('apply').disabled = !d.dirty;
-    }
-    function edit(fn) { fn(); d.dirty = true; paint(); }
-
-    q('power').addEventListener('click', function () { edit(function () { d.on = !d.on; }); });
-    Array.prototype.forEach.call(q('modes').querySelectorAll('button'), function (b) {
-      b.addEventListener('click', function () { edit(function () { d.mode = b.getAttribute('data-mode'); }); });
-    });
-    t.addEventListener('input', function () { edit(function () { d.temp = Number(t.value); }); });
-    q('hue').addEventListener('input', function () { edit(function () { d.hue = Number(q('hue').value); }); });
-    q('sat').addEventListener('input', function () { edit(function () { d.sat = Number(q('sat').value); }); });
-
-    q('apply').addEventListener('click', async function () {
-      var keep = Object.assign({}, d);
-      var patch = { on: keep.on };
-      if (keep.on && keep.mode === 'white' && l.canTemp) patch.temperature = keep.temp;
-      else if (keep.on && keep.mode === 'color' && l.canColor) patch.color = hsvToRgb(keep.hue, keep.sat, 100);
-      d.dirty = false;
-      var r = await setLight(l.id, patch);
-      if (r && r.status === 200) { if (!standalone) toast('Applied'); return; }
-      drafts[l.id] = Object.assign(keep, { dirty: true }); // keep the edits so you can try again
-      renderLights();
-    });
-
-    paint();
-    return el;
-  }
+  function css(c) { return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')'; }
 
   /* ---------- Hubspace lights ---------- */
   var PIN_KEY = 'claude-usage-pin';
   var lights = [];
   var lightsLoading = false;
-  var lightList = $('lightList');
   var lightMsg = $('lightMsg');
 
   function getPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
@@ -897,107 +801,208 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     return s;
   }
 
+  /* ---------- the lights page ---------- */
+  var SEL_KEY = 'claude-usage-light';
+  var selId = '';
+  try { selId = localStorage.getItem(SEL_KEY) || ''; } catch (e) {}
+  var schedules = {};
+  var scheduleTz = 'America/Tijuana';
+  var viewEl = $('view-lights');
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmt12(hm) {
+    var p = String(hm || '').split(':'), h = Number(p[0]);
+    return ((h % 12) || 12) + ':' + p[1] + ' ' + (h >= 12 ? 'PM' : 'AM');
+  }
+  function say(title, sub, color) {
+    if (standalone) island(title, sub, color);
+    else toast(sub ? title + ' · ' + sub : title);
+  }
+
+  // What the lamp picture shows for a light's state
+  function lampState(l) {
+    if (!l || !l.available || !l.on) return { rgb: '84,84,90', glow: 0 };
+    var c = l.mode === 'color' && l.color ? l.color : (l.canTemp ? kelvinToRgb(l.temp || 3000) : { r: 255, g: 214, b: 150 });
+    var b = l.canDim && l.brightness != null ? l.brightness : 100;
+    return { rgb: c.r + ',' + c.g + ',' + c.b, glow: Math.round((0.3 + 0.7 * b / 100) * 100) / 100 };
+  }
+  function paintLamp(st) {
+    viewEl.style.setProperty('--lamp-rgb', st.rgb);
+    viewEl.style.setProperty('--glow', st.glow);
+  }
+
+  // A labelled slider. onLive runs on every move (preview), onSet when you let go (sends it).
+  function slider(o) {
+    var wrap = el('div', 'lv-sl');
+    var row = el('div', 'lv-row');
+    var val = el('span', 'num', o.fmt(o.value));
+    row.appendChild(el('span', '', o.label));
+    row.appendChild(val);
+    var r = document.createElement('input');
+    r.type = 'range';
+    r.className = 'lv-range ' + o.cls;
+    r.min = o.min; r.max = o.max; r.step = o.step || 1; r.value = o.value;
+    r.setAttribute('aria-label', o.label);
+    function paint() {
+      var v = Number(r.value);
+      val.textContent = o.fmt(v);
+      r.style.setProperty('--pct', ((v - o.min) / (o.max - o.min) * 100) + '%');
+      if (o.thumb) r.style.setProperty('--thumb', o.thumb(v));
+    }
+    r.addEventListener('input', function () { paint(); o.onLive(Number(r.value)); });
+    r.addEventListener('change', function () { o.onSet(Number(r.value)); });
+    paint();
+    wrap.appendChild(row);
+    wrap.appendChild(r);
+    return wrap;
+  }
+
+  function buildControls(l) {
+    var box = $('lvControls');
+    box.textContent = '';
+    var head = el('div', 'lv-row');
+    head.appendChild(el('div', 'lv-h', 'Power'));
+    var sw = el('button', 'lv-switch');
+    sw.type = 'button';
+    sw.disabled = !l.available;
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', l.on && l.available ? 'true' : 'false');
+    sw.setAttribute('aria-label', l.name + ' power');
+    sw.addEventListener('click', function () { setLight(l.id, { on: !l.on }); });
+    head.appendChild(sw);
+    box.appendChild(head);
+    if (!l.available) { box.appendChild(el('p', 'lv-note', 'This light is offline.')); return; }
+
+    // Live preview: remembers every slider you've touched so they combine (color + brightness together)
+    var pv = { on: true };
+    function preview(patch) { Object.assign(pv, patch); paintLamp(lampState(Object.assign({}, l, pv))); }
+
+    if (l.canDim) {
+      box.appendChild(slider({
+        label: 'Light brightness', cls: 'bri', min: 1, max: 100, value: l.brightness || 100, fmt: function (v) { return v + '%'; },
+        onLive: function (v) { preview({ brightness: v }); },
+        onSet: function (v) { setLight(l.id, { on: true, brightness: v }); }
+      }));
+    }
+    if (l.canTemp) {
+      var tmin = l.tempMin || 2000, tmax = l.tempMax || 6500;
+      box.appendChild(slider({
+        label: 'White temperature', cls: 'temp', min: tmin, max: tmax, step: (tmax - tmin) >= 1000 ? 100 : 50,
+        value: clamp(l.temp || Math.round((tmin + tmax) / 2 / 100) * 100, tmin, tmax),
+        fmt: function (v) { return v + ' K'; },
+        thumb: function (v) { return css(kelvinToRgb(v)); },
+        onLive: function (v) { preview({ mode: 'white', temp: v }); },
+        onSet: function (v) { setLight(l.id, { on: true, temperature: v }); }
+      }));
+    }
+    if (l.canColor) {
+      var hue = l.color ? rgbToHsv(l.color.r, l.color.g, l.color.b).h : 30;
+      box.appendChild(slider({
+        label: 'Color', cls: 'hue', min: 0, max: 360, value: hue,
+        fmt: function (v) { return hex(hsvToRgb(v, 100, 100)); },
+        thumb: function (v) { return css(hsvToRgb(v, 100, 100)); },
+        onLive: function (v) { preview({ mode: 'color', color: hsvToRgb(v, 100, 100) }); },
+        onSet: function (v) { setLight(l.id, { on: true, color: hsvToRgb(v, 100, 100) }); }
+      }));
+    }
+  }
+
+  var DEFAULT_SCHEDULE = { enabled: false, from: '20:00', to: '23:50' };
+  function tzLabel() { return scheduleTz === 'America/Tijuana' || scheduleTz === 'America/Los_Angeles' ? 'Pacific time' : scheduleTz; }
+
+  function buildSchedule(l) {
+    var box = $('lvSchedule');
+    box.textContent = '';
+    var s = schedules[l.id] || DEFAULT_SCHEDULE;
+    box.classList.toggle('dim', !s.enabled);
+    var head = el('div', 'lv-row');
+    head.appendChild(el('div', 'lv-h', 'Schedule'));
+    var sw = el('button', 'lv-switch');
+    sw.type = 'button';
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', s.enabled ? 'true' : 'false');
+    sw.setAttribute('aria-label', l.name + ' schedule');
+    sw.addEventListener('click', function () { saveSchedule(l, { enabled: !s.enabled }); });
+    head.appendChild(sw);
+    box.appendChild(head);
+
+    var times = el('div', 'lv-times');
+    function timePill(label, key) {
+      var pill = el('label', 'lv-time');
+      pill.appendChild(el('span', '', label));
+      var inp = document.createElement('input');
+      inp.type = 'time';
+      inp.value = s[key];
+      inp.setAttribute('aria-label', label + ' time');
+      inp.addEventListener('change', function () { if (inp.value) saveSchedule(l, (function (o) { o[key] = inp.value; return o; })({})); });
+      pill.appendChild(inp);
+      return pill;
+    }
+    times.appendChild(timePill('From:', 'from'));
+    times.appendChild(el('span', 'lv-dash'));
+    times.appendChild(timePill('To:', 'to'));
+    box.appendChild(times);
+    box.appendChild(el('p', 'lv-note', s.enabled
+      ? 'On at ' + fmt12(s.from) + ', off at ' + fmt12(s.to) + ' every day · ' + tzLabel()
+      : 'Turn this on to switch the light automatically every day.'));
+  }
+
+  async function saveSchedule(l, patch) {
+    var cur = schedules[l.id] || DEFAULT_SCHEDULE;
+    var next = Object.assign({}, cur, patch);
+    schedules[l.id] = next;
+    if (selId === l.id) buildSchedule(l);
+    var r = await api('/api/schedules/' + encodeURIComponent(l.id), { method: 'POST', body: next });
+    if (r.status === 200 && r.data.schedule) {
+      schedules[l.id] = r.data.schedule;
+      if (typeof patch.enabled === 'boolean') say(l.name, patch.enabled ? 'Schedule on' : 'Schedule off', lightColor(l));
+      if (selId === l.id) buildSchedule(l);
+      return;
+    }
+    schedules[l.id] = cur;
+    if (selId === l.id) buildSchedule(l);
+    say(r.data.error || 'Could not save the schedule', '', '#ff3b30');
+  }
+
+  async function loadSchedules() {
+    var r = await api('/api/schedules');
+    if (r.status === 200 && r.data.schedules) { schedules = r.data.schedules; scheduleTz = r.data.tz || scheduleTz; }
+  }
+
   function renderLights() {
     hideMsg();
-    var onN = lights.filter(function (l) { return l.on && l.available; }).length;
-    $('onCount').textContent = onN;
-    $('onTotal').textContent = '/' + lights.length;
-    lightList.textContent = '';
-    if (!lights.length) { showMsg('No lights found in your Hubspace account.'); return; }
-
-    lights.forEach(function (l) {
-      var card = document.createElement('div');
-      card.className = 'light' + (l.on && l.available ? ' on' : '') + (l.available ? '' : ' offline');
-
-      var top = document.createElement('div');
-      top.className = 'light-top';
-      var text = document.createElement('div');
-      var name = document.createElement('div');
-      name.className = 'light-name';
-      name.textContent = l.name;
-      var sub = document.createElement('div');
-      sub.className = 'light-sub';
-      sub.textContent = subText(l);
-      text.appendChild(name);
-      text.appendChild(sub);
-
-      var sw = document.createElement('button');
-      sw.type = 'button';
-      sw.className = 'switch';
-      sw.disabled = !l.available;
-      sw.setAttribute('role', 'switch');
-      sw.setAttribute('aria-checked', l.on ? 'true' : 'false');
-      sw.setAttribute('aria-label', l.name);
-      sw.addEventListener('click', function () { setLight(l.id, { on: !l.on }); });
-
-      top.appendChild(text);
-      top.appendChild(sw);
-      card.appendChild(top);
-
-      if (l.on && l.canDim && l.available) {
-        var r = document.createElement('input');
-        r.type = 'range';
-        r.className = 'dim';
-        r.min = 1; r.max = 100; r.step = 1;
-        r.value = l.brightness || 100;
-        r.setAttribute('aria-label', l.name + ' brightness');
-        r.style.setProperty('--pct', r.value + '%');
-        r.addEventListener('input', function () {
-          r.style.setProperty('--pct', r.value + '%');
-          sub.textContent = 'On · ' + r.value + '%';
-        });
-        r.addEventListener('change', function () { setLight(l.id, { on: true, brightness: Number(r.value) }); });
-        card.appendChild(r);
-      }
-      var hasTune = l.available && (l.canTemp || l.canColor);
-      var group = document.createElement('div');
-      group.className = 'lgroup' + (hasTune && openTune[l.id] ? ' open' : '');
-      group.appendChild(card);
-
-      if (hasTune) {
-        card.classList.add('has-tab');
-        // card takes on the light's current color
-        if (l.on) {
-          var c = l.mode === 'color' && l.color ? l.color : kelvinToRgb(l.temp || 3000);
-          var bright = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 > 0.58;
-          card.style.background = css(c);
-          card.style.setProperty('--card-text', bright ? '#14211a' : '#ffffff');
-          card.style.setProperty('--card-muted', bright ? 'rgba(20,33,26,0.62)' : 'rgba(255,255,255,0.72)');
-          card.style.setProperty('--gauge-fill', bright ? '#14211a' : 'rgba(0,0,0,0.42)');
-          card.style.setProperty('--stripes', bright ? 'rgba(20,33,26,0.28)' : 'rgba(255,255,255,0.30)');
-        }
-
-        var tab = document.createElement('button');
-        tab.type = 'button';
-        tab.className = 'ltab';
-        tab.setAttribute('aria-label', l.name + ' color and temperature');
-        tab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
-        var setOpen = function (v) { openTune[l.id] = v; group.classList.toggle('open', v); };
-        var y0 = null;
-        tab.addEventListener('pointerdown', function (e) { y0 = e.clientY; try { tab.setPointerCapture(e.pointerId); } catch (x) {} });
-        tab.addEventListener('pointerup', function (e) {
-          if (y0 === null) return;
-          var dy = e.clientY - y0; y0 = null;
-          if (dy > 18) setOpen(true);
-          else if (dy < -18) setOpen(false);
-          else if (Math.abs(dy) < 10) setOpen(!group.classList.contains('open'));
-        });
-        tab.addEventListener('pointercancel', function () { y0 = null; });
-        card.appendChild(tab);
-
-        var drawer = document.createElement('div');
-        drawer.className = 'drawer';
-        var dw = document.createElement('div');
-        dw.className = 'dw';
-        var dwi = document.createElement('div');
-        dwi.className = 'dwi';
-        dwi.appendChild(tuneBubble(l));
-        dw.appendChild(dwi);
-        drawer.appendChild(dw);
-        group.appendChild(drawer);
-      }
-      lightList.appendChild(group);
+    var pills = $('lvPills');
+    var keep = pills.scrollLeft;
+    pills.textContent = '';
+    if (!lights.length) { $('lvStage').hidden = true; showMsg('No lights found in your Hubspace account.'); return; }
+    if (!lights.some(function (x) { return x.id === selId; })) {
+      selId = (lights.filter(function (x) { return x.available; })[0] || lights[0]).id;
+    }
+    lights.forEach(function (x) {
+      var b = el('button', 'lv-pill' + (x.available ? '' : ' offline'), x.name);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', x.id === selId ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        selId = x.id;
+        try { localStorage.setItem(SEL_KEY, selId); } catch (e) {}
+        renderLights();
+      });
+      pills.appendChild(b);
     });
+    pills.scrollLeft = keep;
+
+    var l = lights.filter(function (x) { return x.id === selId; })[0];
+    $('lvStage').hidden = false;
+    $('lvTitle').textContent = l.name;
+    $('lvSub').textContent = subText(l);
+    paintLamp(lampState(l));
+    buildControls(l);
+    buildSchedule(l);
   }
 
   async function setLight(id, patch, quiet) {
@@ -1051,7 +1056,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
           setPin(pin);
         }
         var r = await api('/api/lights' + (opts.force ? '?refresh=1' : ''));
-        if (r.status === 200) { lights = r.data.lights || []; renderLights(); return; }
+        if (r.status === 200) { lights = r.data.lights || []; await loadSchedules(); renderLights(); return; }
         if (r.status === 401) { setPin(''); pinHint = 'Wrong PIN. Try again.'; continue; }
         if (r.status === 409 && r.data.status === 'otp_required') {
           var code = await askInput({
@@ -1089,7 +1094,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   // Keep the list fresh while the Lights tab is open
   setInterval(function () {
     var open = $('view-lights').classList.contains('active');
-    var dragging = document.activeElement && document.activeElement.type === 'range';
+    var dragging = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (open && !document.hidden && !dragging && getPin() && lights.length) loadLights({ silent: true });
   }, 30000);
 

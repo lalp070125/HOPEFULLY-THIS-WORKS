@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Hubspace } = require('./hubspace');
+const { Schedules } = require('./schedules');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -26,6 +27,14 @@ const hs = new Hubspace({
   refreshToken: process.env.HUBSPACE_REFRESH_TOKEN,
   sessionFile: process.env.SESSION_FILE || path.join(__dirname, 'data', 'session.json'),
 });
+
+const sessionFile = process.env.SESSION_FILE || path.join(__dirname, 'data', 'session.json');
+const schedules = new Schedules({
+  file: process.env.SCHEDULE_FILE || path.join(path.dirname(sessionFile), 'schedules.json'),
+  tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
+  run: (id, patch) => hs.setLight(id, patch),
+});
+schedules.start();
 
 const fails = new Map(); // ip -> { n, until }
 function clientIp(req) {
@@ -108,6 +117,18 @@ async function handleApi(req, res, urlPath, query) {
       }
       const light = await hs.setLight(decodeURIComponent(m[1]), patch);
       return sendJson(res, 200, { light: light });
+    }
+
+    if (req.method === 'GET' && urlPath === '/api/schedules') {
+      return sendJson(res, 200, { schedules: schedules.all(), tz: schedules.tz });
+    }
+
+    const sm = urlPath.match(/^\/api\/schedules\/([^/]+)$/);
+    if (req.method === 'POST' && sm) {
+      const body = await readJson(req);
+      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
+      const saved = schedules.set(decodeURIComponent(sm[1]), { enabled: body.enabled, from: body.from, to: body.to });
+      return sendJson(res, 200, { schedule: saved });
     }
 
     if (req.method === 'POST' && urlPath === '/api/otp') {

@@ -291,14 +291,16 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   transition: width 520ms cubic-bezier(.3,1.35,.5,1), height 520ms cubic-bezier(.3,1.35,.5,1), border-radius 520ms cubic-bezier(.3,1.35,.5,1), opacity 160ms;
 }
 .island.show { opacity: 1; }
-.island.open { width: min(372px, calc(100vw - 24px)); height: 78px; border-radius: 40px; }
+.island.open { width: min(372px, calc(100vw - 24px)); height: var(--ih, 78px); border-radius: 40px; }
+.island.measure { transition: none !important; visibility: hidden; width: min(372px, calc(100vw - 24px)); height: auto; }
+.island.measure .isl-in { height: auto; padding-top: 20px; padding-bottom: 20px; opacity: 1; transform: none; }
 .island:not(.show) { transition: none; }
 .isl-in { height: 100%; padding: 0 22px; display: flex; align-items: center; gap: 14px; opacity: 0; transform: scale(.92); transition: opacity 140ms, transform 140ms; }
 .island.open .isl-in { opacity: 1; transform: none; transition: opacity 240ms 160ms, transform 320ms 160ms; }
 .isl-dot { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; background: #34c759; }
 .isl-txt { min-width: 0; display: flex; flex-direction: column; }
-.isl-txt b { font-weight: 500; font-size: 18px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.isl-txt span { font-size: 15px; line-height: 1.2; color: rgba(255,255,255,0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-txt b { font-weight: 500; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.isl-txt span { margin-top: 2px; font-size: 15px; line-height: 1.25; color: rgba(255,255,255,0.68); overflow-wrap: anywhere; }
 .isl-txt span:empty { display: none; }
 /* status bar text is always white with translucent mode, so give it a dark backdrop in light mode */
 .sbfade { position: fixed; z-index: 150; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 6px); pointer-events: none; background: linear-gradient(#000 0%, rgba(0,0,0,0.0) 100%); display: none; }
@@ -585,6 +587,11 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     $('islT').textContent = title;
     $('islS').textContent = sub || '';
     $('islDot').style.background = color || '#34c759';
+    el.classList.remove('open', 'show');
+    el.classList.add('measure');
+    var h = Math.min(Math.max(78, el.offsetHeight), 240);
+    el.classList.remove('measure');
+    el.style.setProperty('--ih', h + 'px');
     el.classList.add('show');
     void el.offsetWidth;
     el.classList.add('open');
@@ -596,8 +603,8 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     var c = l.mode === 'color' && l.color ? l.color : (l.canTemp ? kelvinToRgb(l.temp || 3000) : { r: 52, g: 199, b: 89 });
     return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')';
   }
-  function toast(msg) {
-    if (standalone) { island(msg, '', '#34c759'); return; }
+  function toast(msg, color) {
+    if (standalone) { island(msg, '', color || '#34c759'); return; }
     var t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
@@ -1020,8 +1027,8 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     l.color = prev.color;
     l.mode = prev.mode;
     renderLights();
-    if (r.status === 401) { setPin(''); toast('Wrong PIN'); }
-    else toast(r.data.error || 'Could not change the light');
+    if (r.status === 401) { setPin(''); toast('Wrong PIN', '#ff3b30'); }
+    else toast(r.data.error || 'Could not change the light', '#ff3b30');
     return r;
   }
 

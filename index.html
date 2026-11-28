@@ -182,10 +182,13 @@ html.lights-active .sbfade { display: none !important; }
 .lv-pill.offline { opacity: 0.5; }
 
 .lv-title { z-index: 2 !important; margin: 26px 18px 0; text-align: center; font-size: 38px; font-weight: 400; letter-spacing: -0.5px; line-height: 1.1; overflow-wrap: anywhere; text-shadow: 0 2px 22px rgba(0,0,0,0.4); }
+.lv-title { cursor: pointer; }
+.lv-edit { display: inline-block; vertical-align: middle; margin-left: 2px; opacity: 0.45; }
+.lv-edit svg { width: 22px; height: 22px; stroke-width: 1.8; }
 .lv-sub { margin-top: 6px; text-align: center; font-size: 17px; color: rgba(255,255,255,0.62); }
 
 /* The lamp: everything here reads --lamp-rgb (color) and --glow (brightness) so it reacts live */
-.lv-hero { margin-top: 2px; }
+.lv-hero { margin-top: 2px; pointer-events: none; }
 .lamp { display: block; width: 100%; max-width: 250px; height: auto; margin: 0 auto; overflow: visible; }
 .lamp path, .lamp ellipse, .lamp rect { stroke: none; }
 .lamp .diffuser { fill: rgb(var(--lamp-rgb)); transition: fill 180ms; }
@@ -701,7 +704,8 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       $('promptOk').textContent = o.ok || 'Continue';
       inp.type = o.type || 'text';
       inp.setAttribute('inputmode', o.inputmode || 'text');
-      inp.value = '';
+      inp.value = o.value || '';
+      inp.maxLength = o.max || 60;
       promptResolve = resolve;
       scrim.classList.add('open');
       promptSheet.classList.add('open');
@@ -805,6 +809,19 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   var SEL_KEY = 'claude-usage-light';
   var selId = '';
   try { selId = localStorage.getItem(SEL_KEY) || ''; } catch (e) {}
+  var NAMES_KEY = 'claude-usage-names';
+  var names = {};
+  try { names = JSON.parse(localStorage.getItem(NAMES_KEY) || '{}') || {}; } catch (e) { names = {}; }
+  // Names you typed in the app replace the Hubspace names (only here, Hubspace itself is untouched)
+  function applyName(l) { l.rawName = l.name; if (names[l.id]) l.name = names[l.id]; return l; }
+  async function renameLight(l) {
+    var v = await askInput({ title: 'Rename light', hint: 'Only changes the name in this app. Type the original name (' + l.rawName + ') to go back.', label: 'Name', ok: 'Save', value: l.name, max: 40 });
+    if (!v) return;
+    if (v === l.rawName) delete names[l.id]; else names[l.id] = v;
+    try { localStorage.setItem(NAMES_KEY, JSON.stringify(names)); } catch (e) {}
+    l.name = v;
+    renderLights();
+  }
   var schedules = {};
   var scheduleTz = 'America/Tijuana';
   var viewEl = $('view-lights');
@@ -998,7 +1015,12 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 
     var l = lights.filter(function (x) { return x.id === selId; })[0];
     $('lvStage').hidden = false;
-    $('lvTitle').textContent = l.name;
+    var t = $('lvTitle');
+    t.textContent = l.name + ' ';
+    var pen = el('span', 'lv-edit');
+    pen.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg>';
+    t.appendChild(pen);
+    t.onclick = function () { renameLight(l); };
     $('lvSub').textContent = subText(l);
     paintLamp(lampState(l));
     buildControls(l);
@@ -1017,7 +1039,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 
     var r = await api('/api/lights/' + encodeURIComponent(id), { method: 'POST', body: patch });
     if (r.status === 200 && r.data.light) {
-      lights = lights.map(function (x) { return x.id === id ? r.data.light : x; });
+      lights = lights.map(function (x) { return x.id === id ? applyName(r.data.light) : x; });
       if (!document.activeElement || document.activeElement.type !== 'range') renderLights();
       if (standalone && !quiet) {
         var nl = r.data.light, what = typeof patch.on === 'boolean' && Object.keys(patch).length === 1 ? (nl.on ? 'Turned on' : 'Turned off')
@@ -1056,7 +1078,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
           setPin(pin);
         }
         var r = await api('/api/lights' + (opts.force ? '?refresh=1' : ''));
-        if (r.status === 200) { lights = r.data.lights || []; await loadSchedules(); renderLights(); return; }
+        if (r.status === 200) { lights = (r.data.lights || []).map(applyName); await loadSchedules(); renderLights(); return; }
         if (r.status === 401) { setPin(''); pinHint = 'Wrong PIN. Try again.'; continue; }
         if (r.status === 409 && r.data.status === 'otp_required') {
           var code = await askInput({

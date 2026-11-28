@@ -1002,6 +1002,126 @@
     return it;
   }
 
+
+  // ---------- World map (original code, same look and behaviour as Aceternity "World Map", dark version) ----------
+  // Dotted land (dots only where land is), glowing arcs that draw in one after another, pulsing end points.
+  var WM_COLOR = '#0ea5e9';
+  var WM_ROUTES = [ // the demo's six routes: [from lat, lng, to lat, lng]
+    [64.2008, -149.4937, 34.0522, -118.2437], // Fairbanks to Los Angeles
+    [64.2008, -149.4937, -15.7975, -47.8919], // Fairbanks to Brasilia
+    [-15.7975, -47.8919, 38.7223, -9.1393],   // Brasilia to Lisbon
+    [51.5074, -0.1278, 28.6139, 77.209],      // London to New Delhi
+    [28.6139, 77.209, 43.1332, 131.9113],     // New Delhi to Vladivostok
+    [28.6139, 77.209, -1.2921, 36.8219]       // New Delhi to Nairobi
+  ];
+  var WM_VB = { x: 0, y: 14, w: 800, h: 320 };
+  var wmDots = null, wmEl = null;
+  function wmX(lng) { return (lng + 180) * (800 / 360); }
+  function wmY(lat) { return (90 - lat) * (400 / 180); }
+  function wmInside(poly, x, y) {
+    var c = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var a = poly[i], b = poly[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  }
+  function wmPrep(list) {
+    return (list || []).map(function (p) {
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      p.forEach(function (v) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); });
+      return { p: p, b: [x0, x1, y0, y1] };
+    });
+  }
+  function wmHit(polys, x, y) {
+    for (var i = 0; i < polys.length; i++) { var b = polys[i].b; if (x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] && wmInside(polys[i].p, x, y)) return true; }
+    return false;
+  }
+  function wmLand() { // diagonal grid of land points [lng, lat], worked out once
+    if (wmDots) return wmDots;
+    var land = wmPrep(window.WORLD_LAND), water = wmPrep(window.WORLD_WATER), step = 2.6, out = [], row = 0;
+    for (var lat = 84; lat > -60; lat -= step, row++) {
+      for (var lng = -180 + (row % 2 ? step / 2 : 0); lng <= 180; lng += step) {
+        if (wmHit(land, lng, lat) && !wmHit(water, lng, lat)) out.push([lng, lat]);
+      }
+    }
+    wmDots = out;
+    return out;
+  }
+  function wmDraw(cv) {
+    var W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var k = Math.min(W / WM_VB.w, H / WM_VB.h), ox = (W - WM_VB.w * k) / 2, oy = (H - WM_VB.h * k) / 2;
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; // dark version: white dots at 25%
+    var r = Math.max(0.7, 2.6 * (800 / 360) * k * 0.2);
+    wmLand().forEach(function (d) {
+      ctx.beginPath();
+      ctx.arc(ox + wmX(d[0]) * k, oy + (wmY(d[1]) - WM_VB.y) * k, r, 0, 6.2832);
+      ctx.fill();
+    });
+  }
+  function worldMapTile() {
+    if (wmEl) return wmEl; // built once, so the arcs do not replay every refresh
+    var NS = 'http://www.w3.org/2000/svg';
+    var t = el('div', 'tile wmap');
+    var wrap = el('div', 'wm-wrap');
+    var cv = document.createElement('canvas'); cv.className = 'wm-cv';
+    wrap.appendChild(cv);
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'wm-svg');
+    svg.setAttribute('viewBox', WM_VB.x + ' ' + WM_VB.y + ' ' + WM_VB.w + ' ' + WM_VB.h);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    var defs = document.createElementNS(NS, 'defs');
+    var g = document.createElementNS(NS, 'linearGradient');
+    g.setAttribute('id', 'wmGrad'); g.setAttribute('x1', '0%'); g.setAttribute('y1', '0%'); g.setAttribute('x2', '100%'); g.setAttribute('y2', '0%');
+    [['0%', 0], ['5%', 1], ['95%', 1], ['100%', 0]].forEach(function (st) {
+      var s = document.createElementNS(NS, 'stop');
+      s.setAttribute('offset', st[0]); s.setAttribute('stop-color', WM_COLOR); s.setAttribute('stop-opacity', String(st[1]));
+      g.appendChild(s);
+    });
+    defs.appendChild(g); svg.appendChild(defs);
+    WM_ROUTES.forEach(function (rt, i) {
+      var sx = wmX(rt[1]), sy = wmY(rt[0]), ex = wmX(rt[3]), ey = wmY(rt[2]);
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q ' + ((sx + ex) / 2).toFixed(1) + ' ' + (Math.min(sy, ey) - 50).toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1));
+      p.setAttribute('class', 'wm-line'); p.setAttribute('pathLength', '1'); p.setAttribute('stroke', 'url(#wmGrad)');
+      p.style.setProperty('--i', String(i));
+      svg.appendChild(p);
+    });
+    WM_ROUTES.forEach(function (rt) {
+      [[rt[1], rt[0]], [rt[3], rt[2]]].forEach(function (pt) {
+        var cx = wmX(pt[0]).toFixed(1), cy = wmY(pt[1]).toFixed(1);
+        var dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', '3'); dot.setAttribute('fill', WM_COLOR);
+        var pulse = document.createElementNS(NS, 'circle');
+        pulse.setAttribute('cx', cx); pulse.setAttribute('cy', cy); pulse.setAttribute('r', '3'); pulse.setAttribute('fill', WM_COLOR); pulse.setAttribute('class', 'wm-pulse');
+        svg.appendChild(dot); svg.appendChild(pulse);
+      });
+    });
+    wrap.appendChild(svg);
+    t.appendChild(wrap);
+    var redraw = function () { wmDraw(cv); };
+    if (window.ResizeObserver) new ResizeObserver(redraw).observe(t); else setTimeout(redraw, 300);
+    // draw the arcs the first time the tile is on screen, then keep them still
+    var started = false;
+    function go() {
+      if (started) return; started = true;
+      t.classList.add('go');
+      setTimeout(function () { t.classList.remove('go'); t.classList.add('done'); }, 4800);
+    }
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { go(); io.disconnect(); } });
+      io.observe(t);
+    } else go();
+    wmEl = t;
+    return t;
+  }
+
   // ---------- Loader One: three bouncing dots ----------
   function loaderOne() {
     var l = el('div', 'loader1');
@@ -1199,15 +1319,7 @@
       t.appendChild(ringArt(pct, h && h.steps != null ? nfmt(h.steps) : '–', '#ffffff'));
       return t;
     } });
-    list.push({ id: 'camera', zone: 'fav', name: 'Camera', build: function () {
-      var t = tile('cam', function () { toast('No camera connected yet'); });
-      var bd = el('div', 'cam-badge'); bd.appendChild(document.createElement('i')); bd.appendChild(el('span', '', 'Offline'));
-      t.appendChild(bd);
-      t.appendChild(el('div', 'cam-name', 'Camera 1'));
-      t.appendChild(uiIcon('camoff', 'ic cam-ic'));
-      t.appendChild(el('div', 'cam-t', 'No signal'));
-      return t;
-    } });
+    list.push({ id: 'map', zone: 'fav', name: 'World map', build: function () { return worldMapTile(); } });
 
     // ----- lights (zone 'lights'): power button and brightness slider -----
     lights.forEach(function (l) {

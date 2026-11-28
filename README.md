@@ -53,3 +53,5 @@ Top bar order: Edit widgets (the + tile on Home) has up/down arrows next to each
 Status dots (top bar): the Lights chip has a dot, green when any light is on and red when all are off. The Server chip's dot comes from a ping to `/healthz` every 30 seconds while Home is open (not counted in the request stats): green = answered in under 1.5 s, yellow = slow, red = no answer (the chip then says "Offline").
 
 Welcome screen is off by default. Turn it on in Settings > App > "Welcome screen" (saved per phone in `claude-usage-welcome`). When on, it plays once per launch after login.
+
+World map: the Home camera placeholder was replaced by a dotted world map (dark version of Aceternity's "World Map", ported to plain JS/CSS). Land outlines are drawn by hand in `worldmap.js` and turned into dots; the six routes are the demo's placeholders (`WM_ROUTES` in app.js). The arcs draw once, then stay still.

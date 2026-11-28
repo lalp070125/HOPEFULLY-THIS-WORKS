@@ -38,6 +38,7 @@
   --tabbar: rgba(40,86,52,0.62);
   --idle-bg: rgba(255,255,255,0.22);
   --badge: #ff3b30;
+  --bar-b: max(12px, calc(env(safe-area-inset-bottom, 0px) - 8px)); /* gap under the tab bar */
   --font: 'Urbanist', 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -79,7 +80,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
   max-width: 520px;
   margin: 0 auto;
   padding-top: max(env(safe-area-inset-top), 14px);
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px + 70px + 32px);
+  padding-bottom: calc(var(--bar-b) + 70px + 32px);
 }
 .view { display: none; }
 .view.active { display: block; }
@@ -182,6 +183,19 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .bar .trk { margin-top: 8px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); }
 .bar .trk i { display: block; height: 100%; border-radius: 2px; background: #fff; }
 .bar .trk i.hot { background: #f0b04a; }
+.tile.tba { background: var(--pill); cursor: default; }
+.tile.tba .tl { color: var(--muted); }
+.tile.addw { background: var(--pill); color: var(--text); align-items: center; justify-content: center; gap: 10px; }
+.tile.addw svg { width: 34px; height: 34px; stroke-width: 1.6; }
+.tile.addw span { font-size: 16px; color: var(--muted); }
+.hrs { margin-top: 14px; }
+.hrs .bar:first-child { margin-top: 0; }
+.wrow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; font-size: 19px; }
+.wrow .wsub { font-size: 14px; color: var(--muted); }
+.wsw { position: relative; flex: 0 0 auto; width: 62px; height: 36px; border-radius: 999px; background: var(--outline); transition: background 200ms; }
+.wsw::after { content: ''; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: transform 200ms; }
+.wsw[aria-checked="true"] { background: var(--gauge-fill); }
+.wsw[aria-checked="true"]::after { transform: translateX(26px); }
 .tile-note { cursor: default; font-size: 16px; line-height: 1.35; color: #b5b5ba; }
 
 /* ---- Server panel on Stats (always dark, monospace numbers) ---- */
@@ -280,7 +294,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 /* Tab bar */
 .tabbar {
   position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  bottom: var(--bar-b);
   width: min(376px, calc(100vw - 24px)); height: 70px;
   border-radius: 999px; background: var(--tabbar);
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
@@ -347,7 +361,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 @media (display-mode: standalone) and (prefers-color-scheme: dark) { .sbfade { display: none; } }
 .toast {
   position: fixed; z-index: 25; left: 50%; transform: translate(-50%, 8px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px + 70px + 12px);
+  bottom: calc(var(--bar-b) + 70px + 12px);
   background: var(--text); color: var(--page); font-size: 16px; padding: 10px 18px; border-radius: 999px;
   opacity: 0; pointer-events: none; transition: opacity 200ms, transform 200ms; white-space: nowrap;
 }
@@ -487,6 +501,13 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 <div class="island" id="island" role="status" aria-live="polite"><div class="isl-in"><span class="isl-dot" id="islDot"></span><div class="isl-txt"><b id="islT"></b><span id="islS"></span></div></div></div>
 
 <div class="scrim" id="scrim"></div>
+<div class="sheet" id="widgetSheet" role="dialog" aria-modal="true" aria-labelledby="wsTitle">
+  <div class="grab"></div>
+  <h2 id="wsTitle">Widgets</h2>
+  <p class="hint">Choose what shows under Quick access.</p>
+  <div id="wsList"></div>
+  <div class="actions"><button class="btn solid" type="button" id="wsDone">Done</button></div>
+</div>
 <form class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>
   <div class="grab"></div>
   <h2 id="sheetTitle">Enter usage</h2>
@@ -726,6 +747,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   $('cancelBtn').addEventListener('click', closeSheet);
   function dismiss() {
     if (promptResolve) finishPrompt(null);
+    else if ($('widgetSheet').classList.contains('open')) closeWidgets();
     else closeSheet();
   }
   scrim.addEventListener('click', dismiss);
@@ -1244,6 +1266,99 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     return best;
   }
 
+  /* Home widgets you can switch on/off from the "+" tile. Hidden ones are remembered in this browser. */
+  var WID_KEY = 'claude-usage-widgets';
+  var hiddenW = {};
+  try { hiddenW = JSON.parse(localStorage.getItem(WID_KEY) || '{}') || {}; } catch (e) { hiddenW = {}; }
+  function saveHidden() { try { localStorage.setItem(WID_KEY, JSON.stringify(hiddenW)); } catch (e) {} }
+  var TBA = ['tba1', 'tba2', 'tba3'];
+
+  function openLight(id) { selId = id; try { localStorage.setItem(SEL_KEY, selId); } catch (e) {} goTab('lights'); }
+
+  // Every Home widget: { id, name (for the picker), build() -> tile }
+  function widgetList() {
+    var list = [];
+    var onN = lights.filter(function (l) { return l.on && l.available; }).length;
+    var avail = lights.filter(function (l) { return l.available; }).length;
+
+    list.push({ id: 'all', name: 'All lights', build: function () {
+      var t = tile('', function () { goTab('lights'); });
+      var box = el('div');
+      box.appendChild(el('div', 'tl', onN + ' of ' + lights.length + ' on'));
+      box.appendChild(el('div', 'tt', 'All lights'));
+      t.appendChild(box);
+      t.appendChild(tileSwitch(onN > 0, !avail, 'All lights', function () { setAll(onN === 0); }));
+      t.appendChild(lampArt({ rgb: onN ? '255,214,150' : '84,84,90', glow: onN ? 0.8 : 0 }));
+      return t;
+    } });
+
+    lights.forEach(function (l) {
+      list.push({ id: 'light:' + l.id, name: l.name, build: function () {
+        var t = tile(l.available ? '' : 'off', function () { openLight(l.id); });
+        var b = el('div');
+        b.appendChild(el('div', 'tl', subText(l)));
+        b.appendChild(el('div', 'tt', l.name));
+        t.appendChild(b);
+        t.appendChild(tileSwitch(l.on && l.available, !l.available, l.name + ' power', function () { setLight(l.id, { on: !l.on }); }));
+        t.appendChild(lampArt(lampState(l)));
+        return t;
+      } });
+    });
+
+    var nx = nextChange();
+    list.push({ id: 'next', name: 'Next schedule', build: function () {
+      var lt = nx && lights.filter(function (x) { return x.id === nx.id; })[0];
+      var t = tile('', function () { if (nx) openLight(nx.id); else goTab('lights'); });
+      var sb = el('div');
+      sb.appendChild(el('div', 'tl', 'Next schedule'));
+      sb.appendChild(el('div', 'tt', nx ? displayName(nx.id, lt && lt.name) + ' ' + nx.edge : 'None set'));
+      t.appendChild(sb);
+      var sv = el('div');
+      if (nx) { sv.appendChild(el('div', 'tv', fmt12(nx.hm))); sv.appendChild(el('div', 'ts', 'in ' + inDur(nx.inMin))); }
+      else sv.appendChild(el('div', 'ts', 'Set one on the Lights tab'));
+      t.appendChild(sv);
+      return t;
+    } });
+
+    list.push({ id: 'hours', name: 'Lights on today', build: function () {
+      var t = tile('', function () { goTab('stats'); });
+      var b = el('div');
+      b.appendChild(el('div', 'tl', 'Today'));
+      b.appendChild(el('div', 'tt', 'Lights on'));
+      t.appendChild(b);
+      var v = el('div');
+      var tot = lastServer && lastServer.onSec ? Object.keys(lastServer.onSec).reduce(function (a, k) { return a + lastServer.onSec[k]; }, 0) : null;
+      v.appendChild(el('div', 'tv', tot == null ? '–' : dur(tot)));
+      v.appendChild(el('div', 'ts', 'all lights added up'));
+      t.appendChild(v);
+      return t;
+    } });
+
+    list.push({ id: 'server', name: 'Server', build: function () {
+      var t = tile('', function () { goTab('stats'); });
+      var sbox = el('div');
+      sbox.appendChild(el('div', 'tl', 'Stats'));
+      sbox.appendChild(el('div', 'tt', 'Server'));
+      t.appendChild(sbox);
+      var sval = el('div');
+      if (lastServer) {
+        sval.appendChild(el('div', 'tv' + (lastServer.errors > 0 ? ' slow' : ''), lastServer.errors + (lastServer.errors === 1 ? ' error' : ' errors')));
+        sval.appendChild(el('div', 'ts', 'up ' + dur(lastServer.uptimeSec)));
+      } else sval.appendChild(el('div', 'ts', 'Tap to open'));
+      t.appendChild(sval);
+      return t;
+    } });
+
+    TBA.forEach(function (id, i) {
+      list.push({ id: id, name: 'To be added ' + (i + 1), build: function () {
+        var t = tile('tba');
+        t.appendChild(el('div', 'tl', 'To be added'));
+        return t;
+      } });
+    });
+    return list;
+  }
+
   function renderQuick() {
     quickTiles.textContent = '';
     if (!lights.length) {
@@ -1252,63 +1367,41 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       quickTiles.appendChild(n);
       return;
     }
-    var onN = lights.filter(function (l) { return l.on && l.available; }).length;
-    var avail = lights.filter(function (l) { return l.available; }).length;
-
-    var all = tile('', function () { goTab('lights'); });
-    var box = el('div');
-    box.appendChild(el('div', 'tl', onN + ' of ' + lights.length + ' on'));
-    box.appendChild(el('div', 'tt', 'All lights'));
-    all.appendChild(box);
-    all.appendChild(tileSwitch(onN > 0, !avail, 'All lights', function () { setAll(onN === 0); }));
-    all.appendChild(lampArt({ rgb: onN ? '255,214,150' : '84,84,90', glow: onN ? 0.8 : 0 }));
-    quickTiles.appendChild(all);
-
-    lights.forEach(function (l) {
-      var t = tile(l.available ? '' : 'off', function () {
-        selId = l.id;
-        try { localStorage.setItem(SEL_KEY, selId); } catch (e) {}
-        goTab('lights');
-      });
-      var b = el('div');
-      b.appendChild(el('div', 'tl', subText(l)));
-      b.appendChild(el('div', 'tt', l.name));
-      t.appendChild(b);
-      t.appendChild(tileSwitch(l.on && l.available, !l.available, l.name + ' power', function () { setLight(l.id, { on: !l.on }); }));
-      t.appendChild(lampArt(lampState(l)));
-      quickTiles.appendChild(t);
-    });
-
-    var nx = nextChange();
-    if (nx) {
-      var lt = lights.filter(function (x) { return x.id === nx.id; })[0];
-      var st = tile('', function () { selId = nx.id; try { localStorage.setItem(SEL_KEY, selId); } catch (e) {} goTab('lights'); });
-      var sb = el('div');
-      sb.appendChild(el('div', 'tl', 'Next schedule'));
-      sb.appendChild(el('div', 'tt', displayName(nx.id, lt && lt.name) + ' ' + nx.edge));
-      st.appendChild(sb);
-      var sv = el('div');
-      sv.appendChild(el('div', 'tv', fmt12(nx.hm)));
-      sv.appendChild(el('div', 'ts', 'in ' + inDur(nx.inMin)));
-      st.appendChild(sv);
-      quickTiles.appendChild(st);
-    }
-
-    var sr = tile('', function () { goTab('stats'); });
-    var sbox = el('div');
-    sbox.appendChild(el('div', 'tl', 'Stats'));
-    sbox.appendChild(el('div', 'tt', 'Server'));
-    sr.appendChild(sbox);
-    var sval = el('div');
-    if (lastServer) {
-      sval.appendChild(el('div', 'tv' + (lastServer.errors > 0 ? ' slow' : ''), lastServer.errors + (lastServer.errors === 1 ? ' error' : ' errors')));
-      sval.appendChild(el('div', 'ts', 'up ' + dur(lastServer.uptimeSec)));
-    } else {
-      sval.appendChild(el('div', 'ts', 'Tap to open'));
-    }
-    sr.appendChild(sval);
-    quickTiles.appendChild(sr);
+    widgetList().forEach(function (w) { if (!hiddenW[w.id]) quickTiles.appendChild(w.build()); });
+    var add = tile('addw', openWidgets);
+    add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+    add.appendChild(el('span', '', 'Edit widgets'));
+    quickTiles.appendChild(add);
   }
+
+  function openWidgets() {
+    var box = $('wsList');
+    box.textContent = '';
+    widgetList().forEach(function (w) {
+      var row = el('div', 'wrow');
+      row.appendChild(el('span', '', w.name));
+      var sw = el('button', 'wsw');
+      sw.type = 'button';
+      sw.setAttribute('role', 'switch');
+      sw.setAttribute('aria-label', w.name);
+      sw.setAttribute('aria-checked', hiddenW[w.id] ? 'false' : 'true');
+      sw.addEventListener('click', function () {
+        if (hiddenW[w.id]) delete hiddenW[w.id]; else hiddenW[w.id] = true;
+        saveHidden();
+        sw.setAttribute('aria-checked', hiddenW[w.id] ? 'false' : 'true');
+        renderQuick();
+      });
+      row.appendChild(sw);
+      box.appendChild(row);
+    });
+    $('scrim').classList.add('open');
+    $('widgetSheet').classList.add('open');
+  }
+  function closeWidgets() {
+    $('scrim').classList.remove('open');
+    $('widgetSheet').classList.remove('open');
+  }
+  $('wsDone').addEventListener('click', closeWidgets);
 
   async function refreshQuick() {
     if (!getPin()) { renderQuick(); return; }
@@ -1361,6 +1454,25 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     u.appendChild(barRow('Session', s.pct));
     u.appendChild(barRow('Weekly', w.pct));
     statTiles.appendChild(u);
+
+    if (d) {
+      var hr = tile('wide');
+      hr.appendChild(el('div', 'tl', 'Lights on today'));
+      var ids = Object.keys(d.onSec || {});
+      var tot = ids.reduce(function (a, k) { return a + d.onSec[k]; }, 0);
+      hr.appendChild(el('div', 'tt', ids.length ? dur(tot) + ' total' : 'Collecting…'));
+      var hb = el('div', 'hrs');
+      ids.sort(function (x, y) { return d.onSec[y] - d.onSec[x]; }).forEach(function (id) {
+        var f = (d.lights || []).filter(function (x) { return x.id === id; })[0];
+        var row = barRow(displayName(id, f && f.name), 0);
+        row.querySelector('.num').textContent = dur(d.onSec[id]);
+        row.querySelector('i').style.width = Math.min(100, d.onSec[id] / Math.max(d.elapsedSec, 60) * 100) + '%';
+        hb.appendChild(row);
+      });
+      if (!ids.length) hr.appendChild(el('div', 'ts', 'The server checks your lights every minute. Check back soon.'));
+      hr.appendChild(hb);
+      statTiles.appendChild(hr);
+    }
 
     if (!d) {
       var n = tile('wide tile-note');

@@ -48,9 +48,24 @@ const rawLights = hs.lights.bind(hs);
 hs.lights = async (force) => {
   const before = hs.cache && hs.cache.at;
   const t = Date.now();
-  try { return await rawLights(force); }
-  finally { if (!hs.cache || hs.cache.at !== before) metrics.latency('list-lights', Date.now() - t); } // cache hits are not network calls
+  let list;
+  try { list = await rawLights(force); return list; }
+  finally {
+    if (!hs.cache || hs.cache.at !== before) { // cache hits are not network calls
+      metrics.latency('list-lights', Date.now() - t);
+      if (list) metrics.track(list);
+    }
+  }
 };
+
+// Check the lights once a minute so "hours on today" is counted even when the app is closed
+let pollWarned = false;
+const poll = setInterval(async () => {
+  if (!hs.configured) return;
+  try { await hs.lights(true); pollWarned = false; }
+  catch (e) { if (!pollWarned) { console.error('Background light check failed:', e && (e.code || e.message)); pollWarned = true; } }
+}, 60000);
+if (poll.unref) poll.unref();
 const rawSet = hs.setLight.bind(hs);
 hs.setLight = async (id, patch) => {
   const t = Date.now();
@@ -153,7 +168,7 @@ async function handleApi(req, res, urlPath, query) {
         tz: metrics.tz, uptimeSec: Math.round(process.uptime()), memoryMB: Math.round(process.memoryUsage().rss / 1048576),
         node: process.version, hubspace: state,
         latency: { rows: snap.rows, overall: snap.overall, samples: snap.samples, block: snap.block },
-        requests: snap.requests, errors: snap.errors, lastCommand: snap.lastCommand,
+        requests: snap.requests, errors: snap.errors, lastCommand: snap.lastCommand, onSec: snap.onSec, elapsedSec: snap.elapsedSec,
         schedules: { active: Object.values(schedules.all()).filter((x) => x.enabled).length, next: schedules.next() },
         lights: (hs.cache ? hs._publicList() : []).map((l) => ({ id: l.id, name: l.name })),
       });

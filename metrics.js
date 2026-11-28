@@ -27,10 +27,10 @@ class Metrics {
   // day key + hour in the metrics time zone
   clock() {
     const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: this.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit',
+      timeZone: this.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
     }).formatToParts(this.now());
     const g = (t) => parts.find((p) => p.type === t).value;
-    return { day: g('year') + '-' + g('month') + '-' + g('day'), hour: Number(g('hour')) };
+    return { day: g('year') + '-' + g('month') + '-' + g('day'), hour: Number(g('hour')), minute: Number(g('minute')) };
   }
 
   today() {
@@ -59,6 +59,23 @@ class Metrics {
     this.dirty = true;
   }
 
+  // Called with every real light list from Hubspace: adds the time since the last list to each light that was on
+  track(list) {
+    const t = this.now().getTime();
+    if (this.last) {
+      const dt = Math.min((t - this.last.t) / 1000, 150); // a long gap (server asleep) is not counted
+      if (dt > 0) {
+        const d = this.today();
+        d.onSec = d.onSec || {};
+        for (const id of Object.keys(this.last.on)) d.onSec[id] = (d.onSec[id] || 0) + dt;
+        this.dirty = true;
+      }
+    }
+    const on = {};
+    for (const l of list) if (l.on && l.available) on[l.id] = true;
+    this.last = { t, on };
+  }
+
   command(id) { this.data.lastCommand = { at: this.now().toISOString(), id }; this.dirty = true; }
 
   snapshot() {
@@ -68,7 +85,10 @@ class Metrics {
       d.lat[name].forEach((b) => all.push(...b));
       return { name, blocks: d.lat[name].map(p95) };
     });
-    return { rows, overall: p95(all), samples: all.length, requests: d.req, errors: d.err, block: Math.floor(this.clock().hour / 4), lastCommand: this.data.lastCommand };
+    const c = this.clock();
+    const onSec = {};
+    for (const id of Object.keys(d.onSec || {})) onSec[id] = Math.round(d.onSec[id]);
+    return { onSec, elapsedSec: c.hour * 3600 + c.minute * 60, rows, overall: p95(all), samples: all.length, requests: d.req, errors: d.err, block: Math.floor(this.clock().hour / 4), lastCommand: this.data.lastCommand };
   }
 
   save() {

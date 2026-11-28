@@ -8,6 +8,8 @@ const { Hubspace } = require('./hubspace');
 const { Schedules } = require('./schedules');
 const { Metrics } = require('./metrics');
 const { RailwayUsage } = require('./railway');
+const { ClaudeLog } = require('./claudelog');
+const mcp = require('./mcp');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -50,6 +52,8 @@ const railway = new RailwayUsage({
   file: path.join(path.dirname(sessionFile), 'railway.json'),
 });
 railway.start();
+
+const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'claude-log.json') });
 
 // Time the calls that actually go out to Hubspace
 const rawLights = hs.lights.bind(hs);
@@ -95,7 +99,8 @@ function checkPin(req) {
   let f = fails.get(ip);
   if (f && f.until && f.until <= now) { fails.delete(ip); f = null; }
   if (f && f.until > now) return 'locked';
-  const a = crypto.createHash('sha256').update(String(req.headers['x-pin'] || '')).digest();
+  const given = req.headers['x-pin'] || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const a = crypto.createHash('sha256').update(String(given)).digest();
   const b = crypto.createHash('sha256').update(APP_PIN).digest();
   if (crypto.timingSafeEqual(a, b)) { fails.delete(ip); return 'ok'; }
   const n = ((f && f.n) || 0) + 1;
@@ -108,13 +113,13 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function readJson(req) {
+function readJson(req, max) {
   return new Promise((resolve) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 10000) { req.destroy(); return resolve(null); }
+      if (size > (max || 10000)) { req.destroy(); return resolve(null); }
       chunks.push(c);
     });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { resolve(null); } });
@@ -183,6 +188,20 @@ async function handleApi(req, res, urlPath, query) {
       });
     }
 
+    if (req.method === 'GET' && urlPath === '/api/claude-log') {
+      return sendJson(res, 200, { items: claudeLog.list(50), total: claudeLog.count() });
+    }
+    if (req.method === 'POST' && urlPath === '/api/claude-log') {
+      const body = await readJson(req, 20000);
+      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
+      const item = claudeLog.add({ kind: body.kind, source: 'shortcut', title: body.title, question: body.question, answer: body.answer, summary: body.summary });
+      return sendJson(res, 200, { ok: true, id: item.id });
+    }
+    const lm = urlPath.match(/^\/api\/claude-log\/([0-9a-f]+)\/delete$/);
+    if (req.method === 'POST' && lm) {
+      return sendJson(res, 200, { ok: claudeLog.remove(lm[1]) });
+    }
+
     if (req.method === 'GET' && urlPath === '/api/schedules') {
       return sendJson(res, 200, { schedules: schedules.all(), tz: schedules.tz });
     }
@@ -214,6 +233,31 @@ async function handleApi(req, res, urlPath, query) {
   }
 }
 
+async function handleMcp(req, res) {
+  if (!APP_PIN) return sendJson(res, 503, { error: 'Add APP_PIN in Railway Variables first.' });
+  const pin = checkPin(req);
+  if (pin === 'locked') return sendJson(res, 429, { error: 'Too many wrong PINs. Wait 10 minutes.' });
+  if (pin !== 'ok') return sendJson(res, 401, { error: 'Wrong PIN' });
+  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
+  const body = await readJson(req, 50000);
+  if (!body) return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+  const deps = {
+    log: claudeLog,
+    getLights: async () => (await hs.lights(false)),
+    setLight: (id, patch) => hs.setLight(id, patch),
+    snapshot: () => ({ railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors }),
+  };
+  const one = async (m) => (m && typeof m === 'object' ? mcp.handle(m, deps) : { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
+  if (Array.isArray(body)) {
+    const out = (await Promise.all(body.map(one))).filter(Boolean);
+    if (!out.length) { res.writeHead(202); return res.end(); }
+    return sendJson(res, 200, out);
+  }
+  const out = await one(body);
+  if (!out) { res.writeHead(202); return res.end(); }
+  return sendJson(res, 200, out);
+}
+
 /* ---------- server ---------- */
 const server = http.createServer((req, res) => {
   const parsed = new URL(req.url || '/', 'http://localhost');
@@ -222,6 +266,11 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
+  }
+
+  if (urlPath === '/mcp') {
+    res.on('finish', () => metrics.request(res.statusCode));
+    return handleMcp(req, res).catch((e) => { console.error('MCP error:', e && e.message); if (!res.headersSent) sendJson(res, 500, { error: 'Server error' }); });
   }
 
   if (urlPath.startsWith('/api/')) {

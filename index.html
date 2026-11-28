@@ -166,6 +166,13 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .tile.sm { height: 132px; cursor: default; }
 .tile.wide { grid-column: 1 / -1; height: auto; min-height: 0; }
 .tile.off { opacity: 0.55; }
+.lgrow { margin-top: 14px; cursor: pointer; }
+.lgrow .lgt { font-size: 16px; color: #f5f5f7; overflow-wrap: anywhere; }
+.lgrow .lgm { font-size: 13px; color: #9a9aa0; margin-top: 2px; }
+.lgd { margin-top: 8px; font-size: 14px; line-height: 1.4; color: #d8d8dc; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lgd b { display: block; margin-top: 8px; font-weight: 600; color: #9a9aa0; font-size: 12px; }
+.lgdel { margin-top: 10px; border: 0; border-radius: 999px; padding: 9px 16px; background: rgba(255,255,255,.1); color: #f5f5f7; font: inherit; font-size: 14px; }
+
 .tl { font-size: 14px; color: #9a9aa0; }
 .tt { margin-top: 4px; font-size: 22px; line-height: 1.15; letter-spacing: -0.2px; max-width: 58%; overflow-wrap: anywhere; }
 .tv { font-size: 30px; line-height: 1.1; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -1365,6 +1372,21 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       return t;
     } });
 
+    list.push({ id: 'clog', name: 'Claude log', build: function () {
+      var t = tile('', function () { goTab('stats'); });
+      var b = el('div');
+      b.appendChild(el('div', 'tl', 'Claude'));
+      b.appendChild(el('div', 'tt', 'Log'));
+      t.appendChild(b);
+      var v = el('div');
+      if (lastLog) {
+        v.appendChild(el('div', 'tv', String(lastLog.total)));
+        v.appendChild(el('div', 'ts', lastLog.items[0] ? 'last ' + logWhen(lastLog.items[0].at) : 'no entries yet'));
+      } else v.appendChild(el('div', 'ts', 'Tap to open'));
+      t.appendChild(v);
+      return t;
+    } });
+
     TBA.forEach(function (id, i) {
       list.push({ id: id, name: 'To be added ' + (i + 1), build: function () {
         var t = tile('tba');
@@ -1464,6 +1486,50 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     return t;
   }
 
+  var lastLog = null, openLog = null;
+  async function loadLog() {
+    if (!getPin()) return;
+    var r = await api('/api/claude-log');
+    if (r.status === 200) { lastLog = r.data; if ($('view-stats').classList.contains('active') && lastServer) renderStats(lastServer); renderQuick(); }
+  }
+  function logWhen(at) { return ago(new Date(at).toISOString()); }
+  function logTile() {
+    var t = tile('wide');
+    t.style.cursor = 'default';
+    t.appendChild(el('div', 'tl', 'Claude log'));
+    var n = lastLog ? lastLog.total : 0;
+    t.appendChild(el('div', 'tt', n ? n + (n === 1 ? ' entry' : ' entries') : 'Nothing yet'));
+    t.lastChild.style.maxWidth = 'none';
+    if (!n) {
+      t.appendChild(el('div', 'ts', 'Chats sent from your Shortcut or saved by Claude\u2019s connector show up here.'));
+      return t;
+    }
+    lastLog.items.slice(0, 8).forEach(function (it) {
+      var row = el('div', 'lgrow');
+      row.appendChild(el('div', 'lgt', it.title));
+      row.appendChild(el('div', 'lgm', logWhen(it.at) + ' \u00b7 ' + (it.kind === 'start' ? 'session' : it.source === 'connector' ? 'saved by Claude' : 'Shortcut')));
+      if (openLog === it.id) {
+        var d = el('div', 'lgd');
+        if (it.question) { d.appendChild(el('b', '', 'You')); d.appendChild(document.createTextNode(it.question)); }
+        if (it.answer) { d.appendChild(el('b', '', 'Claude')); d.appendChild(document.createTextNode(it.answer)); }
+        if (it.summary) { d.appendChild(el('b', '', 'Summary')); d.appendChild(document.createTextNode(it.summary)); }
+        var del = el('button', 'lgdel', 'Delete');
+        del.type = 'button';
+        del.addEventListener('click', async function (e) {
+          e.stopPropagation();
+          await api('/api/claude-log/' + it.id + '/delete', { method: 'POST', body: {} });
+          openLog = null;
+          loadLog();
+        });
+        d.appendChild(del);
+        row.appendChild(d);
+      }
+      row.addEventListener('click', function () { openLog = openLog === it.id ? null : it.id; renderStats(lastServer || undefined); });
+      t.appendChild(row);
+    });
+    return t;
+  }
+
   function renderStats(d) {
     statTiles.textContent = '';
     srvWrap.textContent = '';
@@ -1517,6 +1583,8 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
         statTiles.appendChild(rt);
       }
     }
+
+    statTiles.appendChild(logTile());
 
     if (!d) {
       var n = tile('wide tile-note');
@@ -1589,7 +1657,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   async function loadServer() {
     if (!getPin()) { renderStats(null); return; }
     var r = await api('/api/server');
-    if (r.status === 200) { lastServer = r.data; renderStats(r.data); renderQuick(); return; }
+    if (r.status === 200) { lastServer = r.data; renderStats(r.data); renderQuick(); loadLog(); return; }
     if (r.status === 401) { setPin(''); renderStats(null); return; }
     renderStats(false);
   }

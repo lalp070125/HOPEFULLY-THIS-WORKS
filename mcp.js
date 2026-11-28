@@ -1,0 +1,89 @@
+'use strict';
+/*
+ * Minimal remote MCP server (Streamable HTTP, JSON replies only) so Claude can read and act on this dashboard.
+ * Claude's cloud calls POST /mcp with the PIN in a header. Tools are listed in TOOLS below.
+ */
+const PROTOCOL = '2025-06-18';
+
+const TOOLS = [
+  {
+    name: 'log_conversation',
+    description: 'Save a short summary of the current conversation to the user\'s dashboard (Claude Log). Use when the user asks to log, save or send this chat to the app.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short title, a few words' },
+        summary: { type: 'string', description: 'What was discussed and decided, a few sentences' },
+      },
+      required: ['summary'],
+    },
+  },
+  {
+    name: 'get_dashboard',
+    description: 'Read the dashboard: lights (id, name, on/off, brightness), server health, Railway spend, and today\'s lights-on time.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'set_light',
+    description: 'Turn a light on or off, or change its brightness (0 to 100). Get ids from get_dashboard. Confirm with the user before changing anything.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Light id from get_dashboard' },
+        on: { type: 'boolean' },
+        brightness: { type: 'number', description: '0 to 100' },
+      },
+      required: ['id'],
+    },
+  },
+];
+
+const text = (s, isError) => ({ content: [{ type: 'text', text: typeof s === 'string' ? s : JSON.stringify(s) }], isError: !!isError });
+
+/* deps: { log, getLights, setLight, snapshot } */
+async function handle(msg, deps) {
+  const id = msg.id;
+  const ok = (result) => ({ jsonrpc: '2.0', id, result });
+  const err = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
+
+  switch (msg.method) {
+    case 'initialize':
+      return ok({ protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'dashboard', version: '1.0.0' } });
+    case 'ping':
+      return ok({});
+    case 'tools/list':
+      return ok({ tools: TOOLS });
+    case 'tools/call': {
+      const p = msg.params || {};
+      const a = p.arguments || {};
+      try {
+        if (p.name === 'log_conversation') {
+          if (!a.summary || typeof a.summary !== 'string') return ok(text('summary is required', true));
+          const item = deps.log.add({ kind: 'chat', source: 'connector', title: a.title, summary: a.summary });
+          return ok(text('Saved to Claude Log: ' + item.title));
+        }
+        if (p.name === 'get_dashboard') {
+          const lights = await deps.getLights();
+          return ok(text({ lights, ...deps.snapshot() }));
+        }
+        if (p.name === 'set_light') {
+          if (!a.id || typeof a.id !== 'string') return ok(text('id is required', true));
+          const patch = {};
+          if (typeof a.on === 'boolean') patch.on = a.on;
+          if (typeof a.brightness === 'number') patch.brightness = a.brightness;
+          if (!Object.keys(patch).length) return ok(text('Give on and/or brightness', true));
+          const light = await deps.setLight(a.id, patch);
+          return ok(text({ done: true, light }));
+        }
+        return err(-32602, 'Unknown tool');
+      } catch (e) {
+        return ok(text('Failed: ' + (e && e.message || 'unknown error'), true));
+      }
+    }
+    default:
+      if (id === undefined || String(msg.method || '').startsWith('notifications/')) return null; // nothing to answer
+      return err(-32601, 'Method not found');
+  }
+}
+
+module.exports = { handle };

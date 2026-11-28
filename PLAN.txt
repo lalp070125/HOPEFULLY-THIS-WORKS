@@ -1,0 +1,186 @@
+PERSONAL APP - MASTER PLAN
+Owner: Luis | Platform: iPhone PWA (installed from Safari) | Host: Railway (Hobby, $5/month)
+Repo: lalp070125/HOPEFULLY-THIS-WORKS (main branch)
+Written: Nov 28, 2026 (Pacific time)
+
+================================================================
+1. THE GOAL
+================================================================
+One private app, on my phone, that holds a little of everything I use daily:
+my Claude usage, my smart lights, my server's health and cost, my money,
+my tasks and notes, my businesses, and an AI assistant that knows all of it.
+It should feel like a native iPhone app, be fast, look clean (flat, smooth
+surfaces, no lines or gradients on buttons), and run for about $5/month.
+
+Working rules:
+- Built and operated entirely from the phone. No PC needed.
+- All times shown in Pacific time, never UTC.
+- My design ideas are suggestions: each one gets evaluated first (is it good
+  to apply?), then built.
+- Explanations stay brief.
+
+================================================================
+2. WHERE WE ARE TODAY (built and pushed)
+================================================================
+Tabs:
+- Home: Claude usage dashboard (session and weekly limits, reset timers),
+  fake Dynamic Island notification (appears only when the bell is tapped),
+  "Quick access" widget tiles, and a "+" tile to switch widgets on and off.
+- Stats: Claude usage tile, lights-on-today hours, server tiles (uptime,
+  memory, Hubspace state, requests, errors, schedules), last command,
+  Hubspace latency table (p95 per call, 6 four-hour blocks, Pacific time),
+  and the Railway spend tile.
+- Lights: dark glass scene, lamp illustration that reacts live to brightness
+  and color sliders, device pills, in-app renaming, all on / all off,
+  daily on/off Schedule card per light.
+
+Widgets on Home: All lights, one tile per light, Next schedule, Lights on
+today, Server, Railway spend, and three empty "To be added" slots.
+
+Server (zero-dependency Node):
+- server.js (routes, PIN security, request counting), hubspace.js (unofficial
+  Hubspace/Afero connection), schedules.js (on/off schedules, checked every
+  15 seconds), metrics.js (latency, requests, errors, hours-on tracking),
+  railway.js (Railway spend: real API with a token, estimate without one).
+- Data lives on the Railway volume: session, schedules.json, metrics.json,
+  railway.json.
+- Security: APP_PIN checked on every API call, with attempt throttling.
+- PWA: installable, network-first service worker (cache name bumped each push).
+
+Known limits right now:
+- Hubspace is an unofficial connection and can break without warning.
+- Color/temperature control, schedule firing, hours tracking and latency
+  numbers were verified against a mock server, not yet proven over time on the
+  real bulbs.
+- Railway spend shows the real number only after RAILWAY_API_TOKEN is set; the
+  API query was built from Railway's own command-line tool but has not been
+  confirmed against the live API.
+- Data is plain JSON files, no backups, one PIN, everything in one big
+  index.html and one server.js.
+- No real push notifications (only the in-app fake island).
+
+================================================================
+3. THE PLAN (in order)
+================================================================
+
+PHASE 1 - FOUNDATION (so every later feature is easy and safe)
+1.1 Modules. Each feature becomes its own server file and its own screen and
+    widget (lights, stats, railway, money, tasks...). A shared registry loads
+    them. Adding a feature never touches the others.
+1.2 Database. Move from JSON files to SQLite (built into Node, no extra
+    package). One database file on the volume.
+1.3 Backups. Automatic daily copy of the database on the volume, keep the
+    last 7. A "Download backup" button in Settings.
+1.4 Better login. Face ID through passkeys (WebAuthn), with the PIN kept as
+    a fallback. Needed before any money or personal data goes in.
+1.5 Split the front end into separate files per module (CSS, JS), still
+    served by the same zero-dependency server.
+1.6 Settings screen. Server health, backup, connections, widget reset.
+
+PHASE 2 - NOTIFICATIONS
+2.1 Real web push to the iPhone (works for the installed home-screen app on
+    modern iOS). Needs a one-time permission tap and a push key pair.
+2.2 Alert rules, each toggleable: usage at 80%, light left on too long,
+    bulb offline, Railway spend above a limit, server errors spike, backup
+    failed.
+2.3 Keep the fake Dynamic Island, but only for taps I trigger myself.
+
+PHASE 3 - AUTOMATIONS
+3.1 Rules in the form "when X, do Y": time, sunrise/sunset, a light turning
+    on/off, a usage level.
+3.2 Scenes: named presets across several lights (for example Night, Work).
+3.3 A readable log of what each automation did and when.
+
+PHASE 4 - ASK CLAUDE (the assistant)
+4.1 An "Ask" tab: chat with Claude through the Anthropic API (needs an API
+    key stored as a server variable).
+4.2 Claude can read the app's own data (lights, usage, spend, tasks, money)
+    and take safe actions (turn a light on, add a task) after confirmation.
+4.3 Daily brief widget: a short morning summary (weather, tasks, spend,
+    lights, anything that needs attention).
+4.4 Spend cap on the AI so it can never run up a surprise bill.
+4.5 Connects to the JARVIS vision: same assistant idea, living inside this app.
+
+PHASE 5 - LIFE MODULES (a little of everything)
+5.1 Money: expenses and income, simple budgets, monthly totals.
+5.2 BajaMotors: deal tracker (car, purchase price, repair costs, sale price,
+    profit per car, status from auction to sold).
+5.3 Tasks and reminders, with push alerts.
+5.4 Notes and quick capture (type or dictate, one tap from Home).
+5.5 Weather plus sunrise/sunset (also feeds the light automations).
+5.6 Habit tracker with streaks.
+5.7 Other ideas parked for later: flight radar (Sky Radar), job search board,
+    document vault.
+
+PHASE 6 - POLISH
+6.1 Drag to reorder widgets, resize wide/small, name the three empty slots.
+6.2 Themes (light, dark, per-tab accent colors).
+6.3 Offline mode that actually works (last known data, queued actions).
+6.4 Home-screen widgets are not possible in a PWA; the closest substitute is
+    the Home tab plus push alerts.
+
+================================================================
+4. THE FINAL PRODUCT (what we should end up with)
+================================================================
+Opening the app from the home screen, Face ID unlocks it in under a second.
+
+HOME is a personal control center. Top: a short AI-written brief for the day.
+Below it: my Claude usage limits, then Quick access widgets I chose and
+arranged myself: lights, next automation, spend, tasks due, a money snapshot,
+the day's weather. Tapping any tile opens that module.
+
+LIGHTS shows every Hubspace device in the dark glass scene, with the live
+lamp preview, scenes, schedules and rules in one place, plus a history of
+what ran and when.
+
+STATS is the health room: server uptime, memory, errors, latency per block of
+the day, Railway spend against the $5 plan with a month projection, hours
+each light was on, backup status, and a log of recent events.
+
+MONEY / BAJAMOTORS tracks expenses and each car deal from purchase to sale
+with profit shown clearly.
+
+TASKS AND NOTES capture things in one tap and remind me with a push
+notification at the right time.
+
+ASK is a chat with Claude that knows my data, can answer ("how much have I
+spent this month?") and act ("turn off all lights at 11 pm every day"), with
+confirmation before anything that changes something.
+
+NOTIFICATIONS arrive on the lock screen like any native app, only for the
+things I switched on.
+
+UNDER THE HOOD: modular code, SQLite database with daily backups, passkey
+login, the whole thing still on one Railway service at about $5/month, with
+no required PC and no setup after deploy except environment variables.
+
+================================================================
+5. COSTS AND LIMITS TO WATCH
+================================================================
+- Railway Hobby: $5/month fee includes $5 of usage; only usage above that
+  costs extra. Leave the server running (stopping it does not reduce the fee).
+- The AI assistant is the one feature with a variable bill (Anthropic API
+  usage is billed separately). It needs a monthly cap.
+- Push notifications are free but need iOS 16.4 or newer and the app
+  installed on the home screen.
+- Hubspace is unofficial: if it breaks, lights stop working until the
+  connection is repaired. Everything else keeps working.
+- A PWA cannot show true iOS home-screen widgets or the real Dynamic Island;
+  the fake island and push notifications cover most of that.
+
+================================================================
+6. DECISIONS STILL OPEN
+================================================================
+- Which phase to start with (recommended: Phase 1, then 2, then 4).
+- Names for the three empty "To be added" widget slots.
+- Whether Ask Claude gets its own Anthropic API key and what monthly cap.
+- Which life modules matter most (money, BajaMotors, tasks, notes, habits).
+- Whether to add a second user later (family) or stay single-user.
+
+================================================================
+7. HOW WE UPGRADE FROM HERE
+================================================================
+Each step: pick the next item, evaluate it, build it as a module, test it
+against a mock first, push, then confirm on the real phone. Bump the service
+worker version on every push, and fully close and reopen the app to see the
+update.

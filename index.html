@@ -183,34 +183,30 @@ input[type=range].dim::-moz-range-thumb { width: 34px; height: 34px; border-radi
 .msg { margin: 20px 22px 0; padding: 22px; border-radius: 34px; background: var(--pill); font-size: 18px; line-height: 1.3; }
 .msg[hidden] { display: none; }
 .msg .btn { margin-top: 16px; width: 100%; flex: none; }
-.light-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
-.tunebtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--stripes); display: grid; place-items: center; color: inherit; }
-.tunebtn svg { width: 20px; height: 20px; stroke-width: 1.6; }
 
-/* Tune sheet: white card with soft shadows (the only shadowed surface in the app) */
-.sheet.tune { background: var(--page); }
-.sheet.tune h2 { margin-bottom: 16px; }
+/* Tune bubble: sits under each light that has temperature or color */
 .tcard {
-  --tc-bg: #fff; --tc-text: #0f1115; --tc-muted: #7a8494; --tc-chip: #eeeff2; --tc-tick: #8a93a0;
-  background: var(--tc-bg); color: var(--tc-text); border-radius: 40px; padding: 26px 26px 26px;
+  --tc-bg: #fff; --tc-text: #0f1115; --tc-muted: #7a8494; --tc-chip: #eeeff2; --tc-tick: #8a93a0; --tc-off: #e3e5e9;
+  background: var(--tc-bg); color: var(--tc-text); border-radius: 40px; padding: 24px 22px 22px;
   box-shadow: 0 18px 50px rgba(30,40,60,0.10), 0 2px 8px rgba(30,40,60,0.05);
 }
 @media (prefers-color-scheme: dark) {
-  .tcard { --tc-bg: #171a18; --tc-text: #f5f5f7; --tc-muted: #98989d; --tc-chip: #262a28; --tc-tick: #6f7680; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+  .tcard { --tc-bg: #171a18; --tc-text: #f5f5f7; --tc-muted: #98989d; --tc-chip: #262a28; --tc-tick: #6f7680; --tc-off: #3a3f3c; box-shadow: none; }
 }
 .trow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ttitle { font-size: 26px; font-weight: 500; letter-spacing: -0.3px; }
-.tsub { margin-top: 2px; font-size: 18px; color: var(--tc-muted); }
+.tsub { margin-top: 2px; font-size: 18px; color: var(--tc-muted); overflow-wrap: anywhere; }
 .tlabel { font-size: 18px; color: var(--tc-muted); }
 .tlabel.small { margin-top: 18px; font-size: 16px; }
-.gswitch { position: relative; flex: 0 0 auto; width: 74px; height: 42px; border-radius: 999px; background: #67c568; border: 2px solid #4fb352; transition: background 200ms, border-color 200ms; }
-.gswitch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.18); transform: translateX(32px); transition: transform 200ms; }
-.gswitch[aria-checked="false"] { background: #e3e5e9; border-color: #cfd3d9; }
+/* Flat controls: solid fills, no outlines, no shadows, no gradients */
+.gswitch { position: relative; flex: 0 0 auto; width: 74px; height: 42px; border-radius: 999px; background: #34c759; border: 0; transition: background 200ms; }
+.gswitch::after { content: ''; position: absolute; top: 4px; left: 4px; width: 34px; height: 34px; border-radius: 50%; background: #fff; transform: translateX(32px); transition: transform 200ms; }
+.gswitch[aria-checked="false"] { background: var(--tc-off); }
 .gswitch[aria-checked="false"]::after { transform: none; }
-.seg { margin-top: 18px; display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: var(--tc-chip); }
+.seg { margin-top: 18px; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--tc-chip); }
 .seg[hidden] { display: none; }
-.seg button { flex: 1; height: 40px; border-radius: 999px; font-size: 17px; color: var(--tc-muted); }
-.seg button[aria-pressed="true"] { background: var(--tc-bg); color: var(--tc-text); box-shadow: 0 1px 6px rgba(30,40,60,0.12); }
+.seg button { flex: 1; height: 42px; border-radius: 999px; font-size: 17px; color: var(--tc-muted); }
+.seg button[aria-pressed="true"] { background: var(--tc-bg); color: var(--tc-text); }
 .chip-row { margin-top: 22px; }
 .tchip { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 10px; border-radius: 20px; background: var(--tc-chip); font-size: 26px; letter-spacing: -0.3px; white-space: nowrap; }
 .chip-row .tlabel { white-space: nowrap; }
@@ -220,26 +216,16 @@ input[type=range].tslider::-webkit-slider-runnable-track { height: 54px; border-
 input[type=range].tslider::-webkit-slider-thumb { -webkit-appearance: none; width: 42px; height: 42px; margin-top: 6px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 4px 14px rgba(30,40,60,0.22); }
 input[type=range].tslider::-moz-range-track { height: 54px; border-radius: 999px; background: var(--track); }
 input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 4px 14px rgba(30,40,60,0.22); }
-#tuneTemp { --track: linear-gradient(90deg, #e9b05d 0%, #f2d397 22%, #fbefd2 40%, #f6f8fc 55%, #d3e1f4 78%, #86a7d6 100%); }
-#tuneHue { --track: linear-gradient(90deg, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)); }
-#tuneSat { --track: linear-gradient(90deg, #fff, var(--sat-end, #f00)); }
+.tslider.temp { --track: linear-gradient(90deg, #e9b05d 0%, #f2d397 22%, #fbefd2 40%, #f6f8fc 55%, #d3e1f4 78%, #86a7d6 100%); }
+.tslider.hue { --track: linear-gradient(90deg, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)); }
+.tslider.sat { --track: linear-gradient(90deg, #fff, var(--sat-end, #f00)); }
 .ticks { margin-top: 14px; padding-inline: 21px; display: flex; justify-content: space-between; align-items: flex-start; height: 22px; }
 .ticks span { width: 2px; height: 13px; border-radius: 1px; background: var(--tc-tick); opacity: 0.8; }
 .ticks span.long { height: 21px; opacity: 1; }
 .tends { margin-top: 6px; display: flex; justify-content: space-between; font-size: 17px; color: var(--tc-muted); }
-.cta {
-  margin-top: 28px; width: 100%; height: 68px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 14px;
-  background: linear-gradient(180deg, #2a2d35, #15171c); color: #fff; font-size: 24px; font-weight: 500; letter-spacing: -0.2px;
-  border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 10px 26px rgba(10,12,18,0.28);
-}
-.cta svg { width: 28px; height: 28px; stroke-width: 1.8; }
-.cta:disabled { opacity: 0.6; }
-.tsum { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 10px; }
-.tsum li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-radius: 22px; background: var(--tc-chip); font-size: 20px; }
-.tsum li span:first-child { color: var(--tc-muted); }
-.tsum .tdot { width: 22px; height: 22px; margin-right: 8px; display: inline-block; vertical-align: middle; }
-.tback { margin-top: 12px; width: 100%; height: 52px; border-radius: 999px; font-size: 19px; color: var(--tc-muted); }
-.tcard[hidden] { display: none; }
+.cta { margin-top: 26px; width: 100%; height: 64px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--tc-text); color: var(--tc-bg); font-size: 22px; font-weight: 500; border: 0; box-shadow: none; transition: opacity 200ms; }
+.cta svg { width: 26px; height: 26px; stroke-width: 1.8; }
+.cta:disabled { opacity: 0.35; cursor: default; }
 
 /* Tab bar */
 .tabbar {
@@ -430,55 +416,6 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   </div>
 </form>
 
-<div class="sheet tune" id="tuneSheet" role="dialog" aria-modal="true" aria-labelledby="tuneName">
-  <div class="grab"></div>
-  <h2 id="tuneName">Light</h2>
-
-  <div class="tcard" id="tuneEdit">
-    <div class="trow">
-      <div><div class="ttitle">Power</div><div class="tsub">In this preview</div></div>
-      <button class="gswitch" id="tunePower" type="button" role="switch" aria-checked="true" aria-label="Power in this preview"></button>
-    </div>
-
-    <div class="seg" id="tuneModes" hidden>
-      <button type="button" data-mode="white" aria-pressed="true">White</button>
-      <button type="button" data-mode="color" aria-pressed="false">Color</button>
-    </div>
-
-    <div id="tuneWhite">
-      <div class="trow chip-row">
-        <div class="tlabel">White temperature</div>
-        <div class="tchip num"><span class="tdot" id="tuneDot"></span><span id="tuneKelvin">4000 K</span></div>
-      </div>
-      <input class="tslider" id="tuneTemp" type="range" min="2000" max="6500" step="100" value="4000" aria-label="White temperature">
-      <div class="ticks" id="tuneTicks" aria-hidden="true"></div>
-      <div class="tends"><span id="tuneMinLbl">2000 K · Warm</span><span id="tuneMaxLbl">6500 K · Cool</span></div>
-    </div>
-
-    <div id="tuneColor" hidden>
-      <div class="trow chip-row">
-        <div class="tlabel">Color</div>
-        <div class="tchip num"><span class="tdot" id="tuneColorDot"></span><span id="tuneHex">#FFFFFF</span></div>
-      </div>
-      <div class="tlabel small">Hue</div>
-      <input class="tslider" id="tuneHue" type="range" min="0" max="360" step="1" value="30" aria-label="Hue" style="margin-top:8px">
-      <div class="tlabel small">Saturation</div>
-      <input class="tslider" id="tuneSat" type="range" min="0" max="100" step="1" value="100" aria-label="Saturation" style="margin-top:8px">
-    </div>
-
-    <button class="cta" id="tuneReview" type="button">Review scene
-      <svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
-    </button>
-  </div>
-
-  <div class="tcard" id="tuneConfirm" hidden>
-    <div class="ttitle">Review scene</div>
-    <ul class="tsum" id="tuneSummary"></ul>
-    <button class="cta" id="tuneApply" type="button">Apply to light</button>
-    <button class="tback" id="tuneBack" type="button">Back</button>
-  </div>
-</div>
-
 <form class="sheet" id="promptSheet" role="dialog" aria-modal="true" aria-labelledby="promptTitle" novalidate>
   <div class="grab"></div>
   <h2 id="promptTitle">Enter PIN</h2>
@@ -660,7 +597,6 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   $('cancelBtn').addEventListener('click', closeSheet);
   function dismiss() {
     if (promptResolve) finishPrompt(null);
-    else if ($('tuneSheet').classList.contains('open')) closeTune();
     else closeSheet();
   }
   scrim.addEventListener('click', dismiss);
@@ -720,9 +656,8 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   });
   $('promptCancel').addEventListener('click', function () { finishPrompt(null); });
 
-  /* ---------- tune sheet (power, white temperature, color) ---------- */
-  var tuneSheet = $('tuneSheet');
-  var tune = null; // { id, light, d: { on, mode, temp, hue, sat } }
+  /* ---------- tune bubbles (power, white temperature, color) ---------- */
+  var drafts = {}; // unsaved edits per light, kept across list refreshes until applied
 
   function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
   function kelvinToRgb(k) { // Tanner Helland approximation
@@ -752,121 +687,104 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   function css(c) { return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')'; }
   function hex(c) { return '#' + [c.r, c.g, c.b].map(function (n) { return ('0' + n.toString(16)).slice(-2); }).join('').toUpperCase(); }
 
-  function draftColor() { return hsvToRgb(tune.d.hue, tune.d.sat, 100); }
-
-  function paintTune() {
-    var d = tune.d, l = tune.light;
-    $('tunePower').setAttribute('aria-checked', d.on ? 'true' : 'false');
-    var both = l.canTemp && l.canColor;
-    $('tuneModes').hidden = !both;
-    Array.prototype.forEach.call($('tuneModes').querySelectorAll('button'), function (b) {
-      b.setAttribute('aria-pressed', b.getAttribute('data-mode') === d.mode ? 'true' : 'false');
-    });
-    $('tuneWhite').hidden = d.mode !== 'white';
-    $('tuneColor').hidden = d.mode !== 'color';
-
-    $('tuneKelvin').textContent = d.temp + ' K';
-    $('tuneDot').style.background = css(kelvinToRgb(d.temp));
-    $('tuneTemp').value = d.temp;
-
-    var c = draftColor();
-    $('tuneHex').textContent = hex(c);
-    $('tuneColorDot').style.background = css(c);
-    $('tuneHue').value = d.hue;
-    $('tuneSat').value = d.sat;
-    $('tuneSat').style.setProperty('--sat-end', css(hsvToRgb(d.hue, 100, 100)));
-  }
-
-  function openTune(id) {
-    var l = lights.filter(function (x) { return x.id === id; })[0];
-    if (!l) return;
+  // Edits in progress win; otherwise the draft follows the light's real state.
+  function draftFor(l) {
+    var d = drafts[l.id];
+    if (d && d.dirty) return d;
     var min = l.tempMin || 2000, max = l.tempMax || 6500;
     var hsv = l.color ? rgbToHsv(l.color.r, l.color.g, l.color.b) : { h: 30, s: 80 };
-    tune = {
-      id: id, light: l,
-      d: {
-        on: l.on,
-        mode: l.canColor && (l.mode === 'color' || !l.canTemp) ? 'color' : 'white',
-        temp: clamp(l.temp || Math.round((min + max) / 2 / 100) * 100, min, max),
-        hue: hsv.h, sat: hsv.s
-      }
+    d = {
+      dirty: false,
+      on: l.on,
+      mode: l.canColor && (l.mode === 'color' || !l.canTemp) ? 'color' : 'white',
+      temp: clamp(l.temp || Math.round((min + max) / 2 / 100) * 100, min, max),
+      hue: hsv.h, sat: hsv.s
     };
-    $('tuneName').textContent = l.name;
-    var t = $('tuneTemp');
+    drafts[l.id] = d;
+    return d;
+  }
+
+  function tuneBubble(l) {
+    var d = draftFor(l);
+    var min = l.tempMin || 2000, max = l.tempMax || 6500;
+    var el = document.createElement('div');
+    el.className = 'tcard';
+    el.innerHTML =
+      '<div class="trow"><div><div class="ttitle">Power</div><div class="tsub" data-r="name"></div></div>' +
+      '<button class="gswitch" type="button" role="switch" data-r="power"></button></div>' +
+      '<div class="seg" data-r="modes" hidden><button type="button" data-mode="white">White</button><button type="button" data-mode="color">Color</button></div>' +
+      '<div data-r="white">' +
+        '<div class="trow chip-row"><div class="tlabel">White temperature</div><div class="tchip num"><span class="tdot" data-r="dot"></span><span data-r="kelvin"></span></div></div>' +
+        '<input class="tslider temp" data-r="temp" type="range" aria-label="White temperature">' +
+        '<div class="ticks" data-r="ticks" aria-hidden="true"></div>' +
+        '<div class="tends"><span data-r="minlbl"></span><span data-r="maxlbl"></span></div>' +
+      '</div>' +
+      '<div data-r="color" hidden>' +
+        '<div class="trow chip-row"><div class="tlabel">Color</div><div class="tchip num"><span class="tdot" data-r="cdot"></span><span data-r="hex"></span></div></div>' +
+        '<div class="tlabel small">Hue</div><input class="tslider hue" data-r="hue" type="range" min="0" max="360" step="1" aria-label="Hue" style="margin-top:8px">' +
+        '<div class="tlabel small">Saturation</div><input class="tslider sat" data-r="sat" type="range" min="0" max="100" step="1" aria-label="Saturation" style="margin-top:8px">' +
+      '</div>' +
+      '<button class="cta" type="button" data-r="apply">Apply <svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>';
+    var q = function (n) { return el.querySelector('[data-r="' + n + '"]'); };
+
+    q('name').textContent = l.name;
+    var t = q('temp');
     t.min = min; t.max = max; t.step = (max - min) >= 1000 ? 100 : 50;
-    $('tuneMinLbl').textContent = min + ' K · Warm';
-    $('tuneMaxLbl').textContent = max + ' K · Cool';
-    var ticks = $('tuneTicks');
-    ticks.textContent = '';
+    q('minlbl').textContent = min + ' K · Warm';
+    q('maxlbl').textContent = max + ' K · Cool';
     for (var i = 0; i < 12; i++) {
-      var s = document.createElement('span');
-      if (i === 0 || i === 5 || i === 11) s.className = 'long';
-      ticks.appendChild(s);
+      var tick = document.createElement('span');
+      if (i === 0 || i === 5 || i === 11) tick.className = 'long';
+      q('ticks').appendChild(tick);
     }
-    $('tuneEdit').hidden = false;
-    $('tuneConfirm').hidden = true;
-    paintTune();
-    scrim.classList.add('open');
-    tuneSheet.classList.add('open');
-  }
-  function closeTune() {
-    tune = null;
-    scrim.classList.remove('open');
-    tuneSheet.classList.remove('open');
-  }
+    q('modes').hidden = !(l.canTemp && l.canColor);
+    q('white').hidden = !l.canTemp && l.canColor;
 
-  $('tunePower').addEventListener('click', function () { tune.d.on = !tune.d.on; paintTune(); });
-  Array.prototype.forEach.call($('tuneModes').querySelectorAll('button'), function (b) {
-    b.addEventListener('click', function () { tune.d.mode = b.getAttribute('data-mode'); paintTune(); });
-  });
-  $('tuneTemp').addEventListener('input', function () { tune.d.temp = Number(this.value); paintTune(); });
-  $('tuneHue').addEventListener('input', function () { tune.d.hue = Number(this.value); paintTune(); });
-  $('tuneSat').addEventListener('input', function () { tune.d.sat = Number(this.value); paintTune(); });
-
-  function tunePatch() {
-    var d = tune.d, p = { on: d.on };
-    if (d.on && d.mode === 'white' && tune.light.canTemp) p.temperature = d.temp;
-    else if (d.on && d.mode === 'color' && tune.light.canColor) p.color = draftColor();
-    return p;
-  }
-
-  $('tuneReview').addEventListener('click', function () {
-    var d = tune.d, ul = $('tuneSummary');
-    ul.textContent = '';
-    function row(label, valueNode) {
-      var li = document.createElement('li');
-      var a = document.createElement('span'); a.textContent = label;
-      var b = document.createElement('span'); b.appendChild(valueNode);
-      li.appendChild(a); li.appendChild(b); ul.appendChild(li);
+    function color() { return hsvToRgb(d.hue, d.sat, 100); }
+    function paint() {
+      q('power').setAttribute('aria-checked', d.on ? 'true' : 'false');
+      q('power').setAttribute('aria-label', l.name + ' power');
+      Array.prototype.forEach.call(q('modes').querySelectorAll('button'), function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-mode') === d.mode ? 'true' : 'false');
+      });
+      q('white').hidden = d.mode !== 'white';
+      q('color').hidden = d.mode !== 'color';
+      q('kelvin').textContent = d.temp + ' K';
+      q('dot').style.background = css(kelvinToRgb(d.temp));
+      t.value = d.temp;
+      var c = color();
+      q('hex').textContent = hex(c);
+      q('cdot').style.background = css(c);
+      q('hue').value = d.hue;
+      q('sat').value = d.sat;
+      q('sat').style.setProperty('--sat-end', css(hsvToRgb(d.hue, 100, 100)));
+      q('apply').disabled = !d.dirty;
     }
-    function txt(s) { return document.createTextNode(s); }
-    row('Light', txt(tune.light.name));
-    row('Power', txt(d.on ? 'On' : 'Off'));
-    if (d.on) {
-      var node = document.createElement('span'), dot = document.createElement('span');
-      dot.className = 'tdot';
-      if (d.mode === 'color' && tune.light.canColor) {
-        dot.style.background = css(draftColor());
-        node.appendChild(dot); node.appendChild(txt(hex(draftColor())));
-        row('Color', node);
-      } else if (tune.light.canTemp) {
-        dot.style.background = css(kelvinToRgb(d.temp));
-        node.appendChild(dot); node.appendChild(txt(d.temp + ' K'));
-        row('White', node);
-      }
-    }
-    $('tuneEdit').hidden = true;
-    $('tuneConfirm').hidden = false;
-  });
-  $('tuneBack').addEventListener('click', function () { $('tuneEdit').hidden = false; $('tuneConfirm').hidden = true; });
+    function edit(fn) { fn(); d.dirty = true; paint(); }
 
-  $('tuneApply').addEventListener('click', async function () {
-    var btn = this, id = tune.id, patch = tunePatch();
-    btn.disabled = true;
-    var r = await setLight(id, patch);
-    btn.disabled = false;
-    if (r && r.status === 200) { closeTune(); toast('Scene applied'); }
-  });
+    q('power').addEventListener('click', function () { edit(function () { d.on = !d.on; }); });
+    Array.prototype.forEach.call(q('modes').querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () { edit(function () { d.mode = b.getAttribute('data-mode'); }); });
+    });
+    t.addEventListener('input', function () { edit(function () { d.temp = Number(t.value); }); });
+    q('hue').addEventListener('input', function () { edit(function () { d.hue = Number(q('hue').value); }); });
+    q('sat').addEventListener('input', function () { edit(function () { d.sat = Number(q('sat').value); }); });
+
+    q('apply').addEventListener('click', async function () {
+      var keep = Object.assign({}, d);
+      var patch = { on: keep.on };
+      if (keep.on && keep.mode === 'white' && l.canTemp) patch.temperature = keep.temp;
+      else if (keep.on && keep.mode === 'color' && l.canColor) patch.color = hsvToRgb(keep.hue, keep.sat, 100);
+      d.dirty = false;
+      var r = await setLight(l.id, patch);
+      if (r && r.status === 200) { toast('Applied'); return; }
+      drafts[l.id] = Object.assign(keep, { dirty: true }); // keep the edits so you can try again
+      renderLights();
+    });
+
+    paint();
+    return el;
+  }
 
   /* ---------- Hubspace lights ---------- */
   var PIN_KEY = 'claude-usage-pin';
@@ -951,20 +869,8 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
       sw.setAttribute('aria-label', l.name);
       sw.addEventListener('click', function () { setLight(l.id, { on: !l.on }); });
 
-      var actions = document.createElement('div');
-      actions.className = 'light-actions';
-      if (l.available && (l.canTemp || l.canColor)) {
-        var tb = document.createElement('button');
-        tb.type = 'button';
-        tb.className = 'tunebtn';
-        tb.setAttribute('aria-label', 'Adjust ' + l.name);
-        tb.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>';
-        tb.addEventListener('click', function () { openTune(l.id); });
-        actions.appendChild(tb);
-      }
-      actions.appendChild(sw);
       top.appendChild(text);
-      top.appendChild(actions);
+      top.appendChild(sw);
       card.appendChild(top);
 
       if (l.on && l.canDim && l.available) {
@@ -983,6 +889,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
         card.appendChild(r);
       }
       lightList.appendChild(card);
+      if (l.available && (l.canTemp || l.canColor)) lightList.appendChild(tuneBubble(l));
     });
   }
 

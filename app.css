@@ -568,3 +568,28 @@ input, select, textarea { font-size: max(16px, 1em); } /* iOS zooms into smaller
 /* Settings opened from the bar: the bar stays visible and the sheet sits above it */
 html.set-open .tabbar { z-index: 45; }
 html.set-open #settingsSheet { bottom: calc(var(--bar-b) + 70px + 12px); max-height: calc(100% - var(--bar-b) - 70px - 40px); border-radius: 40px; }
+
+/* Projects: folders and entries */
+.pj-sub { padding: 0 22px; margin-top: 4px; font-size: 15px; color: var(--muted); }
+.pj-body { padding: 16px 22px 24px; }
+.pj-folders { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pj-folder { position: relative; height: 132px; border-radius: 30px; padding: 16px; background: #1b1b1d; color: #f5f5f7; display: flex; flex-direction: column; justify-content: space-between; text-align: left; -webkit-tap-highlight-color: transparent; }
+.pj-folder svg { width: 28px; height: 28px; fill: none; stroke: #f5f5f7; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pj-folder .fn { font-size: 20px; font-weight: 500; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pj-folder .fs { font-size: 13px; color: #9a9aa0; margin-top: 3px; }
+.pj-folder.new { background: transparent; border: 1.5px dashed rgba(255,255,255,0.25); align-items: center; justify-content: center; color: #9a9aa0; font-size: 17px; }
+.pj-add { width: 100%; height: 56px; border-radius: 999px; background: var(--text); color: var(--page); font-size: 18px; font-weight: 500; margin-bottom: 14px; }
+.pj-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 8px; border-radius: 22px; background: #1b1b1d; color: #f5f5f7; -webkit-tap-highlight-color: transparent; }
+.pj-row .rt { flex: 1; min-width: 0; }
+.pj-row .rn { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-row .rs { margin-top: 2px; font-size: 13px; color: #9a9aa0; }
+.pj-row .rp { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.pj-row .rp.good { color: #5fd48a; } .pj-row .rp.bad { color: #ff6a5c; }
+.pj-badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #3a3a3e; color: #e5e5ea; }
+.pj-badge.Bought { background: #35507a; } .pj-badge.Repairing { background: #7a5a2a; } .pj-badge.Listed { background: #2d6a6a; } .pj-badge.Sold { background: #2f6a3f; }
+.pj-empty { padding: 26px 4px; font-size: 17px; color: var(--muted); }
+.pj-stat { display: flex; flex-wrap: wrap; gap: 8px; }
+.pj-stat button { border: 0; border-radius: 999px; padding: 11px 16px; background: var(--pill); color: var(--text); font: inherit; font-size: 16px; }
+.pj-stat button.on { background: var(--text); color: var(--page); }
+.pj-money input { font-size: 18px; padding: 0 12px; }
+.field textarea { width: 100%; border: 0; border-radius: 22px; background: var(--pill); color: var(--text); font: inherit; font-size: 17px; padding: 14px 16px; resize: none; -webkit-appearance: none; appearance: none; }

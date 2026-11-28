@@ -97,7 +97,12 @@
     <h1 class="title" id="wxTitle">Weather</h1>
     <div class="tiles" id="wxBody" style="margin-top:20px;margin-bottom:24px"></div>
   </section>
-  <section id="view-projects" class="view"><div class="empty"><h1 class="title" style="padding:0">Projects</h1><p>Nothing here yet.</p></div></section>
+  <section id="view-projects" class="view">
+    <div class="wx-top" id="pjTop" hidden><button type="button" class="wx-chip" id="pjBack">‹ Projects</button><div class="wx-units"><button type="button" class="wx-chip" id="pjRename">Rename</button><button type="button" class="wx-chip" id="pjDel">Delete</button></div></div>
+    <h1 class="title" id="pjTitle">Projects</h1>
+    <div class="pj-sub" id="pjSub"></div>
+    <div id="pjBody" class="pj-body"></div>
+  </section>
   <section id="view-calendar" class="view"><div class="empty"><h1 class="title" style="padding:0">Calendar</h1><p>Nothing here yet.</p></div></section>
   <section id="view-stats" class="view">
     <h1 class="title">Stats</h1>
@@ -226,6 +231,24 @@
   </div>
 </form>
 
+<form class="sheet" id="itemSheet" role="dialog" aria-modal="true" aria-labelledby="itTitle" novalidate>
+  <div class="grab"></div>
+  <h2 id="itTitle">Entry</h2>
+  <div class="group">
+    <div class="field"><label for="itName">Name</label><input id="itName" type="text" maxlength="80" autocomplete="off" enterkeyhint="done"></div>
+  </div>
+  <div class="group"><div class="pj-stat" id="itStatus"></div></div>
+  <div class="fields pj-money">
+    <div class="field"><label for="itPaid">Paid $</label><input id="itPaid" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div class="field"><label for="itRep">Repairs $</label><input id="itRep" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div class="field"><label for="itSell">Sell $</label><input id="itSell" type="text" inputmode="decimal" autocomplete="off"></div>
+  </div>
+  <div class="group"><div class="field"><label for="itNotes">Notes</label><textarea id="itNotes" rows="3" maxlength="1000"></textarea></div></div>
+  <div class="actions">
+    <button class="btn ghost" type="button" id="itDelete">Delete</button>
+    <button class="btn solid" type="submit">Save</button>
+  </div>
+</form>
 <form class="sheet" id="promptSheet" role="dialog" aria-modal="true" aria-labelledby="promptTitle" novalidate>
   <div class="grab"></div>
   <h2 id="promptTitle">Enter PIN</h2>

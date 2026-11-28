@@ -8,8 +8,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const FILES = ['schedules.json', 'claude-log.json', 'claude-usage.json', 'health.json', 'metrics.json', 'railway.json'];
-const RESTORABLE = ['schedules.json', 'claude-log.json', 'claude-usage.json', 'health.json']; // the rest rebuild themselves
+const FILES = ['schedules.json', 'claude-log.json', 'claude-usage.json', 'health.json', 'projects.json', 'metrics.json', 'railway.json'];
+const RESTORABLE = ['schedules.json', 'claude-log.json', 'claude-usage.json', 'health.json', 'projects.json']; // the rest rebuild themselves
 const KEEP_DAILY = 7;
 const KEEP_PRE = 3;
 const MAX_BYTES = 2 * 1024 * 1024;

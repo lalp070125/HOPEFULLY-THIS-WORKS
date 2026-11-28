@@ -8,9 +8,10 @@
   (function welcome() {
     var root = $('welcome'), board = $('wlBoard');
     if (!root || !board) return;
-    var COLS = 10;
-    var ROWS = ['', 'WELCOME', 'TO JARVIS', '', '{G}{B}{V}{O}'];
-    var TILE = { G: '#b6eb67', B: '#6189f5', V: '#c24fd0', O: '#ff8a5c' };
+    var COLS = 11; // odd, so 7, 9 and 5 tiles all sit exactly in the middle
+    var SLOW = 1.2; // timing multiplier
+    var ROWS = ['', 'WELCOME', 'TO JARVIS', '', '{G}{B}{V}{O}{Y}', ''];
+    var TILE = { G: '#b6eb67', B: '#6189f5', V: '#c24fd0', O: '#ff8a5c', Y: '#ffc94d' };
     var ACCENT = ['#b6eb67', '#6189f5', '#c24fd0', '#ff8a5c', '#ffc94d'];
     var SET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     var done = false;
@@ -18,7 +19,7 @@
 
     function target(row) { // one board row as COLS faces, centered
       var faces = [], i, t = ROWS[row];
-      var m, re = /\{([GBVO])\}|(.)/g;
+      var m, re = /\{([GBVOY])\}|(.)/g;
       while ((m = re.exec(t)) !== null) faces.push(m[1] ? 'T:' + TILE[m[1]] : m[2]);
       var out = [], start = Math.floor((COLS - faces.length) / 2);
       for (i = 0; i < COLS; i++) out.push(i >= start && i < start + faces.length ? faces[i - start] : ' ');
@@ -63,7 +64,7 @@
         var last = i === steps;
         var ch = last ? goal : SET.charAt(rnd(0, SET.length - 1));
         var color = !last && Math.random() < 0.2 ? ACCENT[rnd(0, ACCENT.length - 1)] : '';
-        await flip(c, ch, last ? 320 : 80, last, color);
+        await flip(c, ch, (last ? 320 : 80) * SLOW, last, color);
         if (!last) await sleep(0);
       }
     }
@@ -81,15 +82,15 @@
       goals.forEach(function (g, col) {
         var c = makeCell(); board.appendChild(c); cells.push(c);
         face(c.t, ' '); face(c.b, ' ');
-        jobs.push([c, g, col * 40 + r * 60]);
+        jobs.push([c, g, (col * 40 + r * 60) * SLOW]);
       });
     });
     var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
       jobs.forEach(function (j) { face(j[0].t, j[1]); face(j[0].b, j[1]); });
-      setTimeout(finish, 1400);
+      setTimeout(finish, 1400 * SLOW);
     } else {
-      Promise.all(jobs.map(function (j) { return run(j[0], j[1], j[2]); })).then(function () { setTimeout(finish, 1300); });
+      Promise.all(jobs.map(function (j) { return run(j[0], j[1], j[2]); })).then(function () { setTimeout(finish, 1300 * SLOW); });
     }
   })();
 

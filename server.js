@@ -16,7 +16,6 @@ const { WebPush } = require('./webpush');
 const { Alerts } = require('./alerts');
 const { Backups } = require('./backups');
 const { Weather } = require('./weather');
-const { Launches } = require('./launches');
 const { Passkeys } = require('./passkeys');
 
 const PORT = process.env.PORT || 3000;
@@ -157,10 +156,10 @@ const push = new WebPush({
   file: path.join(path.dirname(sessionFile), 'push.json'),
   subject: process.env.VAPID_SUBJECT || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'mailto:owner@localhost'),
 });
-const ctx = { push, hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, weather, launches: new Launches(), security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { push, hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'launches', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 

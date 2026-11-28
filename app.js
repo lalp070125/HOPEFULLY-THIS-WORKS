@@ -240,7 +240,6 @@
       if (name === 'home') { render(); refreshQuick(); }
       if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
-      if (name === 'launches' && window.showLaunches) window.showLaunches();
     });
   });
 
@@ -1028,7 +1027,15 @@
 
   // ---------- World map (original code, same look and behaviour as Aceternity "World Map", dark version) ----------
   // Dotted land (dots only where land is), glowing arcs that draw in one after another, pulsing end points.
-  var WM_SPACEX = '#38bdf8', WM_OTHER = '#e5e7eb'; // SpaceX sky blue, other providers white
+  var WM_COLOR = '#0ea5e9';
+  var WM_ROUTES = [ // the demo's six routes: [from lat, lng, to lat, lng]
+    [64.2008, -149.4937, 34.0522, -118.2437], // Fairbanks to Los Angeles
+    [64.2008, -149.4937, -15.7975, -47.8919], // Fairbanks to Brasilia
+    [-15.7975, -47.8919, 38.7223, -9.1393],   // Brasilia to Lisbon
+    [51.5074, -0.1278, 28.6139, 77.209],      // London to New Delhi
+    [28.6139, 77.209, 43.1332, 131.9113],     // New Delhi to Vladivostok
+    [28.6139, 77.209, -1.2921, 36.8219]       // New Delhi to Nairobi
+  ];
   var WM_VB = { x: 0, y: 14, w: 800, h: 320 };
   var wmDots = null, wmEl = null;
   function wmX(lng) { return (lng + 180) * (800 / 360); }
@@ -1081,7 +1088,7 @@
     });
   }
   function worldMapTile() {
-    if (wmEl) { if (wmEl.wmReload) wmEl.wmReload(); return wmEl; } // built once, so the arcs do not replay every refresh
+    if (wmEl) return wmEl; // built once, so the arcs do not replay every refresh
     var NS = 'http://www.w3.org/2000/svg';
     var t = el('div', 'tile wmap');
     var wrap = el('div', 'wm-wrap');
@@ -1091,118 +1098,51 @@
     svg.setAttribute('class', 'wm-svg');
     svg.setAttribute('viewBox', WM_VB.x + ' ' + WM_VB.y + ' ' + WM_VB.w + ' ' + WM_VB.h);
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    var layer = document.createElementNS(NS, 'g');
-    svg.appendChild(layer);
+    var defs = document.createElementNS(NS, 'defs');
+    var g = document.createElementNS(NS, 'linearGradient');
+    g.setAttribute('id', 'wmGrad'); g.setAttribute('x1', '0%'); g.setAttribute('y1', '0%'); g.setAttribute('x2', '100%'); g.setAttribute('y2', '0%');
+    [['0%', 0], ['5%', 1], ['95%', 1], ['100%', 0]].forEach(function (st) {
+      var s = document.createElementNS(NS, 'stop');
+      s.setAttribute('offset', st[0]); s.setAttribute('stop-color', WM_COLOR); s.setAttribute('stop-opacity', String(st[1]));
+      g.appendChild(s);
+    });
+    defs.appendChild(g); svg.appendChild(defs);
+    WM_ROUTES.forEach(function (rt, i) {
+      var sx = wmX(rt[1]), sy = wmY(rt[0]), ex = wmX(rt[3]), ey = wmY(rt[2]);
+      var p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q ' + ((sx + ex) / 2).toFixed(1) + ' ' + (Math.min(sy, ey) - 50).toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1));
+      p.setAttribute('class', 'wm-line'); p.setAttribute('pathLength', '1'); p.setAttribute('stroke', 'url(#wmGrad)');
+      p.style.setProperty('--i', String(i));
+      svg.appendChild(p);
+    });
+    WM_ROUTES.forEach(function (rt) {
+      [[rt[1], rt[0]], [rt[3], rt[2]]].forEach(function (pt) {
+        var cx = wmX(pt[0]).toFixed(1), cy = wmY(pt[1]).toFixed(1);
+        var dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', '3'); dot.setAttribute('fill', WM_COLOR);
+        var pulse = document.createElementNS(NS, 'circle');
+        pulse.setAttribute('cx', cx); pulse.setAttribute('cy', cy); pulse.setAttribute('r', '3'); pulse.setAttribute('fill', WM_COLOR); pulse.setAttribute('class', 'wm-pulse');
+        svg.appendChild(dot); svg.appendChild(pulse);
+      });
+    });
     wrap.appendChild(svg);
     t.appendChild(wrap);
-    var cap = el('div', 'wm-cap');
-    t.appendChild(cap);
     var redraw = function () { wmDraw(cv); };
     if (window.ResizeObserver) new ResizeObserver(redraw).observe(t); else setTimeout(redraw, 300);
-    // Arcs for this week's orbital launches. They draw once when the tile is on screen and again only if the list changes.
-    var visible = false, sig = '', launches = [], lastTry = 0;
-    function arcColor(l) { return l.spacex ? WM_SPACEX : WM_OTHER; }
-    function pacific(iso) {
-      try { return new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; }
-    }
-    function caption() {
-      var next = launches.filter(function (l) { return Date.parse(l.net) > Date.now() - 3600000; })[0];
-      cap.textContent = '';
-      if (!launches.length) return;
-      var n = launches.length, sx = launches.filter(function (l) { return l.spacex; }).length;
-      cap.appendChild(el('div', 'wm-cap1', n + ' orbital launch' + (n === 1 ? '' : 'es') + ' this week \u00b7 ' + sx + ' SpaceX'));
-      if (next) cap.appendChild(el('div', 'wm-cap2', 'Next: ' + next.name + ' \u00b7 ' + pacific(next.net) + ' PT'));
-    }
-    function playArcs() {
-      t.classList.remove('go', 'done');
-      void t.offsetWidth;
+    // draw the arcs the first time the tile is on screen, then keep them still
+    var started = false;
+    function go() {
+      if (started) return; started = true;
       t.classList.add('go');
-      var total = Math.min(launches.length, 24) * 400 + 1500;
-      setTimeout(function () { t.classList.remove('go'); t.classList.add('done'); }, total);
-    }
-    function wmRender() {
-      while (layer.firstChild) layer.removeChild(layer.firstChild);
-      var drawn = launches.filter(function (l) { return l.from && l.to; }).slice(0, 24);
-      drawn.forEach(function (l, i) {
-        var c = arcColor(l);
-        var sx = wmX(l.from[1]), sy = wmY(l.from[0]), ex = wmX(l.to[1]), ey = wmY(l.to[0]);
-        var p = document.createElementNS(NS, 'path');
-        p.setAttribute('d', 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q ' + ((sx + ex) / 2).toFixed(1) + ' ' + (Math.min(sy, ey) - 40).toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1));
-        p.setAttribute('class', 'wm-line'); p.setAttribute('pathLength', '1'); p.setAttribute('stroke', c);
-        p.style.setProperty('--i', String(i));
-        layer.appendChild(p);
-        var pulse = document.createElementNS(NS, 'circle');
-        var dot = document.createElementNS(NS, 'circle');
-        [dot, pulse].forEach(function (d) { d.setAttribute('cx', sx.toFixed(1)); d.setAttribute('cy', sy.toFixed(1)); d.setAttribute('r', '3'); d.setAttribute('fill', c); });
-        pulse.setAttribute('class', 'wm-pulse');
-        layer.appendChild(dot); layer.appendChild(pulse);
-        var end = document.createElementNS(NS, 'circle');
-        end.setAttribute('cx', ex.toFixed(1)); end.setAttribute('cy', ey.toFixed(1)); end.setAttribute('r', '2'); end.setAttribute('fill', c); end.setAttribute('opacity', '0.8');
-        layer.appendChild(end);
-      });
-      caption();
-      if (visible) playArcs(); else t.classList.add('done');
-    }
-    function load() {
-      lastTry = Date.now();
-      api('/api/launches').then(function (r) {
-        if (!r || r.status !== 200) return;
-        var list = (r.data && r.data.launches) || [];
-        var s2 = list.map(function (l) { return l.id + l.net; }).join('|');
-        if (s2 === sig) return;
-        sig = s2; launches = list; wmRender();
-      }).catch(function () {});
-    }
-    function first() {
-      visible = true;
-      if (sig) playArcs();
+      setTimeout(function () { t.classList.remove('go'); t.classList.add('done'); }, 4800);
     }
     if ('IntersectionObserver' in window) {
-      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { first(); io.disconnect(); } });
+      var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { go(); io.disconnect(); } });
       io.observe(t);
-    } else first();
-    t.classList.add('done');
-    load();
-    t.wmReload = function () { if (Date.now() - lastTry > 5 * 60 * 1000) load(); }; // called on each refresh; also covers a first try made while locked
-    t.style.cursor = 'pointer';
-    t.addEventListener('click', function () { goTab('launches'); });
+    } else go();
     wmEl = t;
     return t;
   }
-
-  // ---------- Launches page: this week's orbital launches (opened from the map tile or the bar) ----------
-  var launchList = [];
-  window.showLaunches = function () {
-    var body = $('launchBody');
-    function paint() {
-      body.textContent = '';
-      if (!launchList.length) { body.appendChild(el('div', 'tile wide tile-note', 'No orbital launches found for the next 7 days.')); return; }
-      var day = '';
-      launchList.forEach(function (l) {
-        var d = new Date(l.net), key = '';
-        try { key = d.toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'long', month: 'short', day: 'numeric' }); } catch (e) {}
-        if (key !== day) { day = key; body.appendChild(el('div', 'ln-day', key)); }
-        var row = el('div', 'ln-row');
-        var dot = el('i', 'ln-dot'); dot.style.background = l.spacex ? '#38bdf8' : '#e5e7eb';
-        row.appendChild(dot);
-        var tx = el('div', 'ln-tx');
-        tx.appendChild(el('div', 'ln-n', l.name));
-        tx.appendChild(el('div', 'ln-s', l.provider + (l.rocket ? ' \u00b7 ' + l.rocket : '') + (l.location ? ' \u00b7 ' + l.location : '')));
-        row.appendChild(tx);
-        var tm = '';
-        try { tm = d.toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }) + ' PT'; } catch (e) {}
-        row.appendChild(el('div', 'ln-t num', tm));
-        body.appendChild(row);
-      });
-    }
-    paint();
-    api('/api/launches').then(function (r) {
-      if (!r || r.status !== 200) return;
-      launchList = (r.data && r.data.launches) || [];
-      paint();
-    });
-  };
-  $('launchBack').addEventListener('click', function () { goTab('home'); });
 
   // ---------- Gradient frame (original code, same look as Aceternity "Background Gradient") ----------
   // An animated gradient ring and soft glow around a card. state: 'good' (teal and blue), 'warn' (yellow and orange), 'bad' (red)

@@ -5,7 +5,7 @@
   var ALERT_AT = 80; // bell dot shows when any limit reaches this %
 
   /* ---------- welcome screen: split-flap board ---------- */
-  (function welcome() {
+  function startWelcome() { // runs once per app launch, right after a successful login
     var root = $('welcome'), board = $('wlBoard');
     if (!root || !board) return;
     var COLS = 11; // odd, so 7, 9 and 5 tiles all sit exactly in the middle
@@ -16,7 +16,8 @@
     var KANA = '\uff71\uff72\uff73\uff74\uff75\uff76\uff77\uff78\uff79\uff7a\uff7b\uff7c\uff7d\uff7e\uff7f\uff80\uff81\uff82\uff83\uff84\uff85\uff86\uff87\uff88\uff89\uff8a\uff8b\uff8c\uff8d\uff8e\uff8f\uff90\uff91\uff92\uff93\uff94\uff95\uff96\uff97\uff98\uff99\uff9a\uff9b\uff9c\uff9d';
     var SET = KANA + '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     var done = false;
-    try { if (sessionStorage.getItem('claude-usage-welcomed')) { root.remove(); return; } sessionStorage.setItem('claude-usage-welcomed', '1'); } catch (e) {}
+    try { if (sessionStorage.getItem('claude-usage-welcomed')) return; sessionStorage.setItem('claude-usage-welcomed', '1'); } catch (e) {}
+    root.hidden = false;
 
     function target(row) { // one board row as COLS faces, centered
       var faces = [], i, t = ROWS[row];
@@ -94,7 +95,7 @@
     } else {
       Promise.all(jobs.map(function (j) { return run(j[0], j[1], j[2]); })).then(function () { setTimeout(finish, 1300 * SLOW); });
     }
-  })();
+  }
 
   /* ---------- state ---------- */
   function seed() {
@@ -427,6 +428,7 @@
       var data = {};
       try { data = await r.json(); } catch (e) {}
       if (r.status === 401 && faceOn() && memPin) { showLock(); } // session ended (for example the server restarted)
+      if (r.status === 200 && getPin()) startWelcome(); // first successful login this launch
       return { status: r.status, data: data };
     } catch (e) {
       return { status: 0, data: { error: 'No connection. Check your internet and try again.' } };
@@ -981,7 +983,7 @@
     cv.className = 'dg-cv';
     host.classList.add('dg');
     host.insertBefore(cv, host.firstChild);
-    var it = { cv: cv, ctx: cv.getContext('2d'), gap: opts.gap || 11, r: opts.radius || 1.7, rgb: sevRGB(level), dots: [], w: 0, h: 0, visible: true };
+    var it = { cv: cv, ctx: cv.getContext('2d'), gap: opts.gap || 11, r: opts.radius || 1.7, rgb: Array.isArray(level) ? level : sevRGB(level), dots: [], w: 0, h: 0, visible: true };
     DG.items.push(it);
     if ('IntersectionObserver' in window) {
       if (!DG.seen) DG.seen = new IntersectionObserver(function (es) {
@@ -1161,6 +1163,7 @@
     } });
     list.push({ id: 'health', zone: 'fav', name: 'Apple Watch steps', build: function () {
       var t = tile('fv purple rg', function () { goTab('stats'); });
+      dotGlow(t, [190, 90, 255]);
       var h = healthToday();
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Today'));

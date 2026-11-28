@@ -45,3 +45,5 @@ Settings > Security > "Set up Face ID" registers a passkey (WebAuthn). The serve
 ## Weather dots and loader
 
 Weather widgets (Home weather tile, Weather page hero, Wind, UV and Air quality tiles) have a dotted-glow canvas behind them (`dotGlow()` in app.js). Only the glowing dots take the severity colour: dark blue = good, yellow to orange = getting bad, red = dangerous. Severity comes from `wxSeverity()`: worst of feels-like heat or cold (tied to the heat alert setting), air quality, UV, wind gusts and storm codes. Loading states use the three-dot bouncing `loaderOne()`.
+
+The Welcome to Jarvis screen plays once per app launch, right after the first successful login (Face ID or PIN), not before it. The Steps tile uses the same dotted glow in purple.

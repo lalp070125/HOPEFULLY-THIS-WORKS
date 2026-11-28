@@ -480,6 +480,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 
 /* Welcome screen: split-flap board (plain CSS/JS version of the Aceternity text flipping board) */
 #welcome { position: fixed; inset: 0; z-index: 1000; background: #000; display: grid; place-items: center; transition: opacity 450ms ease; animation: wlFail 0.4s 9s forwards; }
+#welcome[hidden] { display: none; }
 #welcome.out { opacity: 0; pointer-events: none; }
 @keyframes wlFail { to { opacity: 0; visibility: hidden; } }
 .wl-board { position: relative; z-index: 1; width: min(92vw, 440px); display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
@@ -504,3 +505,5 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 #lkMsg { min-height: 20px; margin: 0; font-size: 15px; color: #e0701a; }
 .tile.wxd .ts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile.sm.dg .dg-cv { opacity: .6; }
+
+.tile.purple.dg { background: #0c0e14; }

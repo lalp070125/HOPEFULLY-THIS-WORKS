@@ -439,6 +439,20 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .tile.fv .tl { color: rgba(255,255,255,0.78); }
 .tile.fv .ts { color: rgba(255,255,255,0.78); }
 .tile.blue { background: #6189f5; }
+.tile.wxd { background: #0c0e14; }
+/* dotted glow canvas sits behind the tile content */
+.tile.dg { isolation: isolate; background-color: #0c0e14; }
+.dg-cv { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: .9; }
+/* Loader One: three bouncing dots */
+.loader1 { display: inline-flex; gap: 8px; height: 26px; align-items: flex-start; flex: none; }
+.loader1 i { display: block; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1px solid #d4d4d4; background: linear-gradient(to bottom, #a3a3a3, #d4d4d4); animation: l1 1s ease-in-out infinite; }
+.loader1 i:nth-child(2) { animation-delay: .2s; }
+.loader1 i:nth-child(3) { animation-delay: .4s; }
+@keyframes l1 { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
+.tile-note.loading { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px; height: auto; min-height: 0; }
+.loader1 + p { margin: 0 0 0 14px; }
+.msg .loader1 { display: flex; margin-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .loader1 i { animation-duration: 2s; } }
 .tile.purple { background: #c24fd0; }
 .tile.heat { background: #d9663a; }
 .fv-ic { position: absolute; top: 14px; right: 14px; width: 52px; height: 52px; }
@@ -488,3 +502,5 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .lk-btn { width: 100%; flex: none; border: 0; }
 .lk-alt { border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; padding: 10px; }
 #lkMsg { min-height: 20px; margin: 0; font-size: 15px; color: #e0701a; }
+.tile.wxd .ts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.sm.dg .dg-cv { opacity: .6; }

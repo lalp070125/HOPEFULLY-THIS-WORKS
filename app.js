@@ -811,7 +811,7 @@
     if (faceOn() && !memPin) return; // locked
     lightsLoading = true;
     try {
-      if (!opts.silent) showMsg('Loading lights…');
+      if (!opts.silent) { showMsg('Loading lights…'); lightMsg.insertBefore(loaderOne(), lightMsg.firstChild); }
       var pinHint = '';
       var otpHint = '';
       for (var attempt = 0; attempt < 5; attempt++) {
@@ -909,6 +909,105 @@
     return sw;
   }
   function goTab(name) { var t = document.querySelector('.tab[data-view="' + name + '"]'); if (t) t.click(); }
+
+  // ---------- Dotted glow (original code, same behaviour as Aceternity "Dotted Glow Background") ----------
+  // A canvas of dots in a staggered grid. Each dot fades in and out on its own triangle wave.
+  // Only the dots that are glowing take the severity colour; resting dots stay neutral grey.
+  var DG = { items: [], running: false, seen: null };
+  var DG_STOPS = [[0, [47, 100, 235]], [1, [255, 208, 64]], [2, [255, 140, 30]], [3, [255, 59, 48]]];
+  function sevRGB(level) {
+    var l = Math.max(0, Math.min(3, level || 0));
+    for (var i = 1; i < DG_STOPS.length; i++) {
+      if (l <= DG_STOPS[i][0]) {
+        var a = DG_STOPS[i - 1], b = DG_STOPS[i], k = (l - a[0]) / (b[0] - a[0]);
+        return [0, 1, 2].map(function (j) { return Math.round(a[1][j] + (b[1][j] - a[1][j]) * k); });
+      }
+    }
+    return DG_STOPS[3][1];
+  }
+  function dgBuild(it) {
+    var w = it.cv.clientWidth, h = it.cv.clientHeight;
+    if (!w || !h) return false;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    it.cv.width = Math.round(w * dpr); it.cv.height = Math.round(h * dpr);
+    it.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    it.w = w; it.h = h; it.dots = [];
+    var gap = it.gap, rows = Math.ceil(h / gap) + 2, cols = Math.ceil(w / gap) + 2;
+    for (var r = -1; r < rows; r++) for (var c = -1; c < cols; c++) {
+      it.dots.push({ x: c * gap + (r % 2 ? gap / 2 : 0), y: r * gap, ph: Math.random() * 2, sp: 0.4 + Math.random() * 0.9 });
+    }
+    return true;
+  }
+  function dgDraw(it, t) {
+    var ctx = it.ctx;
+    ctx.clearRect(0, 0, it.w, it.h);
+    var rgb = it.rgb, glowCol = 'rgb(' + rgb.join(',') + ')';
+    for (var i = 0; i < it.dots.length; i++) {
+      var d = it.dots[i];
+      var lin = Math.abs(((t * d.sp + d.ph) % 2) - 1);   // triangle wave 0..1
+      var a = 0.25 + 0.55 * lin;                          // alpha 0.25..0.8
+      var g = a > 0.6 ? (a - 0.6) / 0.2 : 0;              // 0..1, only above 0.6
+      if (g > 0) {
+        ctx.shadowBlur = 7 * g; ctx.shadowColor = glowCol;
+        ctx.fillStyle = 'rgba(' + [0, 1, 2].map(function (j) { return Math.round(NEUTRAL[j] + (rgb[j] - NEUTRAL[j]) * g); }).join(',') + ',' + Math.min(1, a + 0.15) + ')';
+      } else {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(' + NEUTRAL.join(',') + ',' + (a * 0.55) + ')';
+      }
+      ctx.beginPath(); ctx.arc(d.x, d.y, it.r, 0, 6.2832); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+  }
+  var NEUTRAL = [150, 156, 172];
+  function dgFrame(ms) {
+    var live = 0;
+    DG.items = DG.items.filter(function (it) {
+      if (!it.cv.isConnected) { if (DG.seen) DG.seen.unobserve(it.cv); return false; }
+      return true;
+    });
+    DG.items.forEach(function (it) {
+      if (!it.visible || document.hidden) return;
+      if (it.cv.clientWidth !== it.w || it.cv.clientHeight !== it.h) { if (!dgBuild(it)) return; }
+      live++;
+      dgDraw(it, ms / 1000);
+    });
+    if (DG.items.length && !REDUCED) requestAnimationFrame(dgFrame); else DG.running = false;
+  }
+  var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // level: 0 = good (blue), 1 = yellow, 2 = orange, 3 = red (values in between blend)
+  function dotGlow(host, level, opts) {
+    opts = opts || {};
+    var cv = document.createElement('canvas');
+    cv.className = 'dg-cv';
+    host.classList.add('dg');
+    host.insertBefore(cv, host.firstChild);
+    var it = { cv: cv, ctx: cv.getContext('2d'), gap: opts.gap || 11, r: opts.radius || 1.7, rgb: sevRGB(level), dots: [], w: 0, h: 0, visible: true };
+    DG.items.push(it);
+    if ('IntersectionObserver' in window) {
+      if (!DG.seen) DG.seen = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { DG.items.forEach(function (x) { if (x.cv === e.target) x.visible = e.isIntersecting; }); });
+      });
+      it.visible = false; DG.seen.observe(cv);
+    }
+    if (REDUCED) { requestAnimationFrame(function () { if (dgBuild(it)) dgDraw(it, 1.3); }); }
+    else if (!DG.running) { DG.running = true; requestAnimationFrame(dgFrame); }
+    return it;
+  }
+
+  // ---------- Loader One: three bouncing dots ----------
+  function loaderOne() {
+    var l = el('div', 'loader1');
+    l.setAttribute('role', 'status'); l.setAttribute('aria-label', 'Loading');
+    for (var i = 0; i < 3; i++) l.appendChild(document.createElement('i'));
+    return l;
+  }
+  function loadingNote(text) {
+    var n = tile('wide tile-note loading');
+    n.appendChild(loaderOne());
+    n.appendChild(el('div', 'ld-t', text));
+    return n;
+  }
+
   function tile(cls, onTap) {
     var t = el('div', 'tile ' + (cls || ''));
     if (onTap) t.addEventListener('click', onTap);
@@ -1040,13 +1139,15 @@
 
     // ----- favorites (zone 'fav') -----
     list.push({ id: 'weather', zone: 'fav', name: 'Weather', build: function () {
-      var d = lastWeather, heat = heatNow();
-      var t = tile('fv blue' + (heat && heat.hot ? ' heat' : ''), openWeather);
+      var d = lastWeather, heat = heatNow(), sv = wxSeverity();
+      var t = tile('fv wxd', openWeather);
       if (!(d && d.current)) {
+        dotGlow(t, 0);
         t.appendChild(el('div', 'tl', 'Weather'));
-        t.appendChild(el('div', 'tt', 'Tap to open'));
+        if (getPin()) t.appendChild(loaderOne()); else t.appendChild(el('div', 'tt', 'Tap to open'));
         return t;
       }
+      dotGlow(t, sv ? sv.level : 0);
       var ic = wxIcon(d.current.code, d.current.isDay, 'fv-ic');
       t.appendChild(ic);
       t.appendChild(el('div', 'tl', d.place));
@@ -1143,8 +1244,9 @@
     quickTiles.textContent = '';
     if (!lights.length) {
       var n = el('div', 'tiles');
-      var note = tile('wide tile-note');
-      note.textContent = getPin() ? 'Loading your lights…' : 'Open the Lights tab once and enter your PIN. Your lights will show up here for quick access.';
+      var note;
+      if (getPin()) note = loadingNote('Loading your lights…');
+      else { note = tile('wide tile-note'); note.textContent = 'Open the Lights tab once and enter your PIN. Your lights will show up here for quick access.'; }
       n.appendChild(note);
       quickTiles.appendChild(n);
       return;
@@ -1251,8 +1353,9 @@
     b.appendChild(trk);
     return b;
   }
-  function statTile(label, value, sub, slow) {
+  function statTile(label, value, sub, slow, level) {
     var t = tile('sm');
+    if (level != null) dotGlow(t, level, { gap: 10, radius: 1.5 });
     t.appendChild(el('div', 'tl', label));
     var v = el('div');
     v.appendChild(el('div', 'tv' + (slow ? ' slow' : ''), value));
@@ -1413,8 +1516,9 @@
     statTiles.appendChild(logTile());
 
     if (!d) {
-      var n = tile('wide tile-note');
-      n.textContent = d === false ? 'Could not load server stats.' : (getPin() ? 'Loading server stats…' : 'Open the Lights tab once and enter your PIN to see server stats here.');
+      var n;
+      if (d !== false && getPin()) n = loadingNote('Loading server stats…');
+      else { n = tile('wide tile-note'); n.textContent = d === false ? 'Could not load server stats.' : 'Open the Lights tab once and enter your PIN to see server stats here.'; }
       statTiles.appendChild(n);
       return;
     }
@@ -1696,6 +1800,48 @@
     return { peak: peak, at: at, hot: peak != null && peak >= heatC };
   }
 
+
+  // ---------- Climate severity: 0 good (blue) .. 1 yellow .. 2 orange .. 3 red (dangerous) ----------
+  function ramp(v, pts) { // pts: [[value, score], ...] ascending by value
+    if (v == null || isNaN(v)) return 0;
+    if (v <= pts[0][0]) return pts[0][1];
+    for (var i = 1; i < pts.length; i++) {
+      if (v <= pts[i][0]) { var a = pts[i - 1], b = pts[i]; return a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]); }
+    }
+    return pts[pts.length - 1][1];
+  }
+  function sevUV(u) { return ramp(u, [[5, 0], [8, 1], [11, 2], [13, 2.5]]); }
+  function sevAQI(a) { return ramp(a, [[50, 0], [100, 1], [150, 2], [200, 3]]); }
+  function sevWind(g) { return ramp(g, [[30, 0], [50, 1], [70, 2], [95, 3]]); }
+  function sevHeat(f) { // feels-like in °C, tied to the heat alert setting
+    var hot = ramp(f, [[heatC - 12, 0], [heatC - 6, 1], [heatC - 2, 2], [heatC + 3, 3]]);
+    var cold = ramp(-f, [[-8, 0], [-3, 1], [2, 2], [8, 3]]);
+    return Math.max(hot, cold);
+  }
+  function sevCode(c) {
+    if (c === 96 || c === 99) return 3;           // thunderstorm with hail
+    if (c >= 95) return 2.2;                      // thunderstorm
+    if (c === 65 || c === 67 || c === 82 || c === 75 || c === 86) return 1.6; // heavy rain/snow
+    if (c === 63 || c === 81 || c === 73 || c === 66) return 1;
+    if (c === 45 || c === 48) return 0.6;         // fog
+    return 0;
+  }
+  function wxSeverity() {
+    var d = lastWeather;
+    if (!d || !d.current) return null;
+    var c = d.current, heat = heatNow();
+    var parts = {
+      heat: sevHeat(heat && heat.peak != null ? Math.max(heat.peak, c.feels == null ? -99 : c.feels) : c.feels),
+      air: d.air ? sevAQI(d.air.aqi) : 0,
+      uv: sevUV(c.uv),
+      wind: sevWind(c.gustKmh),
+      sky: sevCode(c.code),
+    };
+    var top = 'heat';
+    Object.keys(parts).forEach(function (k) { if (parts[k] > parts[top]) top = k; });
+    return { level: parts[top], why: top, parts: parts };
+  }
+
   function openWeather() {
     goTab('home');
     document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-weather'); });
@@ -1747,11 +1893,17 @@
       u.appendChild(b);
     });
     box.textContent = '';
-    if (!d) { var n = tile('wide tile-note'); n.textContent = getPin() ? 'Loading the weather…' : 'Enter your PIN on the Lights tab first.'; box.appendChild(n); return; }
+    if (!d) {
+      var n;
+      if (getPin()) n = loadingNote('Loading the weather…');
+      else { n = tile('wide tile-note'); n.textContent = 'Enter your PIN on the Lights tab first.'; }
+      box.appendChild(n); return;
+    }
     var c = d.current, f = d.daily && d.daily[0];
 
     if (c) {
       var hero = tile('wide wx-hero'); hero.style.cursor = 'default';
+      var sv = wxSeverity(); dotGlow(hero, sv ? sv.level : 0);
       hero.appendChild(el('div', 'tl', 'Now · updated ' + ago(new Date(d.fetchedAt).toISOString())));
       var heat = heatNow();
       hero.appendChild(el('div', 'wx-temp' + (heat && heat.hot ? ' hot' : ''), tdeg(c.temp)));
@@ -1798,9 +1950,9 @@
     if (c) {
       var dirTxt = c.windDir != null ? ' ' + compass(c.windDir) : '';
       box.appendChild(statTile('Humidity', c.humidity == null ? '–' : Math.round(c.humidity) + '%', null));
-      box.appendChild(statTile('Wind', wspd(c.windKmh), (c.gustKmh != null ? 'gusts ' + wspd(c.gustKmh) : '') + dirTxt));
-      box.appendChild(statTile('UV index', c.uv == null ? '–' : String(Math.round(c.uv * 10) / 10), uvLabel(c.uv) + (f && f.uvMax != null ? ' · max ' + Math.round(f.uvMax) : '')));
-      if (d.air) box.appendChild(statTile('Air quality', d.air.aqi == null ? '–' : String(Math.round(d.air.aqi)), aqiLabel(d.air.aqi), d.air.aqi > 100));
+      box.appendChild(statTile('Wind', wspd(c.windKmh), (c.gustKmh != null ? 'gusts ' + wspd(c.gustKmh) : '') + dirTxt, false, sevWind(c.gustKmh)));
+      box.appendChild(statTile('UV index', c.uv == null ? '–' : String(Math.round(c.uv * 10) / 10), uvLabel(c.uv) + (f && f.uvMax != null ? ' · max ' + Math.round(f.uvMax) : ''), false, sevUV(c.uv)));
+      if (d.air) box.appendChild(statTile('Air quality', d.air.aqi == null ? '–' : String(Math.round(d.air.aqi)), aqiLabel(d.air.aqi), d.air.aqi > 100, sevAQI(d.air.aqi)));
       else box.appendChild(statTile('Air quality', '–', d.errors && d.errors.air ? 'unavailable' : null));
       if (f && f.sunrise) box.appendChild(statTile('Sunrise', fmt12(String(f.sunrise).slice(11, 16)), 'Pacific'));
       if (f && f.sunset) box.appendChild(statTile('Sunset', fmt12(String(f.sunset).slice(11, 16)), 'Pacific'));

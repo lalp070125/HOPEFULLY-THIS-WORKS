@@ -41,3 +41,7 @@ On/off, brightness, white temperature, color and daily schedules are supported. 
 ## Face ID
 
 Settings > Security > "Set up Face ID" registers a passkey (WebAuthn). The server (passkeys.js, routes/passkey.js) stores only the public key in `passkeys.json` next to the other data files and checks a signed challenge; no outside packages. With Face ID on, the phone forgets the PIN and keeps only a 12 hour session token in memory. The app locks on every launch and after 5 minutes in the background. "Use PIN instead" always works, and the Claude connector still uses the PIN. Optional env var: `PASSKEY_RP_ID` (defaults to the site's host name).
+
+## Weather dots and loader
+
+Weather widgets (Home weather tile, Weather page hero, Wind, UV and Air quality tiles) have a dotted-glow canvas behind them (`dotGlow()` in app.js). Only the glowing dots take the severity colour: dark blue = good, yellow to orange = getting bad, red = dangerous. Severity comes from `wxSeverity()`: worst of feels-like heat or cold (tied to the heat alert setting), air quality, UV, wind gusts and storm codes. Loading states use the three-dot bouncing `loaderOne()`.

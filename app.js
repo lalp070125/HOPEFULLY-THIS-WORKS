@@ -97,6 +97,10 @@
     }
   }
 
+  /* ---------- no pinch zoom (Safari ignores user-scalable=no, so block the gesture itself) ---------- */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
   /* ---------- state ---------- */
   function seed() {
     var now = Date.now();

@@ -24,6 +24,6 @@ Railway → Variables:
 
 If your Hubspace account has a login code, the app asks for the code the first time and after each redeploy, because Railway wipes the disk. A Railway volume mounted at `/app/data` keeps the session between deploys.
 
-Only on/off and brightness are supported. Anyone with the link still needs `APP_PIN`.
+On/off, brightness, white temperature, color and daily schedules are supported. Anyone with the link still needs `APP_PIN`.
 
-| `SCHEDULE_TZ` | Optional. Time zone for light schedules (default `America/Tijuana`, Pacific). Schedules are saved next to the session file on the volume. |
+`SCHEDULE_TZ` (optional): time zone for light schedules | Optional. Time zone for light schedules (default `America/Tijuana`, Pacific). Schedules are saved next to the session file on the volume.

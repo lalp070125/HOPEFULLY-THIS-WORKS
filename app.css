@@ -37,12 +37,12 @@
     --stripes: rgba(255,255,255,0.22);
     --card-text: #f5f5f7;
     --card-muted: rgba(245,245,247,0.66);
-    --glass: rgba(255,255,255,0.12);
+    --glass: rgba(20,22,24,0.58);
     --glass-ink: #f5f5f7;
-    --glass-ind: rgba(255,255,255,0.26);
+    --glass-ind: rgba(255,255,255,0.30);
   }
 }
-html.lights-active { --glass: rgba(255,255,255,0.12); --glass-ink: #f5f5f7; --glass-ind: rgba(255,255,255,0.26); }
+html.lights-active { --glass: rgba(20,22,24,0.58); --glass-ink: #f5f5f7; --glass-ind: rgba(255,255,255,0.30); }
 
 * { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; background: var(--page); }
@@ -503,7 +503,20 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .lk-btn { width: 100%; flex: none; border: 0; }
 .lk-alt { border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; padding: 10px; }
 #lkMsg { min-height: 20px; margin: 0; font-size: 15px; color: #e0701a; }
-.tile.wxd .ts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.wxd .ts { font-size: 13px; line-height: 1.2; white-space: nowrap; }
 .tile.sm.dg .dg-cv { opacity: .6; }
 
 .tile.purple.dg { background: #0c0e14; }
+
+/* Dark glass tab bar: darker tint, softer highlights, clearer selected circle */
+@media (prefers-color-scheme: dark) {
+  .tabbar { box-shadow: inset 0 1px 1px rgba(255,255,255,0.20), inset 0 -1px 1px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.5); }
+  .ind { box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(255,255,255,0.10), 0 3px 12px rgba(0,0,0,0.35); }
+}
+html.lights-active .tabbar { box-shadow: inset 0 1px 1px rgba(255,255,255,0.20), inset 0 -1px 1px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.5); }
+html.lights-active .ind { box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(255,255,255,0.10), 0 3px 12px rgba(0,0,0,0.35); }
+
+/* Dotted glow: soft dark fade behind the text so labels stay readable */
+.tile.dg::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to top, rgba(12,14,20,0.72), rgba(12,14,20,0) 58%), linear-gradient(to bottom, rgba(12,14,20,0.55), rgba(12,14,20,0) 32%); }
+.tile.sm.dg::after { background: linear-gradient(to top, rgba(12,14,20,0.6), rgba(12,14,20,0) 55%), linear-gradient(to bottom, rgba(12,14,20,0.5), rgba(12,14,20,0) 40%); }

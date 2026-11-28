@@ -916,7 +916,7 @@
   // A canvas of dots in a staggered grid. Each dot fades in and out on its own triangle wave.
   // Only the dots that are glowing take the severity colour; resting dots stay neutral grey.
   var DG = { items: [], running: false, seen: null };
-  var DG_STOPS = [[0, [47, 100, 235]], [1, [255, 208, 64]], [2, [255, 140, 30]], [3, [255, 59, 48]]];
+  var DG_STOPS = [[0, [36, 104, 255]], [1, [255, 208, 64]], [2, [255, 140, 30]], [3, [255, 59, 48]]];
   function sevRGB(level) {
     var l = Math.max(0, Math.min(3, level || 0));
     for (var i = 1; i < DG_STOPS.length; i++) {
@@ -948,19 +948,19 @@
       var d = it.dots[i];
       var lin = Math.abs(((t * d.sp + d.ph) % 2) - 1);   // triangle wave 0..1
       var a = 0.25 + 0.55 * lin;                          // alpha 0.25..0.8
-      var g = a > 0.6 ? (a - 0.6) / 0.2 : 0;              // 0..1, only above 0.6
+      var g = a > 0.6 ? Math.min(1, (a - 0.6) / 0.12) : 0; // 0..1, only above 0.6, reaches full colour quickly
       if (g > 0) {
         ctx.shadowBlur = 7 * g; ctx.shadowColor = glowCol;
         ctx.fillStyle = 'rgba(' + [0, 1, 2].map(function (j) { return Math.round(NEUTRAL[j] + (rgb[j] - NEUTRAL[j]) * g); }).join(',') + ',' + Math.min(1, a + 0.15) + ')';
       } else {
         ctx.shadowBlur = 0;
-        ctx.fillStyle = 'rgba(' + NEUTRAL.join(',') + ',' + (a * 0.55) + ')';
+        ctx.fillStyle = 'rgba(' + NEUTRAL.join(',') + ',' + (a * 0.38) + ')';
       }
       ctx.beginPath(); ctx.arc(d.x, d.y, it.r, 0, 6.2832); ctx.fill();
     }
     ctx.shadowBlur = 0;
   }
-  var NEUTRAL = [150, 156, 172];
+  var NEUTRAL = [105, 112, 132];
   function dgFrame(ms) {
     var live = 0;
     DG.items = DG.items.filter(function (it) {

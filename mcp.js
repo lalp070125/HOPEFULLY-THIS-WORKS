@@ -32,6 +32,11 @@ const TOOLS = [
     },
   },
   {
+    name: 'get_health',
+    description: 'Read the user\'s Apple Watch / Apple Health numbers synced to the dashboard: steps, active calories, exercise minutes, resting/average/last heart rate, sleep hours, workouts. Returns the last 14 days, newest first.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'get_dashboard',
     description: 'Read the dashboard: Claude usage, lights (id, name, on/off, brightness), server health, Railway spend, and today\'s lights-on time.',
     inputSchema: { type: 'object', properties: {} },
@@ -78,6 +83,9 @@ async function handle(msg, deps) {
         if (p.name === 'update_usage') {
           const u = deps.usage.update({ sessionPct: a.sessionPct, weeklyPct: a.weeklyPct, sessionResetsInMin: a.sessionResetsInMinutes, weeklyResetsInMin: a.weeklyResetsInMinutes });
           return ok(text('Saved. Session ' + Math.round(u.sessionPct) + '%, weekly ' + Math.round(u.weeklyPct) + '%.'));
+        }
+        if (p.name === 'get_health') {
+          return ok(text({ today: deps.health.today(), days: deps.health.list(14) }));
         }
         if (p.name === 'get_dashboard') {
           const lights = await deps.getLights();

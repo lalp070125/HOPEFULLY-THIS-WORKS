@@ -1392,6 +1392,22 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       return t;
     } });
 
+    list.push({ id: 'health', name: 'Apple Watch health', build: function () {
+      var t = tile('', function () { goTab('stats'); });
+      var b = el('div');
+      b.appendChild(el('div', 'tl', 'Today'));
+      b.appendChild(el('div', 'tt', 'Steps'));
+      t.appendChild(b);
+      var v = el('div');
+      var h = healthToday();
+      if (h && h.steps != null) {
+        v.appendChild(el('div', 'tv', nfmt(h.steps)));
+        v.appendChild(el('div', 'ts', h.restingHR != null ? 'resting ' + Math.round(h.restingHR) + ' bpm' : 'of ' + nfmt(STEP_GOAL)));
+      } else v.appendChild(el('div', 'ts', lastHealth ? 'No data yet today' : 'Tap to open'));
+      t.appendChild(v);
+      return t;
+    } });
+
     list.push({ id: 'clog', name: 'Claude log', build: function () {
       var t = tile('', function () { goTab('stats'); });
       var b = el('div');
@@ -1506,6 +1522,55 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     return t;
   }
 
+  var lastHealth = null;
+  async function loadHealth() {
+    if (!getPin()) return;
+    var r = await api('/api/health');
+    if (r.status === 200) { lastHealth = r.data; if ($('view-stats').classList.contains('active') && lastServer) renderStats(lastServer); renderQuick(); }
+  }
+  function healthToday() {
+    if (!lastHealth || !lastHealth.days) return null;
+    return lastHealth.days.filter(function (x) { return x.date === lastHealth.today; })[0] || null;
+  }
+  function nfmt(n) { return Number(n).toLocaleString('en-US'); }
+  var STEP_GOAL = 10000;
+  function healthTile() {
+    var t = tile('wide');
+    t.style.cursor = 'default';
+    t.appendChild(el('div', 'tl', 'Apple Watch'));
+    var h = healthToday();
+    if (!lastHealth || !lastHealth.days.length) {
+      t.appendChild(el('div', 'tt', 'Nothing yet'));
+      t.lastChild.style.maxWidth = 'none';
+      t.appendChild(el('div', 'ts', 'Run the Health Sync shortcut on your iPhone to send today\u2019s numbers.'));
+      return t;
+    }
+    var steps = h && h.steps != null ? h.steps : null;
+    t.appendChild(el('div', 'tt', steps != null ? nfmt(steps) + ' steps today' : 'No steps yet today'));
+    t.lastChild.style.maxWidth = 'none';
+    if (steps != null) t.appendChild(barRow('of ' + nfmt(STEP_GOAL) + ' goal', steps / STEP_GOAL * 100));
+    var lines = [];
+    if (h) {
+      var hr = [];
+      if (h.restingHR != null) hr.push('resting ' + Math.round(h.restingHR));
+      if (h.avgHR != null) hr.push('avg ' + Math.round(h.avgHR));
+      if (h.lastHR != null) hr.push('last ' + Math.round(h.lastHR));
+      if (hr.length) lines.push('Heart: ' + hr.join(' \u00b7 ') + ' bpm');
+      if (h.sleepHours != null) lines.push('Sleep: ' + h.sleepHours.toFixed(1) + ' h');
+      var ac = [];
+      if (h.activeKcal != null) ac.push(Math.round(h.activeKcal) + ' kcal active');
+      if (h.exerciseMin != null) ac.push(Math.round(h.exerciseMin) + ' min exercise');
+      if (ac.length) lines.push(ac.join(' \u00b7 '));
+      if (h.workoutCount) lines.push('Workouts: ' + Math.round(h.workoutCount) + (h.workoutMin != null ? ' (' + Math.round(h.workoutMin) + ' min)' : ''));
+    }
+    var withSteps = lastHealth.days.filter(function (x) { return x.steps != null; }).slice(0, 7);
+    if (withSteps.length > 1) lines.push(withSteps.length + '-day average: ' + nfmt(Math.round(withSteps.reduce(function (a, x) { return a + x.steps; }, 0) / withSteps.length)) + ' steps');
+    var newest = lastHealth.days[0];
+    if (newest && newest.syncedAt) lines.push('Synced ' + ago(new Date(newest.syncedAt).toISOString()));
+    lines.forEach(function (x) { var n = el('div', 'ts', x); n.style.marginTop = '10px'; t.appendChild(n); });
+    return t;
+  }
+
   var lastLog = null, openLog = null;
   async function loadLog() {
     if (!getPin()) return;
@@ -1605,6 +1670,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       }
     }
 
+    statTiles.appendChild(healthTile());
     statTiles.appendChild(logTile());
 
     if (!d) {
@@ -1678,7 +1744,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   async function loadServer() {
     if (!getPin()) { renderStats(null); return; }
     var r = await api('/api/server');
-    if (r.status === 200) { lastServer = r.data; renderStats(r.data); renderQuick(); loadLog(); return; }
+    if (r.status === 200) { lastServer = r.data; renderStats(r.data); renderQuick(); loadLog(); loadHealth(); return; }
     if (r.status === 401) { setPin(''); renderStats(null); return; }
     renderStats(false);
   }

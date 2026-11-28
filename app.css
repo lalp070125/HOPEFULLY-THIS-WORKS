@@ -542,3 +542,17 @@ input, select, textarea { font-size: max(16px, 1em); } /* iOS zooms into smaller
 .wm-pulse { transform-box: fill-box; transform-origin: center; animation: wmPulse 1.5s ease-out infinite; }
 @keyframes wmPulse { from { transform: scale(1); opacity: 0.5; } to { transform: scale(4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wm-pulse { animation: none; opacity: 0; } .wmap .wm-line { stroke-dashoffset: 0; animation: none; } }
+
+/* Gradient frame: ring + glow, colour by state */
+.bgg { position: relative; padding: 3px; border-radius: 37px; }
+.bgg.wide { grid-column: 1 / -1; }
+.bgg > * { position: relative; z-index: 1; }
+.bgg::before, .bgg::after { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 0; pointer-events: none;
+  background: radial-gradient(circle farthest-side at 0 100%, var(--g1), transparent), radial-gradient(circle farthest-side at 100% 0, var(--g2), transparent), radial-gradient(circle farthest-side at 100% 100%, var(--g3), transparent), radial-gradient(circle farthest-side at 0 0, var(--g4), #141316);
+  background-size: 400% 400%; animation: bggMove 5s ease-in-out infinite alternate; }
+.bgg::before { filter: blur(14px); opacity: 0.6; }
+@keyframes bggMove { from { background-position: 0 50%; } to { background-position: 100% 50%; } }
+.st-good { --g1: #00ccb1; --g2: #3d7bff; --g3: #34c759; --g4: #1ca0fb; }
+.st-warn { --g1: #ffc414; --g2: #ff9f1c; --g3: #ffd84d; --g4: #ff8a1f; }
+.st-bad { --g1: #ff3b30; --g2: #ff5a36; --g3: #ff2d55; --g4: #ff3b30; }
+@media (prefers-reduced-motion: reduce) { .bgg::before, .bgg::after { animation: none; } }

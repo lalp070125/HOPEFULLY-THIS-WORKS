@@ -55,3 +55,5 @@ Status dots (top bar): the Lights chip has a dot, green when any light is on and
 Welcome screen is off by default. Turn it on in Settings > App > "Welcome screen" (saved per phone in `claude-usage-welcome`). When on, it plays once per launch after login.
 
 World map: the Home camera placeholder was replaced by a dotted world map (dark version of Aceternity's "World Map", ported to plain JS/CSS). Land outlines are drawn by hand in `worldmap.js` and turned into dots; the six routes are the demo's placeholders (`WM_ROUTES` in app.js). The arcs draw once, then stay still.
+
+Stats page gradient frames (port of Aceternity "Background Gradient"): Claude usage, Uptime and Hubspace latency have an animated gradient ring coloured by state. Claude usage: teal under 60%, yellow 60-90%, red 90%+ (worst of session and week). Uptime: teal normally, yellow if the server restarted in the last 10 minutes or is slow, red if it does not answer. Latency p95: teal under 1.5 s, yellow 1.5-2.5 s, red 2.5 s+ (no frame until there are calls).

@@ -1122,6 +1122,15 @@
     return t;
   }
 
+  // ---------- Gradient frame (original code, same look as Aceternity "Background Gradient") ----------
+  // An animated gradient ring and soft glow around a card. state: 'good' (teal and blue), 'warn' (yellow and orange), 'bad' (red)
+  function gradFrame(inner, state, wide) {
+    var w = el('div', 'bgg st-' + state + (wide ? ' wide' : ''));
+    w.appendChild(inner);
+    return w;
+  }
+  function stateByLimits(v, warnAt, badAt) { return v >= badAt ? 'bad' : v >= warnAt ? 'warn' : 'good'; }
+
   // ---------- Loader One: three bouncing dots ----------
   function loaderOne() {
     var l = el('div', 'loader1');
@@ -1629,7 +1638,7 @@
     u.appendChild(barRow('Session', s.pct));
     u.appendChild(barRow('Weekly', w.pct));
     if (state.updatedAt) { var up = el('div', 'ts', 'updated ' + ago(new Date(state.updatedAt).toISOString())); up.style.marginTop = '10px'; u.appendChild(up); }
-    statTiles.appendChild(u);
+    statTiles.appendChild(gradFrame(u, stateByLimits(Math.max(s.pct, w.pct), 60, 90), true)); // good under 60%, warn 60-90%, bad 90%+
 
     if (d) {
       var hr = tile('wide');
@@ -1689,7 +1698,8 @@
       var f = (d.lights || []).filter(function (x) { return x.id === id; })[0];
       return displayName(id, f && f.name);
     };
-    statTiles.appendChild(statTile('Uptime', dur(d.uptimeSec), d.memoryMB + ' MB memory'));
+    var upState = srvPing && srvPing.state === 'off' ? 'bad' : (d.uptimeSec < 600 || (srvPing && srvPing.state === 'lag') ? 'warn' : 'good'); // warn: restarted in the last 10 minutes or slow
+    statTiles.appendChild(gradFrame(statTile('Uptime', dur(d.uptimeSec), d.memoryMB + ' MB memory'), upState, false));
     statTiles.appendChild(statTile('Hubspace', hsText[0], null, hsText[1]));
     statTiles.appendChild(statTile('Requests today', String(d.requests)));
     statTiles.appendChild(statTile('Errors today', String(d.errors), null, d.errors > 0));
@@ -1741,7 +1751,7 @@
     c1.appendChild(tbl);
     c1.appendChild(el('div', 'ts', 'Pacific time · orange = slower than 2.5 s'));
     c1.lastChild.style.cssText = 'margin-top:14px;font-size:12px;padding-bottom:6px';
-    srvWrap.appendChild(c1);
+    srvWrap.appendChild(d.latency.overall == null ? c1 : gradFrame(c1, stateByLimits(d.latency.overall, 1500, 2500), false)); // good under 1.5 s, warn 1.5-2.5 s, bad 2.5 s+
   }
 
   async function loadServer() {

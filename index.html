@@ -614,7 +614,6 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')';
   }
   function toast(msg, color) {
-    if (standalone) { island(msg, '', color || '#34c759'); return; }
     var t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
@@ -625,7 +624,10 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     var s = effective(state.sessionPct, state.sessionResetAt);
     var w = effective(state.weeklyPct, state.weeklyResetAt);
     var high = Math.max(s.pct, w.pct) >= ALERT_AT;
-    toast((high ? 'Close to a limit. ' : '') + 'Session ' + Math.round(s.pct) + '% · Weekly ' + Math.round(w.pct) + '%');
+    var line = 'Session ' + Math.round(s.pct) + '% · Weekly ' + Math.round(w.pct) + '%';
+    // The Dynamic Island animation is only used here, when you tap the bell
+    if (standalone) island(high ? 'Close to a limit' : 'Claude usage', line, high ? '#ff9f0a' : '#34c759');
+    else toast((high ? 'Close to a limit. ' : '') + line);
   });
 
   /* ---------- add-usage sheet ---------- */
@@ -837,8 +839,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     return ((h % 12) || 12) + ':' + p[1] + ' ' + (h >= 12 ? 'PM' : 'AM');
   }
   function say(title, sub, color) {
-    if (standalone) island(title, sub, color);
-    else toast(sub ? title + ' · ' + sub : title);
+    toast(sub ? title + ' · ' + sub : title);
   }
 
   // What the lamp picture shows for a light's state
@@ -1041,11 +1042,6 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     if (r.status === 200 && r.data.light) {
       lights = lights.map(function (x) { return x.id === id ? applyName(r.data.light) : x; });
       if (!document.activeElement || document.activeElement.type !== 'range') renderLights();
-      if (standalone && !quiet) {
-        var nl = r.data.light, what = typeof patch.on === 'boolean' && Object.keys(patch).length === 1 ? (nl.on ? 'Turned on' : 'Turned off')
-          : typeof patch.brightness === 'number' ? 'Brightness ' + patch.brightness + '%' : 'Applied';
-        island(nl.name, what, lightColor(nl));
-      }
       return r;
     }
     l.on = prev.on;
@@ -1108,7 +1104,6 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
         if (!r || r.status !== 200) break;
       }
     }
-    if (standalone) island('All lights', on ? 'Turned on' : 'Turned off', on ? '#34c759' : '#8e8e93');
   }
   $('allOn').addEventListener('click', function () { setAll(true); });
   $('allOff').addEventListener('click', function () { setAll(false); });

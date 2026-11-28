@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Usage">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -284,6 +284,26 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
 .btn.ghost { border: 1px solid var(--outline); }
 .btn.solid { background: var(--text); color: var(--page); }
 
+/* Fake Dynamic Island: a black pill sitting exactly over the real one, growing out of it */
+.island {
+  position: fixed; z-index: 300; top: 12px; left: 50%; width: 124px; height: 35px; border-radius: 18px;
+  background: #000; color: #fff; transform: translateX(-50%); overflow: hidden; pointer-events: none; opacity: 0;
+  transition: width 520ms cubic-bezier(.3,1.35,.5,1), height 520ms cubic-bezier(.3,1.35,.5,1), border-radius 520ms cubic-bezier(.3,1.35,.5,1), opacity 160ms;
+}
+.island.show { opacity: 1; }
+.island.open { width: min(372px, calc(100vw - 24px)); height: 78px; border-radius: 40px; }
+.island:not(.show) { transition: none; }
+.isl-in { height: 100%; padding: 0 22px; display: flex; align-items: center; gap: 14px; opacity: 0; transform: scale(.92); transition: opacity 140ms, transform 140ms; }
+.island.open .isl-in { opacity: 1; transform: none; transition: opacity 240ms 160ms, transform 320ms 160ms; }
+.isl-dot { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; background: #34c759; }
+.isl-txt { min-width: 0; display: flex; flex-direction: column; }
+.isl-txt b { font-weight: 500; font-size: 18px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-txt span { font-size: 15px; line-height: 1.2; color: rgba(255,255,255,0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-txt span:empty { display: none; }
+/* status bar text is always white with translucent mode, so give it a dark backdrop in light mode */
+.sbfade { position: fixed; z-index: 150; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 6px); pointer-events: none; background: linear-gradient(#000 0%, rgba(0,0,0,0.0) 100%); display: none; }
+@media (display-mode: standalone) { .sbfade { display: block; } }
+@media (display-mode: standalone) and (prefers-color-scheme: dark) { .sbfade { display: none; } }
 .toast {
   position: fixed; z-index: 25; left: 50%; transform: translate(-50%, 8px);
   bottom: calc(env(safe-area-inset-bottom, 0px) + 18px + 70px + 12px);
@@ -293,7 +313,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .fill, .ind, .tab, .sheet, .scrim, .toast { transition: none !important; }
+  .fill, .ind, .tab, .sheet, .scrim, .toast, .island, .isl-in { transition: none !important; }
 }
 </style>
 </head>
@@ -396,6 +416,8 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sbfade" aria-hidden="true"></div>
+<div class="island" id="island" role="status" aria-live="polite"><div class="isl-in"><span class="isl-dot" id="islDot"></span><div class="isl-txt"><b id="islT"></b><span id="islS"></span></div></div></div>
 
 <div class="scrim" id="scrim"></div>
 <form class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>
@@ -555,7 +577,27 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
 
   /* ---------- toast + bell ---------- */
   var toastTimer;
+  var standalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+  var islTimers = [];
+  function island(title, sub, color) {
+    var el = $('island');
+    islTimers.forEach(clearTimeout); islTimers = [];
+    $('islT').textContent = title;
+    $('islS').textContent = sub || '';
+    $('islDot').style.background = color || '#34c759';
+    el.classList.add('show');
+    void el.offsetWidth;
+    el.classList.add('open');
+    islTimers.push(setTimeout(function () { el.classList.remove('open'); }, 2600));
+    islTimers.push(setTimeout(function () { el.classList.remove('show'); }, 3200));
+  }
+  function lightColor(l) {
+    if (!l || !l.on) return '#8e8e93';
+    var c = l.mode === 'color' && l.color ? l.color : (l.canTemp ? kelvinToRgb(l.temp || 3000) : { r: 52, g: 199, b: 89 });
+    return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')';
+  }
   function toast(msg) {
+    if (standalone) { island(msg, '', '#34c759'); return; }
     var t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
@@ -789,7 +831,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
       else if (keep.on && keep.mode === 'color' && l.canColor) patch.color = hsvToRgb(keep.hue, keep.sat, 100);
       d.dirty = false;
       var r = await setLight(l.id, patch);
-      if (r && r.status === 200) { toast('Applied'); return; }
+      if (r && r.status === 200) { if (!standalone) toast('Applied'); return; }
       drafts[l.id] = Object.assign(keep, { dirty: true }); // keep the edits so you can try again
       renderLights();
     });
@@ -951,7 +993,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     });
   }
 
-  async function setLight(id, patch) {
+  async function setLight(id, patch, quiet) {
     var l = lights.filter(function (x) { return x.id === id; })[0];
     if (!l) return;
     var prev = { on: l.on, brightness: l.brightness, temp: l.temp, color: l.color, mode: l.mode };
@@ -965,6 +1007,11 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
     if (r.status === 200 && r.data.light) {
       lights = lights.map(function (x) { return x.id === id ? r.data.light : x; });
       if (!document.activeElement || document.activeElement.type !== 'range') renderLights();
+      if (standalone && !quiet) {
+        var nl = r.data.light, what = typeof patch.on === 'boolean' && Object.keys(patch).length === 1 ? (nl.on ? 'Turned on' : 'Turned off')
+          : typeof patch.brightness === 'number' ? 'Brightness ' + patch.brightness + '%' : 'Applied';
+        island(nl.name, what, lightColor(nl));
+      }
       return r;
     }
     l.on = prev.on;
@@ -1023,10 +1070,11 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   async function setAll(on) {
     for (var i = 0; i < lights.length; i++) {
       if (lights[i].available && lights[i].on !== on) {
-        var r = await setLight(lights[i].id, { on: on });
+        var r = await setLight(lights[i].id, { on: on }, true);
         if (!r || r.status !== 200) break;
       }
     }
+    if (standalone) island('All lights', on ? 'Turned on' : 'Turned off', on ? '#34c759' : '#8e8e93');
   }
   $('allOn').addEventListener('click', function () { setAll(true); });
   $('allOff').addEventListener('click', function () { setAll(false); });

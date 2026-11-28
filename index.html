@@ -159,8 +159,33 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .msg[hidden] { display: none; }
 .msg .btn { margin-top: 16px; width: 100%; flex: none; }
 
-/* ---- Server panel on Home (always dark, monospace numbers) ---- */
-.srv-wrap { padding-inline: 22px; display: flex; flex-direction: column; gap: 12px; }
+/* ---- Widget tiles (Home quick access + Stats): dark rounded tiles, big title, small switch, lamp art ---- */
+.tiles { padding-inline: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile { position: relative; height: 176px; border-radius: 34px; padding: 18px; background: #1b1b1d; color: #f5f5f7; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tile.sm { height: 132px; cursor: default; }
+.tile.wide { grid-column: 1 / -1; height: auto; min-height: 0; }
+.tile.off { opacity: 0.55; }
+.tl { font-size: 14px; color: #9a9aa0; }
+.tt { margin-top: 4px; font-size: 22px; line-height: 1.15; letter-spacing: -0.2px; max-width: 58%; overflow-wrap: anywhere; }
+.tv { font-size: 30px; line-height: 1.1; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tv.slow { color: #f0b04a; }
+.ts { margin-top: 4px; font-size: 14px; color: #9a9aa0; }
+.tile .lv-switch { position: relative; z-index: 2; }
+.tile-art { position: absolute; top: 0; right: 10px; width: 84px; height: 100%; pointer-events: none; }
+.tile-art svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tile-art path, .tile-art ellipse { stroke: none; }
+.tile-art .ta-d { fill: rgb(var(--lamp-rgb)); }
+.ta-glow { position: absolute; left: 50%; top: 134px; width: 130px; height: 80px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(var(--lamp-rgb), calc(var(--glow) * 0.75)), rgba(var(--lamp-rgb), 0)); }
+.tile.wide .tt { max-width: none; }
+.bar { margin-top: 12px; }
+.bar .row { display: flex; justify-content: space-between; font-size: 15px; color: #c8c8cc; }
+.bar .trk { margin-top: 8px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); }
+.bar .trk i { display: block; height: 100%; border-radius: 2px; background: #fff; }
+.bar .trk i.hot { background: #f0b04a; }
+.tile-note { cursor: default; font-size: 16px; line-height: 1.35; color: #b5b5ba; }
+
+/* ---- Server panel on Stats (always dark, monospace numbers) ---- */
+.srv-wrap { margin-top: 12px; padding-inline: 22px; display: flex; flex-direction: column; gap: 12px; }
 .srv { background: #151515; color: #f5f5f7; border-radius: 34px; padding: 24px 20px 14px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .srv-h { font-family: var(--font); font-size: 22px; letter-spacing: -0.2px; }
 .srv-big { margin-top: 14px; display: flex; align-items: baseline; gap: 10px; font-family: var(--font); font-size: 62px; letter-spacing: -2px; line-height: 1; }
@@ -388,13 +413,17 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       </article>
     </div>
 
-    <h2 class="h2">Server</h2>
-    <div class="srv-wrap" id="srvWrap"></div>
+    <h2 class="h2">Quick access</h2>
+    <div class="tiles" id="quickTiles"></div>
   </main>
 
   <section id="view-projects" class="view"><div class="empty"><h1 class="title" style="padding:0">Projects</h1><p>Nothing here yet.</p></div></section>
   <section id="view-calendar" class="view"><div class="empty"><h1 class="title" style="padding:0">Calendar</h1><p>Nothing here yet.</p></div></section>
-  <section id="view-stats" class="view"><div class="empty"><h1 class="title" style="padding:0">Stats</h1><p>Nothing here yet.</p></div></section>
+  <section id="view-stats" class="view">
+    <h1 class="title">Stats</h1>
+    <div class="tiles" id="statTiles" style="margin-top:24px"></div>
+    <div class="srv-wrap" id="srvWrap"></div>
+  </section>
   <section id="view-lights" class="view lv">
     <div class="lv-bg" aria-hidden="true"></div>
     <div class="lv-top">
@@ -609,7 +638,8 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       document.documentElement.classList.toggle('lights-active', name === 'lights');
       placeInd(true);
       window.scrollTo(0, 0);
-      if (name === 'home') { render(); loadServer(); }
+      if (name === 'home') { render(); refreshQuick(); }
+      if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
     });
   });
@@ -1020,6 +1050,12 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   }
 
   function renderLights() {
+    renderLightsPage();
+    renderQuick();
+    if ($('view-stats').classList.contains('active') && lastServer) renderStats(lastServer);
+  }
+
+  function renderLightsPage() {
     hideMsg();
     var pills = $('lvPills');
     var keep = pills.scrollLeft;
@@ -1142,14 +1178,16 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     if (open && !document.hidden && !dragging && getPin() && lights.length) loadLights({ silent: true });
   }, 30000);
 
-  /* ---------- server panel on Home ---------- */
+  /* ---------- widget tiles: Home quick access + Stats ---------- */
   var srvWrap = $('srvWrap');
-  var srvTimer = null;
+  var quickTiles = $('quickTiles');
+  var statTiles = $('statTiles');
+  var lastServer = null;
+
   function sec(ms) { return ms == null ? null : (ms / 1000).toFixed(1) + 's'; }
   function ago(iso) {
     var d = (Date.now() - Date.parse(iso)) / 1000;
-    if (!(d >= 0)) return 'just now';
-    if (d < 60) return 'just now';
+    if (!(d >= 60)) return 'just now';
     if (d < 3600) return Math.floor(d / 60) + 'm ago';
     if (d < 86400) return Math.floor(d / 3600) + 'h ago';
     return Math.floor(d / 86400) + 'd ago';
@@ -1158,22 +1196,202 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     var d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600), m = Math.floor(secs % 3600 / 60);
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm';
   }
-  function srvNote(text) {
-    srvWrap.textContent = '';
-    var c = el('div', 'srv');
-    c.appendChild(el('p', 'srv-note', text));
-    srvWrap.appendChild(c);
-  }
-  function renderServer(d) {
-    srvWrap.textContent = '';
-    var tzName = d.tz === 'America/Tijuana' || d.tz === 'America/Los_Angeles' ? 'Pacific' : d.tz;
-    var nameOf = function (id) {
-      if (names && names[id]) return names[id];
-      var f = (d.lights || []).filter(function (x) { return x.id === id; })[0];
-      return f ? f.name : 'a light';
-    };
+  function inDur(min) { return min >= 60 ? Math.floor(min / 60) + 'h ' + (min % 60) + 'm' : min + 'm'; }
+  function displayName(id, fallback) { return (names && names[id]) || fallback || 'a light'; }
 
-    // Card 1: latency table
+  // Small hanging lamp drawn inside a tile; color and glow follow the light
+  function lampArt(st) {
+    var w = el('div', 'tile-art');
+    w.style.setProperty('--lamp-rgb', st.rgb);
+    w.style.setProperty('--glow', st.glow);
+    w.innerHTML = '<span class="ta-glow"></span><svg viewBox="0 0 84 176" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      '<line x1="42" y1="64" x2="42" y2="98" stroke="#000" stroke-width="1.6"/>' +
+      '<path d="M38 96 L46 96 C47 114 58 130 74 142 L10 142 C26 130 37 114 38 96 Z" fill="#2e2e33"/>' +
+      '<ellipse cx="42" cy="143" rx="32" ry="4.2" fill="#c89a66"/><ellipse class="ta-d" cx="42" cy="144" rx="26.5" ry="2.8"/></svg>';
+    return w;
+  }
+  function tileSwitch(on, disabled, label, handler) {
+    var sw = el('button', 'lv-switch');
+    sw.type = 'button';
+    sw.disabled = !!disabled;
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    sw.setAttribute('aria-label', label);
+    sw.addEventListener('click', function (e) { e.stopPropagation(); handler(); });
+    return sw;
+  }
+  function goTab(name) { var t = document.querySelector('.tab[data-view="' + name + '"]'); if (t) t.click(); }
+  function tile(cls, onTap) {
+    var t = el('div', 'tile ' + (cls || ''));
+    if (onTap) t.addEventListener('click', onTap);
+    return t;
+  }
+
+  // Next on/off change across enabled schedules, worked out in the schedule time zone
+  function nextChange() {
+    var p = new Intl.DateTimeFormat('en-CA', { timeZone: scheduleTz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date());
+    var g = function (t) { return Number(p.filter(function (x) { return x.type === t; })[0].value); };
+    var now = g('hour') * 60 + g('minute'), best = null;
+    Object.keys(schedules).forEach(function (id) {
+      var sc = schedules[id];
+      if (!sc || !sc.enabled) return;
+      [['from', 'on'], ['to', 'off']].forEach(function (e) {
+        var t = Number(sc[e[0]].slice(0, 2)) * 60 + Number(sc[e[0]].slice(3));
+        var inMin = (t - now + 1440) % 1440 || 1440;
+        if (!best || inMin < best.inMin) best = { id: id, edge: e[1], hm: sc[e[0]], inMin: inMin };
+      });
+    });
+    return best;
+  }
+
+  function renderQuick() {
+    quickTiles.textContent = '';
+    if (!lights.length) {
+      var n = tile('wide tile-note');
+      n.textContent = getPin() ? 'Loading your lights…' : 'Open the Lights tab once and enter your PIN. Your lights will show up here for quick access.';
+      quickTiles.appendChild(n);
+      return;
+    }
+    var onN = lights.filter(function (l) { return l.on && l.available; }).length;
+    var avail = lights.filter(function (l) { return l.available; }).length;
+
+    var all = tile('', function () { goTab('lights'); });
+    var box = el('div');
+    box.appendChild(el('div', 'tl', onN + ' of ' + lights.length + ' on'));
+    box.appendChild(el('div', 'tt', 'All lights'));
+    all.appendChild(box);
+    all.appendChild(tileSwitch(onN > 0, !avail, 'All lights', function () { setAll(onN === 0); }));
+    all.appendChild(lampArt({ rgb: onN ? '255,214,150' : '84,84,90', glow: onN ? 0.8 : 0 }));
+    quickTiles.appendChild(all);
+
+    lights.forEach(function (l) {
+      var t = tile(l.available ? '' : 'off', function () {
+        selId = l.id;
+        try { localStorage.setItem(SEL_KEY, selId); } catch (e) {}
+        goTab('lights');
+      });
+      var b = el('div');
+      b.appendChild(el('div', 'tl', subText(l)));
+      b.appendChild(el('div', 'tt', l.name));
+      t.appendChild(b);
+      t.appendChild(tileSwitch(l.on && l.available, !l.available, l.name + ' power', function () { setLight(l.id, { on: !l.on }); }));
+      t.appendChild(lampArt(lampState(l)));
+      quickTiles.appendChild(t);
+    });
+
+    var nx = nextChange();
+    if (nx) {
+      var lt = lights.filter(function (x) { return x.id === nx.id; })[0];
+      var st = tile('', function () { selId = nx.id; try { localStorage.setItem(SEL_KEY, selId); } catch (e) {} goTab('lights'); });
+      var sb = el('div');
+      sb.appendChild(el('div', 'tl', 'Next schedule'));
+      sb.appendChild(el('div', 'tt', displayName(nx.id, lt && lt.name) + ' ' + nx.edge));
+      st.appendChild(sb);
+      var sv = el('div');
+      sv.appendChild(el('div', 'tv', fmt12(nx.hm)));
+      sv.appendChild(el('div', 'ts', 'in ' + inDur(nx.inMin)));
+      st.appendChild(sv);
+      quickTiles.appendChild(st);
+    }
+
+    var sr = tile('', function () { goTab('stats'); });
+    var sbox = el('div');
+    sbox.appendChild(el('div', 'tl', 'Stats'));
+    sbox.appendChild(el('div', 'tt', 'Server'));
+    sr.appendChild(sbox);
+    var sval = el('div');
+    if (lastServer) {
+      sval.appendChild(el('div', 'tv' + (lastServer.errors > 0 ? ' slow' : ''), lastServer.errors + (lastServer.errors === 1 ? ' error' : ' errors')));
+      sval.appendChild(el('div', 'ts', 'up ' + dur(lastServer.uptimeSec)));
+    } else {
+      sval.appendChild(el('div', 'ts', 'Tap to open'));
+    }
+    sr.appendChild(sval);
+    quickTiles.appendChild(sr);
+  }
+
+  async function refreshQuick() {
+    if (!getPin()) { renderQuick(); return; }
+    var r = await api('/api/lights');
+    if (r.status === 200) {
+      lights = (r.data.lights || []).map(applyName);
+      await loadSchedules();
+      renderLights();
+    } else if (r.status === 401) { setPin(''); renderQuick(); }
+    else if (!lights.length) {
+      quickTiles.textContent = '';
+      var n = tile('wide tile-note');
+      n.textContent = r.status === 409 ? 'Hubspace needs a login code. Open the Lights tab to enter it.' : (r.data.error || 'Could not load your lights.');
+      quickTiles.appendChild(n);
+    }
+  }
+
+  function barRow(label, pct) {
+    var b = el('div', 'bar');
+    var row = el('div', 'row');
+    row.appendChild(el('span', '', label));
+    row.appendChild(el('span', 'num', Math.round(pct) + '%'));
+    b.appendChild(row);
+    var trk = el('div', 'trk');
+    var i = el('i', pct >= ALERT_AT ? 'hot' : '');
+    i.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    trk.appendChild(i);
+    b.appendChild(trk);
+    return b;
+  }
+  function statTile(label, value, sub, slow) {
+    var t = tile('sm');
+    t.appendChild(el('div', 'tl', label));
+    var v = el('div');
+    v.appendChild(el('div', 'tv' + (slow ? ' slow' : ''), value));
+    if (sub) v.appendChild(el('div', 'ts', sub));
+    t.appendChild(v);
+    return t;
+  }
+
+  function renderStats(d) {
+    statTiles.textContent = '';
+    srvWrap.textContent = '';
+
+    // Claude usage, always available (no server needed)
+    var u = tile('wide');
+    var s = effective(state.sessionPct, state.sessionResetAt), w = effective(state.weeklyPct, state.weeklyResetAt);
+    u.appendChild(el('div', 'tl', 'Claude usage'));
+    u.appendChild(el('div', 'tt', Math.round(s.pct) + '% of session used'));
+    u.appendChild(barRow('Session', s.pct));
+    u.appendChild(barRow('Weekly', w.pct));
+    statTiles.appendChild(u);
+
+    if (!d) {
+      var n = tile('wide tile-note');
+      n.textContent = d === false ? 'Could not load server stats.' : (getPin() ? 'Loading server stats…' : 'Open the Lights tab once and enter your PIN to see server stats here.');
+      statTiles.appendChild(n);
+      return;
+    }
+
+    var hsText = { signed_in: ['signed in', false], needs_code: ['needs code', true], login_failed: ['login failed', true], ready: ['ready', false], not_set_up: ['not set up', true] }[d.hubspace] || [d.hubspace, false];
+    var nx = d.schedules && d.schedules.next;
+    var nameOf = function (id) {
+      var f = (d.lights || []).filter(function (x) { return x.id === id; })[0];
+      return displayName(id, f && f.name);
+    };
+    statTiles.appendChild(statTile('Uptime', dur(d.uptimeSec), d.memoryMB + ' MB memory'));
+    statTiles.appendChild(statTile('Hubspace', hsText[0], null, hsText[1]));
+    statTiles.appendChild(statTile('Requests today', String(d.requests)));
+    statTiles.appendChild(statTile('Errors today', String(d.errors), null, d.errors > 0));
+    statTiles.appendChild(statTile('Schedules', d.schedules.active + ' active', nx ? 'next: ' + nameOf(nx.id) + ' ' + nx.edge + ' ' + fmt12(nx.hm) : null));
+    statTiles.appendChild(statTile('Lights on', lights.filter(function (l) { return l.on && l.available; }).length + ' of ' + lights.length, null));
+
+    if (d.lastCommand) {
+      var lc = tile('wide');
+      lc.appendChild(el('div', 'tl', 'Last command'));
+      lc.appendChild(el('div', 'tt', nameOf(d.lastCommand.id)));
+      lc.appendChild(el('div', 'ts', ago(d.lastCommand.at)));
+      statTiles.appendChild(lc);
+    }
+
+    // Latency table
+    var tzName = d.tz === 'America/Tijuana' || d.tz === 'America/Los_Angeles' ? 'Pacific' : d.tz;
     var c1 = el('div', 'srv');
     c1.appendChild(el('div', 'srv-h', 'Hubspace latency p95'));
     var big = el('div', 'srv-big num');
@@ -1202,55 +1420,37 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       tr.appendChild(first);
       for (var i = 0; i < 6; i++) {
         var v = row ? row.blocks[i] : null;
-        var td = el('td', v == null ? 'none' : v >= 2500 ? 'slow' : '', v == null ? '–' : sec(v));
-        tr.appendChild(td);
+        tr.appendChild(el('td', v == null ? 'none' : v >= 2500 ? 'slow' : '', v == null ? '–' : sec(v)));
       }
       tbl.appendChild(tr);
     });
     c1.appendChild(tbl);
-    c1.appendChild(el('div', 'srv-kv', ''));
-    c1.lastChild.style.cssText = 'border:0;padding:6px 0 0';
+    c1.appendChild(el('div', 'ts', 'Pacific time · orange = slower than 2.5 s'));
+    c1.lastChild.style.cssText = 'margin-top:14px;font-size:12px;padding-bottom:6px';
     srvWrap.appendChild(c1);
+  }
 
-    // Card 2: server facts
-    var c2 = el('div', 'srv');
-    c2.appendChild(el('div', 'srv-h', 'Server'));
-    c2.firstChild.style.marginBottom = '8px';
-    var hsText = { signed_in: ['signed in', false], needs_code: ['needs email code', true], login_failed: ['login failed', true], ready: ['ready', false], not_set_up: ['not set up', true] }[d.hubspace] || [d.hubspace, false];
-    var nx = d.schedules && d.schedules.next;
-    var rows = [
-      ['Uptime', dur(d.uptimeSec)],
-      ['Memory', d.memoryMB + ' MB'],
-      ['Hubspace', hsText[0], hsText[1]],
-      ['Last command', d.lastCommand ? nameOf(d.lastCommand.id) + ' · ' + ago(d.lastCommand.at) : '–'],
-      ['Schedules', d.schedules.active + ' active'],
-      ['Next change', nx ? nameOf(nx.id) + ' ' + nx.edge + ' ' + fmt12(nx.hm) : '–'],
-      ['Requests today', String(d.requests)],
-      ['Errors today', String(d.errors), d.errors > 0]
-    ];
-    rows.forEach(function (r) {
-      var kv = el('div', 'srv-kv');
-      kv.appendChild(el('span', '', r[0]));
-      kv.appendChild(el('span', r[2] ? 'slow' : '', r[1]));
-      c2.appendChild(kv);
-    });
-    srvWrap.appendChild(c2);
-  }
   async function loadServer() {
-    if (!getPin()) { srvNote('Open the Lights tab once and enter your PIN to see server stats here.'); return; }
+    if (!getPin()) { renderStats(null); return; }
     var r = await api('/api/server');
-    if (r.status === 200) { renderServer(r.data); return; }
-    if (r.status === 401) { setPin(''); srvNote('Wrong PIN. Open the Lights tab to enter it again.'); return; }
-    srvNote(r.data.error || 'Could not load server stats.');
+    if (r.status === 200) { lastServer = r.data; renderStats(r.data); renderQuick(); return; }
+    if (r.status === 401) { setPin(''); renderStats(null); return; }
+    renderStats(false);
   }
-  function startServerPoll() {
-    clearInterval(srvTimer);
-    srvTimer = setInterval(function () {
-      if ($('view-home').classList.contains('active') && !document.hidden) loadServer();
+
+  var tilePoll = null;
+  function startTilePoll() {
+    clearInterval(tilePoll);
+    tilePoll = setInterval(function () {
+      if (document.hidden) return;
+      if ($('view-home').classList.contains('active')) refreshQuick();
+      if ($('view-stats').classList.contains('active')) loadServer();
     }, 30000);
   }
-  loadServer();
-  startServerPoll();
+  renderQuick();
+  renderStats(getPin() ? undefined : null);
+  refreshQuick().then(function () { loadServer(); });
+  startTilePoll();
 
   /* ---------- offline support ---------- */
   if ('serviceWorker' in navigator) {

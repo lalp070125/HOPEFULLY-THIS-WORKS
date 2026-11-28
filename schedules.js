@@ -74,6 +74,23 @@ class Schedules {
     } finally { this.busy = false; }
   }
 
+  // The next on/off change across all enabled schedules: { id, edge: 'on'|'off', hm, inMin } or null
+  next() {
+    const { hm } = this.clock();
+    const nowMin = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+    let best = null;
+    for (const id of Object.keys(this.data)) {
+      const s = this.data[id];
+      if (!s.enabled) continue;
+      for (const [edge, label] of [['from', 'on'], ['to', 'off']]) {
+        const t = Number(s[edge].slice(0, 2)) * 60 + Number(s[edge].slice(3));
+        const inMin = (t - nowMin + 1440) % 1440 || 1440;
+        if (!best || inMin < best.inMin) best = { id, edge: label, hm: s[edge], inMin };
+      }
+    }
+    return best;
+  }
+
   start() {
     if (this.timer) return;
     this.timer = setInterval(() => { this.tick().catch(() => {}); }, 15000);

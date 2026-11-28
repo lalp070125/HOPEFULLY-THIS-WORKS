@@ -159,6 +159,28 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .msg[hidden] { display: none; }
 .msg .btn { margin-top: 16px; width: 100%; flex: none; }
 
+/* ---- Server panel on Home (always dark, monospace numbers) ---- */
+.srv-wrap { padding-inline: 22px; display: flex; flex-direction: column; gap: 12px; }
+.srv { background: #151515; color: #f5f5f7; border-radius: 34px; padding: 24px 20px 14px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.srv-h { font-family: var(--font); font-size: 22px; letter-spacing: -0.2px; }
+.srv-big { margin-top: 14px; display: flex; align-items: baseline; gap: 10px; font-family: var(--font); font-size: 62px; letter-spacing: -2px; line-height: 1; }
+.srv-big .dim { color: #66666a; }
+.srv-big .unit { font-size: 52px; }
+.srv-big small { font-family: var(--font); font-size: 15px; letter-spacing: 0; color: #8d8d92; }
+.srv-tbl { margin-top: 22px; width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.srv-tbl th { text-align: left; font-weight: 400; font-size: 12px; color: #8d8d92; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+.srv-tbl th:first-child, .srv-tbl td:first-child { width: 68px; }
+.srv-tbl td { padding: 12px 0 0; color: #d8d8dc; white-space: nowrap; }
+.srv-tbl tr:first-child td { padding-top: 14px; }
+.srv-code { display: inline-block; background: #262626; border-radius: 9px; padding: 6px 9px; font-size: 12px; color: #f5f5f7; }
+.srv .slow { color: #f0b04a; }
+.srv .none { color: #5c5c60; }
+.srv-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 14px 0; font-size: 14px; border-top: 1px solid rgba(255,255,255,0.08); }
+.srv-kv:first-of-type { border-top: 0; }
+.srv-kv span:first-child { color: #8d8d92; flex: 0 0 auto; }
+.srv-kv span:last-child { text-align: right; overflow-wrap: anywhere; }
+.srv-note { font-family: var(--font); font-size: 16px; line-height: 1.35; color: #b5b5ba; padding-bottom: 22px; }
+
 /* ---- Lights page ---- */
 html.lights-active, html.lights-active body { background: #0b0c10; }
 html.lights-active .sbfade { display: none !important; }
@@ -365,6 +387,9 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
         <div class="gauge" aria-hidden="true"><div class="fill" id="fillWeek"><span class="glabel" id="lblWeek"></span><span class="knob"></span></div></div>
       </article>
     </div>
+
+    <h2 class="h2">Server</h2>
+    <div class="srv-wrap" id="srvWrap"></div>
   </main>
 
   <section id="view-projects" class="view"><div class="empty"><h1 class="title" style="padding:0">Projects</h1><p>Nothing here yet.</p></div></section>
@@ -584,7 +609,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       document.documentElement.classList.toggle('lights-active', name === 'lights');
       placeInd(true);
       window.scrollTo(0, 0);
-      if (name === 'home') render();
+      if (name === 'home') { render(); loadServer(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
     });
   });
@@ -1116,6 +1141,116 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     var dragging = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (open && !document.hidden && !dragging && getPin() && lights.length) loadLights({ silent: true });
   }, 30000);
+
+  /* ---------- server panel on Home ---------- */
+  var srvWrap = $('srvWrap');
+  var srvTimer = null;
+  function sec(ms) { return ms == null ? null : (ms / 1000).toFixed(1) + 's'; }
+  function ago(iso) {
+    var d = (Date.now() - Date.parse(iso)) / 1000;
+    if (!(d >= 0)) return 'just now';
+    if (d < 60) return 'just now';
+    if (d < 3600) return Math.floor(d / 60) + 'm ago';
+    if (d < 86400) return Math.floor(d / 3600) + 'h ago';
+    return Math.floor(d / 86400) + 'd ago';
+  }
+  function dur(secs) {
+    var d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600), m = Math.floor(secs % 3600 / 60);
+    return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm';
+  }
+  function srvNote(text) {
+    srvWrap.textContent = '';
+    var c = el('div', 'srv');
+    c.appendChild(el('p', 'srv-note', text));
+    srvWrap.appendChild(c);
+  }
+  function renderServer(d) {
+    srvWrap.textContent = '';
+    var tzName = d.tz === 'America/Tijuana' || d.tz === 'America/Los_Angeles' ? 'Pacific' : d.tz;
+    var nameOf = function (id) {
+      if (names && names[id]) return names[id];
+      var f = (d.lights || []).filter(function (x) { return x.id === id; })[0];
+      return f ? f.name : 'a light';
+    };
+
+    // Card 1: latency table
+    var c1 = el('div', 'srv');
+    c1.appendChild(el('div', 'srv-h', 'Hubspace latency p95'));
+    var big = el('div', 'srv-big num');
+    if (d.latency.overall == null) {
+      big.appendChild(el('span', 'none', '–'));
+      big.appendChild(el('small', '', 'no calls yet today'));
+    } else {
+      var t = (d.latency.overall / 1000).toFixed(2);
+      big.appendChild(el('span', '', t.slice(0, -1)));
+      big.appendChild(el('span', 'dim', t.slice(-1)));
+      big.appendChild(el('span', 'unit', 's'));
+      big.appendChild(el('small', '', 'all calls · today'));
+    }
+    c1.appendChild(big);
+    var tbl = document.createElement('table');
+    tbl.className = 'srv-tbl';
+    var thead = document.createElement('tr');
+    thead.appendChild(el('th', '', 'Call'));
+    ['00h', '04h', '08h', '12h', '16h', '20h'].forEach(function (h) { thead.appendChild(el('th', '', h)); });
+    tbl.appendChild(thead);
+    [['list-lights', 'list'], ['set-light', 'set'], ['sign-in', 'login']].forEach(function (def) {
+      var row = (d.latency.rows || []).filter(function (r) { return r.name === def[0]; })[0];
+      var tr = document.createElement('tr');
+      var first = document.createElement('td');
+      first.appendChild(el('span', 'srv-code', def[1]));
+      tr.appendChild(first);
+      for (var i = 0; i < 6; i++) {
+        var v = row ? row.blocks[i] : null;
+        var td = el('td', v == null ? 'none' : v >= 2500 ? 'slow' : '', v == null ? '–' : sec(v));
+        tr.appendChild(td);
+      }
+      tbl.appendChild(tr);
+    });
+    c1.appendChild(tbl);
+    c1.appendChild(el('div', 'srv-kv', ''));
+    c1.lastChild.style.cssText = 'border:0;padding:6px 0 0';
+    srvWrap.appendChild(c1);
+
+    // Card 2: server facts
+    var c2 = el('div', 'srv');
+    c2.appendChild(el('div', 'srv-h', 'Server'));
+    c2.firstChild.style.marginBottom = '8px';
+    var hsText = { signed_in: ['signed in', false], needs_code: ['needs email code', true], login_failed: ['login failed', true], ready: ['ready', false], not_set_up: ['not set up', true] }[d.hubspace] || [d.hubspace, false];
+    var nx = d.schedules && d.schedules.next;
+    var rows = [
+      ['Uptime', dur(d.uptimeSec)],
+      ['Memory', d.memoryMB + ' MB'],
+      ['Hubspace', hsText[0], hsText[1]],
+      ['Last command', d.lastCommand ? nameOf(d.lastCommand.id) + ' · ' + ago(d.lastCommand.at) : '–'],
+      ['Schedules', d.schedules.active + ' active'],
+      ['Next change', nx ? nameOf(nx.id) + ' ' + nx.edge + ' ' + fmt12(nx.hm) : '–'],
+      ['Requests today', String(d.requests)],
+      ['Errors today', String(d.errors), d.errors > 0]
+    ];
+    rows.forEach(function (r) {
+      var kv = el('div', 'srv-kv');
+      kv.appendChild(el('span', '', r[0]));
+      kv.appendChild(el('span', r[2] ? 'slow' : '', r[1]));
+      c2.appendChild(kv);
+    });
+    srvWrap.appendChild(c2);
+  }
+  async function loadServer() {
+    if (!getPin()) { srvNote('Open the Lights tab once and enter your PIN to see server stats here.'); return; }
+    var r = await api('/api/server');
+    if (r.status === 200) { renderServer(r.data); return; }
+    if (r.status === 401) { setPin(''); srvNote('Wrong PIN. Open the Lights tab to enter it again.'); return; }
+    srvNote(r.data.error || 'Could not load server stats.');
+  }
+  function startServerPoll() {
+    clearInterval(srvTimer);
+    srvTimer = setInterval(function () {
+      if ($('view-home').classList.contains('active') && !document.hidden) loadServer();
+    }, 30000);
+  }
+  loadServer();
+  startServerPoll();
 
   /* ---------- offline support ---------- */
   if ('serviceWorker' in navigator) {

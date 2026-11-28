@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Hubspace } = require('./hubspace');
 const { Schedules } = require('./schedules');
+const { Metrics } = require('./metrics');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -35,6 +36,31 @@ const schedules = new Schedules({
   run: (id, patch) => hs.setLight(id, patch),
 });
 schedules.start();
+
+const metrics = new Metrics({
+  file: process.env.METRICS_FILE || path.join(path.dirname(sessionFile), 'metrics.json'),
+  tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
+});
+metrics.start();
+
+// Time the calls that actually go out to Hubspace
+const rawLights = hs.lights.bind(hs);
+hs.lights = async (force) => {
+  const before = hs.cache && hs.cache.at;
+  const t = Date.now();
+  try { return await rawLights(force); }
+  finally { if (!hs.cache || hs.cache.at !== before) metrics.latency('list-lights', Date.now() - t); } // cache hits are not network calls
+};
+const rawSet = hs.setLight.bind(hs);
+hs.setLight = async (id, patch) => {
+  const t = Date.now();
+  try { const r = await rawSet(id, patch); metrics.command(id); return r; }
+  finally { metrics.latency('set-light', Date.now() - t); }
+};
+for (const fn of ['_refresh', 'login']) {
+  const raw = hs[fn].bind(hs);
+  hs[fn] = async (...args) => { const t = Date.now(); try { return await raw(...args); } finally { metrics.latency('sign-in', Date.now() - t); } };
+}
 
 const fails = new Map(); // ip -> { n, until }
 function clientIp(req) {
@@ -119,6 +145,20 @@ async function handleApi(req, res, urlPath, query) {
       return sendJson(res, 200, { light: light });
     }
 
+    if (req.method === 'GET' && urlPath === '/api/server') {
+      const snap = metrics.snapshot();
+      const tok = hs.tokens;
+      const state = hs.pending ? 'needs_code' : hs.lastAuthFail ? 'login_failed' : tok ? 'signed_in' : hs.configured ? 'ready' : 'not_set_up';
+      return sendJson(res, 200, {
+        tz: metrics.tz, uptimeSec: Math.round(process.uptime()), memoryMB: Math.round(process.memoryUsage().rss / 1048576),
+        node: process.version, hubspace: state,
+        latency: { rows: snap.rows, overall: snap.overall, samples: snap.samples, block: snap.block },
+        requests: snap.requests, errors: snap.errors, lastCommand: snap.lastCommand,
+        schedules: { active: Object.values(schedules.all()).filter((x) => x.enabled).length, next: schedules.next() },
+        lights: (hs.cache ? hs._publicList() : []).map((l) => ({ id: l.id, name: l.name })),
+      });
+    }
+
     if (req.method === 'GET' && urlPath === '/api/schedules') {
       return sendJson(res, 200, { schedules: schedules.all(), tz: schedules.tz });
     }
@@ -161,6 +201,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath.startsWith('/api/')) {
+    if (urlPath !== '/api/server') res.on('finish', () => metrics.request(res.statusCode));
     return handleApi(req, res, urlPath, parsed.searchParams);
   }
 

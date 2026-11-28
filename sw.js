@@ -1,5 +1,6 @@
 // Network-first service worker: always tries the server, falls back to cache offline.
-const CACHE = 'usage-v1';
+// /api/ requests are never cached, so light states are always live.
+const CACHE = 'usage-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,6 +17,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).pathname.startsWith('/api/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

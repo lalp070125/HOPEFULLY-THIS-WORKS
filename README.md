@@ -1,7 +1,27 @@
 # Claude usage dashboard
 
-Mobile dashboard (PWA) for tracking Claude session and weekly usage. Numbers are typed in with the + button and saved on the phone. Reset countdowns tick live.
+Mobile dashboard (PWA). The Home tab tracks Claude session and weekly usage (numbers typed in with the + button, saved on the phone). The Lights tab controls Hubspace lights.
 
 Run locally: `npm start` then open http://localhost:3000
 
-Deploy on Railway: New Project, Deploy from GitHub repo, pick this repo, then Generate Domain. No build step, no dependencies.
+## Deploy on Railway
+
+New Project, Deploy from GitHub repo, pick this repo, then Generate Domain. No build step, no dependencies.
+
+## Lights (Hubspace)
+
+Hubspace has no official API. `hubspace.js` follows the login and device calls used by the open-source `aioafero` library, so a Home Depot change can break it.
+
+Railway → Variables:
+
+| Variable | What it is |
+| --- | --- |
+| `APP_PIN` | Required. PIN the app asks for before it will touch the lights. |
+| `HUBSPACE_USERNAME` | Your Hubspace login email. |
+| `HUBSPACE_PASSWORD` | Your Hubspace password. |
+| `HUBSPACE_REFRESH_TOKEN` | Optional. Skips the password login. |
+| `SESSION_FILE` | Optional. Where the login session is saved (default `data/session.json`). |
+
+If your Hubspace account has a login code, the app asks for the code the first time and after each redeploy, because Railway wipes the disk. A Railway volume mounted at `/app/data` keeps the session between deploys.
+
+Only on/off and brightness are supported. Anyone with the link still needs `APP_PIN`.

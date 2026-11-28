@@ -1,10 +1,13 @@
-// Zero-dependency static server. Railway sets PORT.
+// Zero-dependency server. Railway sets PORT.
 // Flat layout: every file sits in the repo root, only the files below are served.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const { Hubspace } = require('./hubspace');
 
 const PORT = process.env.PORT || 3000;
+const APP_PIN = process.env.APP_PIN || '';
 
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -16,12 +19,123 @@ const FILES = {
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
 };
 
+/* ---------- Hubspace lights API (protected by APP_PIN) ---------- */
+const hs = new Hubspace({
+  username: process.env.HUBSPACE_USERNAME,
+  password: process.env.HUBSPACE_PASSWORD,
+  refreshToken: process.env.HUBSPACE_REFRESH_TOKEN,
+  sessionFile: process.env.SESSION_FILE || path.join(__dirname, 'data', 'session.json'),
+});
+
+const fails = new Map(); // ip -> { n, until }
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+}
+function checkPin(req) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  let f = fails.get(ip);
+  if (f && f.until && f.until <= now) { fails.delete(ip); f = null; }
+  if (f && f.until > now) return 'locked';
+  const a = crypto.createHash('sha256').update(String(req.headers['x-pin'] || '')).digest();
+  const b = crypto.createHash('sha256').update(APP_PIN).digest();
+  if (crypto.timingSafeEqual(a, b)) { fails.delete(ip); return 'ok'; }
+  const n = ((f && f.n) || 0) + 1;
+  fails.set(ip, { n: n, until: n >= 8 ? now + 10 * 60 * 1000 : 0 });
+  return 'bad';
+}
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readJson(req) {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 10000) { req.destroy(); return resolve(null); }
+      chunks.push(c);
+    });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { resolve(null); } });
+    req.on('error', () => resolve(null));
+  });
+}
+
+function sendHubspaceError(res, e) {
+  switch (e && e.code) {
+    case 'OTP_REQUIRED':
+      return sendJson(res, 409, { status: 'otp_required', hint: 'Hubspace emailed you a login code. Enter it here.' });
+    case 'NOT_CONFIGURED':
+      return sendJson(res, 503, { status: 'not_configured', error: 'Add HUBSPACE_USERNAME and HUBSPACE_PASSWORD in Railway Variables, then redeploy.' });
+    case 'INVALID_AUTH':
+      return sendJson(res, 502, { status: 'auth_failed', error: 'Hubspace rejected the login. Check HUBSPACE_USERNAME and HUBSPACE_PASSWORD in Railway.' });
+    case 'NOT_FOUND':
+      return sendJson(res, 404, { error: 'Light not found. Refresh and try again.' });
+    case 'BAD_REQUEST':
+      return sendJson(res, 400, { error: e.message });
+    default:
+      console.error('Hubspace error:', e && e.code, e && e.message);
+      return sendJson(res, 502, { error: 'Could not reach Hubspace. Try again in a moment.' });
+  }
+}
+
+async function handleApi(req, res, urlPath, query) {
+  if (!APP_PIN) return sendJson(res, 503, { status: 'no_pin', error: 'Add APP_PIN in Railway Variables to turn on light control.' });
+  const pin = checkPin(req);
+  if (pin === 'locked') return sendJson(res, 429, { error: 'Too many wrong PINs. Wait 10 minutes.' });
+  if (pin !== 'ok') return sendJson(res, 401, { error: 'Wrong PIN' });
+
+  try {
+    if (req.method === 'GET' && urlPath === '/api/lights') {
+      const lights = await hs.lights(query.get('refresh') === '1');
+      return sendJson(res, 200, { lights: lights });
+    }
+
+    const m = urlPath.match(/^\/api\/lights\/([^/]+)$/);
+    if (req.method === 'POST' && m) {
+      const body = await readJson(req);
+      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
+      const patch = {};
+      if (typeof body.on === 'boolean') patch.on = body.on;
+      if (typeof body.brightness === 'number') patch.brightness = body.brightness;
+      const light = await hs.setLight(decodeURIComponent(m[1]), patch);
+      return sendJson(res, 200, { light: light });
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/otp') {
+      const body = await readJson(req);
+      const code = body && typeof body.code === 'string' ? body.code.trim() : '';
+      if (!/^[0-9A-Za-z]{4,12}$/.test(code)) return sendJson(res, 400, { error: 'Enter the code from the email.' });
+      try {
+        await hs.submitOtp(code);
+        return sendJson(res, 200, { ok: true });
+      } catch (e) {
+        if (e.code === 'INVALID_OTP') return sendJson(res, 400, { error: e.message });
+        throw e;
+      }
+    }
+
+    return sendJson(res, 404, { error: 'Not found' });
+  } catch (e) {
+    return sendHubspaceError(res, e);
+  }
+}
+
+/* ---------- server ---------- */
 const server = http.createServer((req, res) => {
-  const urlPath = (req.url || '/').split('?')[0];
+  const parsed = new URL(req.url || '/', 'http://localhost');
+  const urlPath = parsed.pathname;
 
   if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
+  }
+
+  if (urlPath.startsWith('/api/')) {
+    return handleApi(req, res, urlPath, parsed.searchParams);
   }
 
   const entry = FILES[urlPath];

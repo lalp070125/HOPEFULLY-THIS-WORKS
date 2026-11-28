@@ -212,11 +212,19 @@
   }
   placeInd(false);
   requestAnimationFrame(function () { placeInd(false); });
+  (function () {
+    var sc = $('tabScroll'), dots = document.querySelectorAll('.tabdots i');
+    sc.addEventListener('scroll', function () {
+      var p = sc.scrollLeft > sc.clientWidth / 2 ? 1 : 0;
+      dots.forEach(function (d, i) { d.classList.toggle('on', i === p); });
+    }, { passive: true });
+  })();
   window.addEventListener('resize', function () { placeInd(false); render(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeInd(false); });
 
   tabs.forEach(function (t) {
     t.addEventListener('click', function () {
+      if (t.getAttribute('data-action') === 'settings') { openSettings(); return; }
       var name = t.getAttribute('data-view');
       tabs.forEach(function (o) {
         var on = o === t;
@@ -226,10 +234,13 @@
       document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + name); });
       document.documentElement.classList.toggle('lights-active', name === 'lights');
       placeInd(true);
+      var scr = $('tabScroll'), pg = t.parentNode.offsetLeft; // show the page this tab is on
+      if (Math.abs(scr.scrollLeft - pg) > 4) scr.scrollTo({ left: pg, behavior: 'smooth' });
       window.scrollTo(0, 0);
       if (name === 'home') { render(); refreshQuick(); }
       if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
+      if (name === 'launches' && window.showLaunches) window.showLaunches();
     });
   });
 
@@ -1153,9 +1164,45 @@
     t.classList.add('done');
     load();
     t.wmReload = function () { if (Date.now() - lastTry > 5 * 60 * 1000) load(); }; // called on each refresh; also covers a first try made while locked
+    t.style.cursor = 'pointer';
+    t.addEventListener('click', function () { goTab('launches'); });
     wmEl = t;
     return t;
   }
+
+  // ---------- Launches page: this week's orbital launches (opened from the map tile or the bar) ----------
+  var launchList = [];
+  window.showLaunches = function () {
+    var body = $('launchBody');
+    function paint() {
+      body.textContent = '';
+      if (!launchList.length) { body.appendChild(el('div', 'tile wide tile-note', 'No orbital launches found for the next 7 days.')); return; }
+      var day = '';
+      launchList.forEach(function (l) {
+        var d = new Date(l.net), key = '';
+        try { key = d.toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'long', month: 'short', day: 'numeric' }); } catch (e) {}
+        if (key !== day) { day = key; body.appendChild(el('div', 'ln-day', key)); }
+        var row = el('div', 'ln-row');
+        var dot = el('i', 'ln-dot'); dot.style.background = l.spacex ? '#38bdf8' : '#e5e7eb';
+        row.appendChild(dot);
+        var tx = el('div', 'ln-tx');
+        tx.appendChild(el('div', 'ln-n', l.name));
+        tx.appendChild(el('div', 'ln-s', l.provider + (l.rocket ? ' \u00b7 ' + l.rocket : '') + (l.location ? ' \u00b7 ' + l.location : '')));
+        row.appendChild(tx);
+        var tm = '';
+        try { tm = d.toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' }) + ' PT'; } catch (e) {}
+        row.appendChild(el('div', 'ln-t num', tm));
+        body.appendChild(row);
+      });
+    }
+    paint();
+    api('/api/launches').then(function (r) {
+      if (!r || r.status !== 200) return;
+      launchList = (r.data && r.data.launches) || [];
+      paint();
+    });
+  };
+  $('launchBack').addEventListener('click', function () { goTab('home'); });
 
   // ---------- Gradient frame (original code, same look as Aceternity "Background Gradient") ----------
   // An animated gradient ring and soft glow around a card. state: 'good' (teal and blue), 'warn' (yellow and orange), 'bad' (red)
@@ -1522,8 +1569,10 @@
   }
   $('wsDone').addEventListener('click', closeWidgets);
 
+  var serverAt = 0;
   async function refreshQuick() {
     if (!getPin()) { renderQuick(); return; }
+    if (Date.now() - serverAt > 2 * 60 * 1000 && !(faceOn() && !memPin)) { serverAt = Date.now(); loadServer(); } // Railway and Server chips need this, not only the Stats tab
     var r = await api('/api/lights');
     if (r.status === 200) {
       lights = (r.data.lights || []).map(applyName);

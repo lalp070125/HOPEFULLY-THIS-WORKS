@@ -28,6 +28,8 @@ const FILES = {
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/worldmap.js': ['worldmap.js', 'text/javascript; charset=utf-8'],
+  '/terminal-demo.js': ['terminal-demo.js', 'text/javascript; charset=utf-8'],
+  '/terminal-demo.css': ['terminal-demo.css', 'text/css; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'],

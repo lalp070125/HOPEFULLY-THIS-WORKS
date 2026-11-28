@@ -833,6 +833,24 @@
       return t;
     } });
 
+    list.push({ id: 'weather', name: 'Weather', build: function () {
+      var t = tile('', openWeather);
+      var b = el('div');
+      var d = lastWeather;
+      b.appendChild(el('div', 'tl', d ? d.place : 'Weather'));
+      b.appendChild(el('div', 'tt', 'Weather'));
+      t.appendChild(b);
+      var v = el('div');
+      if (d && d.current) {
+        var heat = heatNow();
+        v.appendChild(el('div', 'tv' + (heat && heat.hot ? ' slow' : ''), tdeg(d.current.temp)));
+        var f = d.daily && d.daily[0];
+        v.appendChild(el('div', 'ts', wxKind(d.current.code)[0] + (f ? ' \u00b7 H ' + tdeg(f.max) : '')));
+      } else v.appendChild(el('div', 'ts', 'Tap to open'));
+      t.appendChild(v);
+      return t;
+    } });
+
     list.push({ id: 'health', name: 'Apple Watch health', build: function () {
       var t = tile('', function () { goTab('stats'); });
       var b = el('div');
@@ -1317,6 +1335,221 @@
     $('setTiles').appendChild(t);
   })();
 
+
+  /* ---------- weather page ---------- */
+  var lastWeather = null, lastWxAt = 0, openStation = null;
+  var UNITS_KEY = 'claude-usage-units', HEAT_KEY = 'claude-usage-heat';
+  var wxUnits = 'c';
+  try { wxUnits = localStorage.getItem(UNITS_KEY) === 'f' ? 'f' : 'c'; } catch (e) {}
+  var heatC = 40; // alert when feels-like reaches this (stored in Celsius)
+  try { var hv = parseFloat(localStorage.getItem(HEAT_KEY)); if (isFinite(hv)) heatC = hv; } catch (e) {}
+
+  function tdeg(c) { return c == null ? '–' : Math.round(wxUnits === 'f' ? c * 9 / 5 + 32 : c) + '°'; }
+  function tunit() { return wxUnits === 'f' ? '°F' : '°C'; }
+  function wspd(kmh) { return kmh == null ? '–' : wxUnits === 'f' ? Math.round(kmh * 0.621371) + ' mph' : Math.round(kmh) + ' km/h'; }
+  function compass(d) { return d == null ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(d / 45) % 8]; }
+  function h12(t) { var h = parseInt(String(t).slice(11, 13), 10); return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'); }
+
+  // WMO weather code -> [label, icon kind]
+  function wxKind(code) {
+    if (code === 0) return ['Clear', 'sun'];
+    if (code === 1) return ['Mostly clear', 'sun'];
+    if (code === 2) return ['Partly cloudy', 'partly'];
+    if (code === 3) return ['Overcast', 'cloud'];
+    if (code === 45 || code === 48) return ['Fog', 'fog'];
+    if (code >= 51 && code <= 57) return ['Drizzle', 'rain'];
+    if (code >= 61 && code <= 67) return ['Rain', 'rain'];
+    if (code >= 71 && code <= 77) return ['Snow', 'snow'];
+    if (code >= 80 && code <= 82) return ['Showers', 'rain'];
+    if (code === 85 || code === 86) return ['Snow showers', 'snow'];
+    if (code >= 95) return ['Thunderstorm', 'storm'];
+    return ['–', 'cloud'];
+  }
+  var ICONS = {
+    sun: '<circle cx="12" cy="12" r="4.2" fill="#ffc94d"/><g stroke="#ffc94d" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g>',
+    moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" fill="#d9dcff"/>',
+    cloud: '<path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 9.5a4.2 4.2 0 0 1 .5 8.5z" fill="#b9bcc4"/>',
+    partly: '<circle cx="9" cy="8.5" r="3.4" fill="#ffc94d"/><path d="M8 19a3.6 3.6 0 0 1-.5-7.2A5 5 0 0 1 17 11a3.8 3.8 0 0 1 .4 8z" fill="#c9ccd3"/>',
+    rain: '<path d="M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 5.5a4.2 4.2 0 0 1 .5 8.5z" fill="#b9bcc4"/><g stroke="#6fb0ff" stroke-width="1.9" stroke-linecap="round"><path d="M8 17l-1 3M12.5 17l-1 3M17 17l-1 3"/></g>',
+    storm: '<path d="M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 5.5a4.2 4.2 0 0 1 .5 8.5z" fill="#9a9ea8"/><path d="M12.8 13l-3 5h2.8l-1 4 4.2-6h-2.8z" fill="#ffc94d"/>',
+    fog: '<g stroke="#b9bcc4" stroke-width="2" stroke-linecap="round"><path d="M4 9h16M6 13h14M4 17h12"/></g>',
+    snow: '<path d="M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 5.5a4.2 4.2 0 0 1 .5 8.5z" fill="#b9bcc4"/><g fill="#fff"><circle cx="8" cy="18" r="1.3"/><circle cx="12.5" cy="19.5" r="1.3"/><circle cx="17" cy="18" r="1.3"/></g>',
+  };
+  function wxIcon(code, isDay, cls) {
+    var k = wxKind(code)[1];
+    if (k === 'sun' && isDay === false) k = 'moon';
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    if (cls) s.setAttribute('class', cls);
+    s.innerHTML = ICONS[k]; // fixed strings above, no data inside
+    return s;
+  }
+  function uvLabel(u) { return u == null ? '' : u < 3 ? 'Low' : u < 6 ? 'Moderate' : u < 8 ? 'High' : u < 11 ? 'Very high' : 'Extreme'; }
+  function aqiLabel(a) { return a == null ? '' : a <= 50 ? 'Good' : a <= 100 ? 'Moderate' : a <= 150 ? 'Unhealthy for sensitive groups' : a <= 200 ? 'Unhealthy' : a <= 300 ? 'Very unhealthy' : 'Hazardous'; }
+
+  async function loadWeather(force) {
+    if (!getPin()) return;
+    var r = await api('/api/weather' + (force ? '?refresh=1' : ''));
+    if (r.status === 200) {
+      lastWeather = r.data; lastWxAt = Date.now();
+      if ($('view-weather').classList.contains('active')) renderWeather();
+      renderQuick();
+    } else if (r.status === 401) { setPin(''); }
+    else if ($('view-weather').classList.contains('active') && !lastWeather) {
+      $('wxBody').textContent = '';
+      var n = tile('wide tile-note'); n.textContent = r.data.error || 'Could not load the weather.';
+      $('wxBody').appendChild(n);
+    }
+  }
+  function heatNow() {
+    var d = lastWeather;
+    if (!d || !d.current) return null;
+    var peak = d.current.feels;
+    var at = null;
+    (d.hourly || []).slice(0, 12).forEach(function (h) { if (h.feels != null && (peak == null || h.feels > peak)) { peak = h.feels; at = h.t; } });
+    return { peak: peak, at: at, hot: peak != null && peak >= heatC };
+  }
+
+  function openWeather() {
+    goTab('home');
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-weather'); });
+    window.scrollTo(0, 0);
+    renderWeather();
+    loadWeather(false);
+  }
+  $('wxBack').addEventListener('click', function () { goTab('home'); });
+
+  function renderWeather() {
+    var box = $('wxBody');
+    var d = lastWeather;
+    $('wxTitle').textContent = d ? d.place : 'Weather';
+    var u = $('wxUnits'); u.textContent = '';
+    [['c', '°C'], ['f', '°F']].forEach(function (x) {
+      var b = el('button', 'wx-chip' + (wxUnits === x[0] ? ' on' : ''), x[1]);
+      b.type = 'button';
+      b.addEventListener('click', function () { wxUnits = x[0]; try { localStorage.setItem(UNITS_KEY, wxUnits); } catch (e) {} renderWeather(); renderQuick(); });
+      u.appendChild(b);
+    });
+    box.textContent = '';
+    if (!d) { var n = tile('wide tile-note'); n.textContent = getPin() ? 'Loading the weather…' : 'Enter your PIN on the Lights tab first.'; box.appendChild(n); return; }
+    var c = d.current, f = d.daily && d.daily[0];
+
+    if (c) {
+      var hero = tile('wide wx-hero'); hero.style.cursor = 'default';
+      hero.appendChild(el('div', 'tl', 'Now · updated ' + ago(new Date(d.fetchedAt).toISOString())));
+      var heat = heatNow();
+      hero.appendChild(el('div', 'wx-temp' + (heat && heat.hot ? ' hot' : ''), tdeg(c.temp)));
+      hero.appendChild(el('div', 'wx-line', wxKind(c.code)[0] + ' · feels like ' + tdeg(c.feels)));
+      if (f) hero.appendChild(el('div', 'wx-dim', 'High ' + tdeg(f.max) + ' · Low ' + tdeg(f.min)));
+      var ic = wxIcon(c.code, c.isDay, 'wx-ico'); hero.appendChild(ic);
+      box.appendChild(hero);
+
+      var ht = tile('wide' + (heat && heat.hot ? ' wx-heat' : '')); ht.style.cursor = 'default';
+      ht.appendChild(el('div', 'tl', 'Heat alert'));
+      if (heat && heat.hot) ht.appendChild(el('div', 'tt', 'Feels like ' + tdeg(heat.peak) + (heat.at ? ' around ' + h12(heat.at) : ' now')));
+      else ht.appendChild(el('div', 'tt', 'No extreme heat in the next 12 hours')), ht.lastChild.style.maxWidth = 'none';
+      var row = el('div', 'wx-dim', 'Alert when feels like reaches ' + tdeg(heatC));
+      var st = el('span', 'wx-step');
+      [['−', -1], ['+', 1]].forEach(function (x) {
+        var b = el('button', '', x[0]); b.type = 'button';
+        b.addEventListener('click', function () { heatC = Math.max(25, Math.min(55, heatC + x[1])); try { localStorage.setItem(HEAT_KEY, String(heatC)); } catch (e) {} renderWeather(); renderQuick(); });
+        st.appendChild(b);
+      });
+      row.appendChild(st);
+      ht.appendChild(row);
+      box.appendChild(ht);
+    } else if (d.errors && d.errors.forecast) {
+      var en = tile('wide tile-note'); en.textContent = 'Forecast unavailable: ' + d.errors.forecast; box.appendChild(en);
+    }
+
+    if (d.hourly && d.hourly.length) {
+      var hr = tile('wide'); hr.style.cursor = 'default';
+      hr.appendChild(el('div', 'tl', 'Next 24 hours'));
+      var strip = el('div', 'wx-hours');
+      d.hourly.forEach(function (h, i) {
+        var col = el('div', 'wx-h');
+        col.appendChild(el('div', 'hh', i === 0 ? 'Now' : h12(h.t)));
+        var hh = parseInt(String(h.t).slice(11, 13), 10);
+        col.appendChild(wxIcon(h.code, hh >= 6 && hh < 18));
+        col.appendChild(el('div', 'ht', tdeg(i === 0 && c && c.temp != null ? c.temp : h.temp)));
+        col.appendChild(el('div', 'hr', h.rain != null && h.rain >= 20 ? h.rain + '%' : ''));
+        strip.appendChild(col);
+      });
+      hr.appendChild(strip);
+      box.appendChild(hr);
+    }
+
+    if (c) {
+      var dirTxt = c.windDir != null ? ' ' + compass(c.windDir) : '';
+      box.appendChild(statTile('Humidity', c.humidity == null ? '–' : Math.round(c.humidity) + '%', null));
+      box.appendChild(statTile('Wind', wspd(c.windKmh), (c.gustKmh != null ? 'gusts ' + wspd(c.gustKmh) : '') + dirTxt));
+      box.appendChild(statTile('UV index', c.uv == null ? '–' : String(Math.round(c.uv * 10) / 10), uvLabel(c.uv) + (f && f.uvMax != null ? ' · max ' + Math.round(f.uvMax) : '')));
+      if (d.air) box.appendChild(statTile('Air quality', d.air.aqi == null ? '–' : String(Math.round(d.air.aqi)), aqiLabel(d.air.aqi), d.air.aqi > 100));
+      else box.appendChild(statTile('Air quality', '–', d.errors && d.errors.air ? 'unavailable' : null));
+      if (f && f.sunrise) box.appendChild(statTile('Sunrise', fmt12(String(f.sunrise).slice(11, 16)), 'Pacific'));
+      if (f && f.sunset) box.appendChild(statTile('Sunset', fmt12(String(f.sunset).slice(11, 16)), 'Pacific'));
+    }
+
+    if (d.daily && d.daily.length) {
+      var dl = tile('wide'); dl.style.cursor = 'default';
+      dl.appendChild(el('div', 'tl', d.daily.length + '-day forecast'));
+      var lo = Math.min.apply(null, d.daily.map(function (x) { return x.min; })), hi = Math.max.apply(null, d.daily.map(function (x) { return x.max; }));
+      d.daily.forEach(function (x, i) {
+        var r = el('div', 'wx-day');
+        r.appendChild(el('span', '', i === 0 ? 'Today' : new Date(x.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' })));
+        r.appendChild(wxIcon(x.code, true));
+        r.appendChild(el('span', 'dr', x.rain != null && x.rain >= 20 ? x.rain + '%' : ''));
+        var rg = el('div', 'wx-rng');
+        rg.appendChild(el('span', 'lo', tdeg(x.min)));
+        var bar = el('div', 'wx-bar'), fill = document.createElement('i');
+        var span = Math.max(1, hi - lo);
+        fill.style.left = ((x.min - lo) / span * 100) + '%';
+        fill.style.right = ((hi - x.max) / span * 100) + '%';
+        bar.appendChild(fill); rg.appendChild(bar);
+        rg.appendChild(el('span', 'hi', tdeg(x.max)));
+        r.appendChild(rg);
+        dl.appendChild(r);
+      });
+      box.appendChild(dl);
+    }
+
+    // Aviation weather (always aviation units: C, knots, statute miles, inHg)
+    box.appendChild(el('div', 'wx-h2', 'Aviation weather'));
+    if (d.aviation) {
+      d.aviation.forEach(function (a) {
+        var t = tile('wide wx-av', function () { openStation = openStation === a.id ? null : a.id; renderWeather(); });
+        t.appendChild(el('div', 'tl', a.name || 'Airport'));
+        var tt = el('div', 'tt', a.id);
+        if (!a.missing) tt.appendChild(el('span', 'wx-cat ' + a.cat, a.cat));
+        t.appendChild(tt);
+        if (a.missing) {
+          t.appendChild(el('div', 'ts', 'No recent METAR from this station.'));
+        } else {
+          var wind = a.windVar ? 'variable' : (a.windDir != null ? String(Math.round(a.windDir)).padStart(3, '0') + '°' : '–');
+          wind += ' ' + (a.windKt != null ? a.windKt : '–') + (a.gustKt ? 'G' + a.gustKt : '') + ' kt';
+          var cl = (a.clouds || []).filter(function (x) { return x.cover && x.cover !== 'CLR' && x.cover !== 'SKC'; }).map(function (x) { return x.cover + (x.baseFt != null ? ' ' + x.baseFt.toLocaleString('en-US') : ''); }).join(', ') || 'clear';
+          var lines = [
+            'Wind ' + wind + ' · vis ' + (a.visSm != null ? a.visSm + ' SM' : '–'),
+            'Sky ' + cl + (a.wx ? ' · ' + a.wx : ''),
+            'Temp ' + (a.tempC != null ? Math.round(a.tempC) : '–') + ' / dew ' + (a.dewC != null ? Math.round(a.dewC) : '–') + ' °C' + (a.altimHpa != null ? ' · altimeter ' + (a.altimHpa * 0.0295300).toFixed(2) + ' inHg' : ''),
+          ];
+          if (a.alt) lines.push('Density altitude ' + a.alt.densityAltFt.toLocaleString('en-US') + ' ft · field ' + a.alt.elevFt.toLocaleString('en-US') + ' ft');
+          if (a.obsTime) lines.push('Observed ' + ago(new Date(a.obsTime).toISOString()));
+          lines.forEach(function (x) { var n = el('div', 'ts', x); n.style.marginTop = '6px'; t.appendChild(n); });
+          if (openStation === a.id) {
+            if (a.raw) t.appendChild(el('div', 'wx-raw', a.raw));
+            if (a.taf) t.appendChild(el('div', 'wx-raw', a.taf));
+          }
+        }
+        if (a.missing && openStation === a.id && a.taf) t.appendChild(el('div', 'wx-raw', a.taf));
+        box.appendChild(t);
+      });
+    } else {
+      var an = tile('wide tile-note'); an.textContent = 'Airport weather unavailable' + (d.errors && d.errors.aviation ? ': ' + d.errors.aviation : '.'); box.appendChild(an);
+    }
+    box.appendChild(el('div', 'wx-note', 'Tap an airport for the raw METAR and TAF. Times in the raw reports are Zulu (UTC). For information only, not for flight planning. Get an official briefing before flying.'));
+  }
+
   var tilePoll = null;
   function startTilePoll() {
     clearInterval(tilePoll);
@@ -1325,11 +1558,13 @@
       if ($('view-home').classList.contains('active')) refreshQuick();
       if ($('view-stats').classList.contains('active')) loadServer();
       pullUsage();
+      if (Date.now() - lastWxAt > 5 * 60 * 1000 && ($('view-home').classList.contains('active') || $('view-weather').classList.contains('active'))) loadWeather(false);
     }, 30000);
   }
   renderQuick();
   renderStats(getPin() ? undefined : null);
   pullUsage();
+  loadWeather(false);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pullUsage(); });
   refreshQuick().then(function () { loadServer(); });
   startTilePoll();

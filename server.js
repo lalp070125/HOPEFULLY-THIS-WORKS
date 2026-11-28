@@ -13,6 +13,7 @@ const { sendJson, sendHubspaceError } = require('./routes/common');
 const { UsageStore } = require('./usagestore');
 const { HealthStore } = require('./healthstore');
 const { Backups } = require('./backups');
+const { Weather } = require('./weather');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -74,6 +75,15 @@ const backups = new Backups({
 });
 backups.start();
 
+// Weather defaults to Mexicali. Change with WEATHER_LAT, WEATHER_LON, WEATHER_NAME and AVIATION_STATIONS (comma-separated ICAO codes).
+const weather = new Weather({
+  lat: Number(process.env.WEATHER_LAT) || 32.6245,
+  lon: Number(process.env.WEATHER_LON) || -115.4523,
+  name: process.env.WEATHER_NAME || 'Mexicali',
+  tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
+  stations: (process.env.AVIATION_STATIONS || 'MMML,KCXL,KIPL,KNYL,KSAN').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9]{3,4}$/.test(x)).slice(0, 8),
+});
+
 // Time the calls that actually go out to Hubspace
 const rawLights = hs.lights.bind(hs);
 hs.lights = async (force) => {
@@ -134,10 +144,10 @@ function checkPin(req) {
 }
 
 /* Everything the route modules need, in one place. */
-const ctx = { hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, security, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, weather, security, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather'].map((n) => require('./routes/' + n)(ctx));
 const mcpRoute = require('./routes/mcp')(ctx);
 
 function gate(req, res) {

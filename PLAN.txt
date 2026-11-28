@@ -86,7 +86,12 @@ CHANGED FROM THE ORIGINAL PLAN:
   with daily backups are enough for the data we have. Revisit when Money or Tasks arrive.
 - Login upgrade (1.4, Face ID passkeys) is skipped for now by choice. The PIN stays; use 6+ characters.
 
-NEXT (in order): advanced weather page, Tools tab, notifications, automations, life modules (Money/BajaMotors,
+- Advanced weather page (Home widget tile opens it): current conditions, heat alert with adjustable limit, next 24 hours,
+  10-day forecast, humidity, wind, UV, air quality, sunrise/sunset in Pacific, C/F toggle, plus aviation weather
+  (METAR, TAF, VFR/IFR category, density altitude) for MMML, KCXL, KIPL, KNYL, KSAN. Data: Open-Meteo and NOAA
+  aviationweather.gov (no keys). Claude gets a get_weather tool. Tested against mocks only, not the live APIs.
+
+NEXT (in order): Tools tab, notifications, automations, life modules (Money/BajaMotors,
 tasks, notes, habits), polish (drag to reorder widgets, themes, offline).
 Parked: one-press Claude usage refresh via screenshot OCR Shortcut.
 

@@ -37,6 +37,11 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'get_weather',
+    description: 'Read the weather for the user\'s location: current conditions, next 24 hours, 10-day forecast, air quality, and airport weather (METAR, TAF, flight category, density altitude) for nearby airports. Metric units; aviation winds in knots. Not for flight planning decisions.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'get_dashboard',
     description: 'Read the dashboard: Claude usage, lights (id, name, on/off, brightness), server health, Railway spend, and today\'s lights-on time.',
     inputSchema: { type: 'object', properties: {} },
@@ -86,6 +91,9 @@ async function handle(msg, deps) {
         }
         if (p.name === 'get_health') {
           return ok(text({ today: deps.health.today(), days: deps.health.list(14) }));
+        }
+        if (p.name === 'get_weather') {
+          return ok(text(await deps.weather()));
         }
         if (p.name === 'get_dashboard') {
           const lights = await deps.getLights();

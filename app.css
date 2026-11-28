@@ -478,3 +478,13 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .fh.t span { top: 0; }
 .fh.b span { bottom: 0; }
 .fh.fl { z-index: 2; visibility: hidden; backface-visibility: hidden; }
+
+/* Face ID lock screen */
+#lock { position: fixed; inset: 0; z-index: 35; background: var(--page); color: var(--text); display: grid; place-items: center; padding: 24px; }
+#lock[hidden] { display: none; }
+.lk-in { width: min(320px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.lk-in svg { width: 76px; height: 76px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.lk-in h2 { margin: 0 0 6px; font-size: 30px; font-weight: 500; }
+.lk-btn { width: 100%; flex: none; border: 0; }
+.lk-alt { border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; padding: 10px; }
+#lkMsg { min-height: 20px; margin: 0; font-size: 15px; color: #e0701a; }

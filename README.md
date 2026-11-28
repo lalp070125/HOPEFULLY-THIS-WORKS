@@ -36,3 +36,8 @@ On/off, brightness, white temperature, color and daily schedules are supported. 
 - `index.html`, `app.css`, `app.js`: the app. `sw.js`: service worker (its cache number is the app version).
 - `hubspace.js`, `schedules.js`, `metrics.js`, `railway.js`, `claudelog.js`, `usagestore.js`, `healthstore.js`, `backups.js`, `mcp.js`: server modules.
 - `SETUP-CLAUDE.md` (connector and Action button), `SETUP-HEALTH.md` (Apple Watch sync), `PLAN.txt` (roadmap).
+
+
+## Face ID
+
+Settings > Security > "Set up Face ID" registers a passkey (WebAuthn). The server (passkeys.js, routes/passkey.js) stores only the public key in `passkeys.json` next to the other data files and checks a signed challenge; no outside packages. With Face ID on, the phone forgets the PIN and keeps only a 12 hour session token in memory. The app locks on every launch and after 5 minutes in the background. "Use PIN instead" always works, and the Claude connector still uses the PIN. Optional env var: `PASSKEY_RP_ID` (defaults to the site's host name).

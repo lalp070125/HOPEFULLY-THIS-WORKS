@@ -402,26 +402,127 @@
   function css(c) { return 'rgb(' + c.r + ',' + c.g + ',' + c.b + ')'; }
 
   /* ---------- Hubspace lights ---------- */
+  /* ---------- Face ID: state ---------- */
+  var FACE_KEY = 'claude-usage-faceid';
+  var memPin = ''; // with Face ID on, the session token lives only in memory, never on disk
+  var lastHiddenAt = 0;
+  function faceId() { try { return localStorage.getItem(FACE_KEY) || ''; } catch (e) { return ''; } }
+  function faceOn() { return !!faceId(); }
+
   var PIN_KEY = 'claude-usage-pin';
   var lights = [];
   var lightsLoading = false;
   var lightMsg = $('lightMsg');
 
-  function getPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
-  function setPin(p) { try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) {} }
+  function getPin() { if (faceOn()) return memPin; try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
+  function setPin(p) { if (faceOn()) { memPin = p || ''; return; } try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) {} }
 
   async function api(path, opts) {
     opts = opts || {};
+    if (faceOn() && !memPin) return { status: 401, data: { error: 'Locked' } }; // locked: no network until Face ID or PIN
     var headers = { 'x-pin': getPin() };
     if (opts.body) headers['content-type'] = 'application/json';
     try {
       var r = await fetch(path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
       var data = {};
       try { data = await r.json(); } catch (e) {}
+      if (r.status === 401 && faceOn() && memPin) { showLock(); } // session ended (for example the server restarted)
       return { status: r.status, data: data };
     } catch (e) {
       return { status: 0, data: { error: 'No connection. Check your internet and try again.' } };
     }
+  }
+
+  /* ---------- Face ID: unlock, set up, turn off ---------- */
+  var b64 = {
+    enc: function (buf) { var b = new Uint8Array(buf), t = ''; for (var i = 0; i < b.length; i++) t += String.fromCharCode(b[i]); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+    dec: function (str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; var t = atob(str), a = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a.buffer; }
+  };
+  var lockEl = $('lock');
+  var unlocking = false;
+  function setLockMsg(t) { $('lkMsg').textContent = t || ''; }
+  function showLock() { memPin = ''; lockEl.hidden = false; setLockMsg(''); }
+  function afterUnlock() {
+    lockEl.hidden = true; setLockMsg('');
+    refreshQuick(); pullUsage(); loadWeather(false);
+    if ($('view-stats').classList.contains('active')) loadServer();
+    if ($('view-lights').classList.contains('active')) loadLights({ silent: true });
+  }
+  async function faceLogin() { // asks Face ID, returns a session token
+    var o = await (await fetch('/api/passkey/options', { method: 'POST' })).json();
+    if (!o.ids || !o.ids.length) throw new Error('Face ID is not set up on the server. Use your PIN.');
+    var cred = await navigator.credentials.get({ publicKey: {
+      challenge: b64.dec(o.challenge), rpId: location.hostname, userVerification: 'required', timeout: 60000,
+      allowCredentials: o.ids.map(function (id) { return { type: 'public-key', id: b64.dec(id) }; })
+    } });
+    var res = await fetch('/api/passkey/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+      id: b64.enc(cred.rawId), clientDataJSON: b64.enc(cred.response.clientDataJSON),
+      authenticatorData: b64.enc(cred.response.authenticatorData), signature: b64.enc(cred.response.signature)
+    }) });
+    var j = {};
+    try { j = await res.json(); } catch (e) {}
+    if (!res.ok || !j.token) throw new Error(j.error || 'Face ID check failed');
+    return j.token;
+  }
+  async function unlockFace(auto) {
+    if (unlocking) return;
+    unlocking = true;
+    if (!auto) setLockMsg('Checking\u2026');
+    try {
+      memPin = await faceLogin();
+      afterUnlock();
+    } catch (e) {
+      setLockMsg(e && e.name === 'NotAllowedError' ? (auto ? '' : 'Face ID was cancelled. Tap to try again.') : ((e && e.message) || 'Could not use Face ID.'));
+    } finally { unlocking = false; }
+  }
+  async function unlockPin() {
+    var pin = await askInput({ title: 'Enter PIN', hint: 'The APP_PIN from Railway.', label: 'PIN', type: 'password', ok: 'Unlock' });
+    if (!pin) return;
+    var r = await fetch('/api/settings', { headers: { 'x-pin': pin } });
+    if (r.status === 200) { memPin = pin; afterUnlock(); }
+    else setLockMsg(r.status === 429 ? 'Too many tries. Wait 10 minutes.' : 'Wrong PIN.');
+  }
+  $('lkFace').addEventListener('click', function () { unlockFace(false); });
+  $('lkPin').addEventListener('click', unlockPin);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { lastHiddenAt = Date.now(); return; }
+    if (faceOn() && memPin && lastHiddenAt && Date.now() - lastHiddenAt > 5 * 60 * 1000) { showLock(); unlockFace(true); }
+  });
+
+  async function setupFace() {
+    if (!window.PublicKeyCredential || !navigator.credentials) { toast('This browser does not support Face ID login'); return; }
+    var o = await api('/api/passkey/register-options', { method: 'POST', body: {} });
+    if (o.status !== 200) { toast(o.data.error || 'Could not start Face ID setup'); return; }
+    try {
+      var cred = await navigator.credentials.create({ publicKey: {
+        challenge: b64.dec(o.data.challenge), rp: { name: 'Jarvis', id: location.hostname },
+        user: { id: new TextEncoder().encode('jarvis-owner'), name: 'luis', displayName: 'Luis' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        attestation: 'none', timeout: 60000
+      } });
+      var r = await api('/api/passkey/register', { method: 'POST', body: { id: b64.enc(cred.rawId), clientDataJSON: b64.enc(cred.response.clientDataJSON), attestationObject: b64.enc(cred.response.attestationObject), name: 'iPhone' } });
+      if (r.status !== 200) { toast(r.data.error || 'Could not save Face ID'); return; }
+      // Prove it works before this phone forgets the PIN
+      try { localStorage.setItem(FACE_KEY, b64.enc(cred.rawId)); } catch (e) {}
+      try { memPin = await faceLogin(); }
+      catch (e) { try { localStorage.removeItem(FACE_KEY); } catch (x) {} memPin = ''; toast('Face ID check failed. Your PIN is kept.'); return; }
+      try { localStorage.removeItem(PIN_KEY); } catch (e) {}
+      toast('Face ID is on');
+      loadSettings();
+    } catch (e) {
+      toast(e && e.name === 'NotAllowedError' ? 'Face ID was cancelled' : ((e && e.message) || 'Could not set up Face ID'));
+    }
+  }
+  async function turnOffFace() {
+    var id = faceId();
+    await api('/api/passkey/remove', { method: 'POST', body: { id: id } });
+    try { localStorage.removeItem(FACE_KEY); } catch (e) {}
+    memPin = '';
+    closeSettings();
+    lastServer = null; lastLog = null; lastHealth = null; renderStats(null); renderQuick();
+    toast('Face ID is off. Enter your PIN again.');
+    loadLights();
   }
 
   function showMsg(text, btnLabel, onBtn) {
@@ -707,6 +808,7 @@
   async function loadLights(opts) {
     opts = opts || {};
     if (lightsLoading) return;
+    if (faceOn() && !memPin) return; // locked
     lightsLoading = true;
     try {
       if (!opts.silent) showMsg('Loading lights…');
@@ -1464,8 +1566,14 @@
     setRow(s, 'Wrong PIN tries since restart', String(d.security.wrongPinsSinceStart), d.security.wrongPinsSinceStart > 0);
     setRow(s, 'Locked out right now', String(d.security.lockedNow), d.security.lockedNow > 0);
     s.appendChild(el('div', 'setnote', 'To change your PIN, edit APP_PIN in Railway Variables. Use 6 or more characters.'));
+    var fOn = faceOn();
+    setRow(s, 'Face ID', fOn ? 'on for this phone' : (d.faceId ? 'set up on another device' : 'off'));
+    s.appendChild(el('div', 'setnote', 'With Face ID on, this phone forgets your PIN. It asks for Face ID when you open the app and after 5 minutes away.'));
+    var fb = el('div', 'setbtns');
+    if (fOn) setBtn(fb, 'Turn off Face ID', turnOffFace); else setBtn(fb, 'Set up Face ID', setupFace);
+    s.appendChild(fb);
     var sb = el('div', 'setbtns');
-    setBtn(sb, 'Sign out of this phone', function () { setPin(''); closeSettings(); lastServer = null; lastLog = null; lastHealth = null; renderStats(null); renderQuick(); toast('Signed out'); });
+    setBtn(sb, 'Sign out of this phone', function () { if (faceOn()) { closeSettings(); showLock(); return; } setPin(''); closeSettings(); lastServer = null; lastLog = null; lastHealth = null; renderStats(null); renderQuick(); toast('Signed out'); });
     s.appendChild(sb);
 
     var a = setSec(box, 'App');
@@ -1754,6 +1862,8 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pullUsage(); });
   refreshQuick().then(function () { loadServer(); });
   startTilePoll();
+
+  if (faceOn()) { showLock(); unlockFace(true); }
 
   /* ---------- offline support ---------- */
   if ('serviceWorker' in navigator) {

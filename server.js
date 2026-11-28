@@ -14,6 +14,7 @@ const { UsageStore } = require('./usagestore');
 const { HealthStore } = require('./healthstore');
 const { Backups } = require('./backups');
 const { Weather } = require('./weather');
+const { Passkeys } = require('./passkeys');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -62,6 +63,8 @@ railway.start();
 const healthStore = new HealthStore({ file: path.join(path.dirname(sessionFile), 'health.json'), tz: process.env.SCHEDULE_TZ || 'America/Tijuana' });
 const usageStore = new UsageStore({ file: path.join(path.dirname(sessionFile), 'claude-usage.json') });
 const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'claude-log.json') });
+
+const passkeys = new Passkeys({ file: path.join(path.dirname(sessionFile), 'passkeys.json') });
 
 const backups = new Backups({
   dataDir: path.dirname(sessionFile),
@@ -135,6 +138,7 @@ function checkPin(req) {
   if (f && f.until && f.until <= now) { fails.delete(ip); f = null; }
   if (f && f.until > now) return 'locked';
   const given = req.headers['x-pin'] || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (passkeys.sessionValid(given)) return 'ok'; // a Face ID session
   const a = crypto.createHash('sha256').update(String(given)).digest();
   const b = crypto.createHash('sha256').update(APP_PIN).digest();
   if (crypto.timingSafeEqual(a, b)) { fails.delete(ip); return 'ok'; }
@@ -145,10 +149,11 @@ function checkPin(req) {
 }
 
 /* Everything the route modules need, in one place. */
-const ctx = { hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, weather, security, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 
 function gate(req, res) {
@@ -160,6 +165,9 @@ function gate(req, res) {
 }
 
 async function handleApi(req, res, urlPath, query) {
+  if (urlPath === '/api/passkey/options' || urlPath === '/api/passkey/login') {
+    try { return await passkeyRoute.pub(req, res, urlPath, clientIp(req)); } catch (e) { console.error('Passkey error:', e && e.message); return sendJson(res, 500, { error: 'Server error' }); }
+  }
   if (!gate(req, res)) return;
   try {
     for (const route of routeModules) {

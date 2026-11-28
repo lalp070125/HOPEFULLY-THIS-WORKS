@@ -12,6 +12,7 @@ module.exports = (ctx) => async (req, res, urlPath) => {
       backups: backups.status(),
       hubspace,
       railwayToken: railway.snapshot().hasToken,
+      faceId: ctx.passkeys.count(),
       security: { lockedNow: security.lockedNow(), wrongPinsSinceStart: security.failTotal() },
       node: process.version,
       tz: backups.tz,

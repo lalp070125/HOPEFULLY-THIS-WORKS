@@ -4,6 +4,95 @@
   var KEY = 'claude-usage-v1';
   var ALERT_AT = 80; // bell dot shows when any limit reaches this %
 
+  /* ---------- welcome screen: split-flap board ---------- */
+  (function welcome() {
+    var root = $('welcome'), board = $('wlBoard');
+    if (!root || !board) return;
+    var COLS = 10;
+    var ROWS = ['', 'WELCOME', 'TO JARVIS', '', '{G}{B}{V}{O}'];
+    var TILE = { G: '#b6eb67', B: '#6189f5', V: '#c24fd0', O: '#ff8a5c' };
+    var ACCENT = ['#b6eb67', '#6189f5', '#c24fd0', '#ff8a5c', '#ffc94d'];
+    var SET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    var done = false;
+    try { if (sessionStorage.getItem('claude-usage-welcomed')) { root.remove(); return; } sessionStorage.setItem('claude-usage-welcomed', '1'); } catch (e) {}
+
+    function target(row) { // one board row as COLS faces, centered
+      var faces = [], i, t = ROWS[row];
+      var m, re = /\{([GBVO])\}|(.)/g;
+      while ((m = re.exec(t)) !== null) faces.push(m[1] ? 'T:' + TILE[m[1]] : m[2]);
+      var out = [], start = Math.floor((COLS - faces.length) / 2);
+      for (i = 0; i < COLS; i++) out.push(i >= start && i < start + faces.length ? faces[i - start] : ' ');
+      return out;
+    }
+    function half(cls) { var h = document.createElement('div'); h.className = 'fh ' + cls; h.appendChild(document.createElement('span')); return h; }
+    function face(h, v, color) {
+      var tile = v.indexOf('T:') === 0;
+      h.style.background = tile ? v.slice(2) : '';
+      h.firstChild.textContent = tile ? '' : v;
+      h.firstChild.style.color = color || '';
+    }
+    function makeCell() {
+      var c = document.createElement('div'); c.className = 'fc';
+      c.t = half('t'); c.b = half('b'); c.ft = half('t fl'); c.fb = half('b fl');
+      [c.t, c.b, c.ft, c.fb].forEach(function (h) { c.appendChild(h); });
+      c.cur = ' ';
+      return c;
+    }
+    function flip(c, next, ms, last, color) {
+      return new Promise(function (resolve) {
+        face(c.ft, c.cur, c.curColor); face(c.fb, next, color);
+        face(c.t, next, color);
+        c.ft.style.visibility = c.fb.style.visibility = 'visible';
+        c.ft.animate([{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(-90deg)' }], { duration: ms / 2, easing: 'ease-in', fill: 'forwards' });
+        var a = c.fb.animate([{ transform: 'rotateX(90deg)' }, { transform: 'rotateX(0deg)' }], { duration: ms / 2, delay: ms / 2, easing: last ? 'cubic-bezier(.3,1.5,.6,1)' : 'ease-out', fill: 'both' });
+        a.onfinish = function () {
+          face(c.b, next, color); c.cur = next; c.curColor = color;
+          c.ft.style.visibility = c.fb.style.visibility = 'hidden';
+          c.ft.getAnimations().concat(c.fb.getAnimations()).forEach(function (x) { x.cancel(); });
+          resolve();
+        };
+      });
+    }
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var rnd = function (a, b) { return a + Math.floor(Math.random() * (b - a + 1)); };
+
+    async function run(c, goal, delay) {
+      await sleep(delay);
+      var steps = goal === ' ' ? rnd(3, 6) : rnd(12, 20);
+      for (var i = 1; i <= steps && !done; i++) {
+        var last = i === steps;
+        var ch = last ? goal : SET.charAt(rnd(0, SET.length - 1));
+        var color = !last && Math.random() < 0.2 ? ACCENT[rnd(0, ACCENT.length - 1)] : '';
+        await flip(c, ch, last ? 320 : 80, last, color);
+        if (!last) await sleep(0);
+      }
+    }
+    function finish() {
+      if (done) return;
+      done = true;
+      root.classList.add('out');
+      setTimeout(function () { root.remove(); }, 600);
+    }
+    root.addEventListener('click', finish);
+
+    var cells = [], jobs = [];
+    ROWS.forEach(function (_, r) {
+      var goals = target(r);
+      goals.forEach(function (g, col) {
+        var c = makeCell(); board.appendChild(c); cells.push(c);
+        face(c.t, ' '); face(c.b, ' ');
+        jobs.push([c, g, col * 40 + r * 60]);
+      });
+    });
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      jobs.forEach(function (j) { face(j[0].t, j[1]); face(j[0].b, j[1]); });
+      setTimeout(finish, 1400);
+    } else {
+      Promise.all(jobs.map(function (j) { return run(j[0], j[1], j[2]); })).then(function () { setTimeout(finish, 1300); });
+    }
+  })();
+
   /* ---------- state ---------- */
   function seed() {
     var now = Date.now();

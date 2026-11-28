@@ -463,3 +463,18 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .lt-sun { position: absolute; left: 9px; top: 9px; width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; opacity: 0.9; pointer-events: none; }
 .lt-sl.off .lt-sun { stroke: #9a9aa0; }
 .lt-pill { font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 999px; background: #9fb6ff; color: #0b1b44; pointer-events: none; }
+
+/* Welcome screen: split-flap board (plain CSS/JS version of the Aceternity text flipping board) */
+#welcome { position: fixed; inset: 0; z-index: 1000; background: #0b0c10; display: grid; place-items: center; transition: opacity 450ms ease; animation: wlFail 0.4s 9s forwards; }
+#welcome.out { opacity: 0; pointer-events: none; }
+@keyframes wlFail { to { opacity: 0; visibility: hidden; } }
+.wl-board { width: min(92vw, 440px); display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.fc { position: relative; aspect-ratio: 3 / 4.4; perspective: 260px; font-size: calc(min(92vw, 440px) / 10 * 0.9); font-weight: 700; color: #f4f4f6; }
+.fc::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: #0b0c10; z-index: 5; }
+.fh { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: #1d1e24; }
+.fh.t { top: 0; border-radius: 7px 7px 0 0; transform-origin: bottom; }
+.fh.b { bottom: 0; border-radius: 0 0 7px 7px; transform-origin: top; background: #17181d; }
+.fh span { position: absolute; left: 0; right: 0; height: 200%; display: grid; place-items: center; line-height: 1; }
+.fh.t span { top: 0; }
+.fh.b span { bottom: 0; }
+.fh.fl { z-index: 2; visibility: hidden; backface-visibility: hidden; }

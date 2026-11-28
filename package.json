@@ -1,0 +1,13 @@
+{
+  "name": "claude-usage-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile dashboard for tracking Claude session and weekly usage",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

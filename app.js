@@ -205,7 +205,7 @@
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
   var ind = $('ind');
   function placeInd(animate) {
-    var active = document.querySelector('.tab.active');
+    var active = document.querySelector('.tab.tmp-on') || document.querySelector('.tab.active');
     if (!active) return;
     ind.classList.toggle('no-anim', !animate);
     ind.style.transform = 'translate(' + active.offsetLeft + 'px,' + active.offsetTop + 'px)';
@@ -1834,6 +1834,8 @@
   var pendingRestore = null;
   function openSettings() {
     document.documentElement.classList.add('set-open'); // keeps the bottom bar visible under the sheet
+    var st = document.querySelector('.tab[data-action="settings"]');
+    if (st) { st.classList.add('tmp-on'); placeInd(true); } // highlight the Settings icon while it is open
     scrim.classList.add('open');
     settingsSheet.classList.add('open');
     pendingRestore = null;
@@ -1841,6 +1843,8 @@
   }
   function closeSettings() {
     document.documentElement.classList.remove('set-open');
+    var st = document.querySelector('.tab[data-action="settings"]');
+    if (st) { st.classList.remove('tmp-on'); placeInd(true); }
     scrim.classList.remove('open');
     settingsSheet.classList.remove('open');
   }

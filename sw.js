@@ -1,6 +1,6 @@
 // Network-first service worker: always tries the server, falls back to cache offline.
 // /api/ requests are never cached, so light states are always live.
-const CACHE = 'usage-v43';
+const CACHE = 'usage-v44';
 const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -29,4 +29,21 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(e.request).then((hit) => hit || caches.match('/')))
   );
+});
+
+// Alerts from the server (heat, Railway, Claude usage)
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Jarvis', {
+    body: d.body || '', tag: d.tag || undefined, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

@@ -1677,7 +1677,7 @@
         }
         if (r.source === 'railway' && r.error) lines.push('Last refresh failed: ' + r.error);
         lines.forEach(function (x) { var n = el('div', 'ts', x); n.style.marginTop = '10px'; rt.appendChild(n); });
-        statTiles.appendChild(rt);
+        statTiles.appendChild(gradFrame(rt, stateByLimits(pct, 60, 90), true)); // teal under 60% of the included $5, yellow 60-90%, red 90%+
       }
     }
 
@@ -1762,6 +1762,46 @@
     renderStats(false);
   }
 
+
+
+  /* ---------- phone notifications (Web Push) ---------- */
+  var PUSH_KEY = 'claude-usage-push'; // '1' when this phone is subscribed
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function pushOn() { try { return localStorage.getItem(PUSH_KEY) === '1'; } catch (e) { return false; } }
+  function pushPrefs() { return { heatC: heatC, units: wxUnits }; }
+  function syncPushPrefs() { if (pushOn()) api('/api/push/prefs', { method: 'POST', body: pushPrefs() }); }
+  function keyBytes(b64) { var s = b64.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var t = atob(s), a = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a; }
+  async function turnOnPush() {
+    if (!pushSupported()) { toast('Add the app to your Home Screen first, then open it from there'); return; }
+    var perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notifications are blocked. Allow them in iPhone Settings > Notifications'); return; }
+    var k = await api('/api/push');
+    if (k.status !== 200) { toast('Could not reach the server'); return; }
+    try {
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.data.publicKey) });
+      var r = await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), prefs: pushPrefs() } });
+      if (r.status !== 200) { toast(r.data.error || 'Could not turn on notifications'); return; }
+      try { localStorage.setItem(PUSH_KEY, '1'); } catch (e) {}
+      toast('Notifications on');
+    } catch (e) { toast('Could not turn on notifications'); }
+    loadSettings();
+  }
+  async function turnOffPush() {
+    try {
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription();
+      if (sub) { await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+    } catch (e) {}
+    try { localStorage.removeItem(PUSH_KEY); } catch (e) {}
+    toast('Notifications off');
+    loadSettings();
+  }
+  async function testPush() {
+    var r = await api('/api/push/test', { method: 'POST', body: {} });
+    toast(r.status === 200 ? 'Test sent' : (r.data.error || 'Could not send the test'));
+  }
 
   /* ---------- settings sheet ---------- */
   var settingsSheet = $('settingsSheet');
@@ -1849,6 +1889,14 @@
     var sb = el('div', 'setbtns');
     setBtn(sb, 'Sign out of this phone', function () { if (faceOn()) { closeSettings(); showLock(); return; } setPin(''); closeSettings(); lastServer = null; lastLog = null; lastHealth = null; renderStats(null); renderQuick(); toast('Signed out'); });
     s.appendChild(sb);
+
+    var nsec = setSec(box, 'Notifications');
+    setRow(nsec, 'Alerts on this phone', !pushSupported() ? 'needs Home Screen app' : pushOn() ? 'on' : 'off');
+    nsec.appendChild(el('div', 'setnote', 'Sends a notification for heat (your heat alert), Railway spend at 80% and 95%, and Claude usage at 80%.'));
+    var nb = el('div', 'setbtns');
+    if (pushOn()) { setBtn(nb, 'Send a test', testPush); setBtn(nb, 'Turn off notifications', turnOffPush); }
+    else setBtn(nb, 'Turn on notifications', turnOnPush);
+    nsec.appendChild(nb);
 
     var a = setSec(box, 'App');
     setRow(a, 'Version', d.version);
@@ -2070,7 +2118,7 @@
     [['c', '°C'], ['f', '°F']].forEach(function (x) {
       var b = el('button', 'wx-chip' + (wxUnits === x[0] ? ' on' : ''), x[1]);
       b.type = 'button';
-      b.addEventListener('click', function () { wxUnits = x[0]; try { localStorage.setItem(UNITS_KEY, wxUnits); } catch (e) {} renderWeather(); renderQuick(); });
+      b.addEventListener('click', function () { wxUnits = x[0]; try { localStorage.setItem(UNITS_KEY, wxUnits); } catch (e) {} syncPushPrefs(); renderWeather(); renderQuick(); });
       u.appendChild(b);
     });
     box.textContent = '';
@@ -2101,7 +2149,7 @@
       var st = el('span', 'wx-step');
       [['−', -1], ['+', 1]].forEach(function (x) {
         var b = el('button', '', x[0]); b.type = 'button';
-        b.addEventListener('click', function () { heatC = Math.max(25, Math.min(55, heatC + x[1])); try { localStorage.setItem(HEAT_KEY, String(heatC)); } catch (e) {} renderWeather(); renderQuick(); });
+        b.addEventListener('click', function () { heatC = Math.max(25, Math.min(55, heatC + x[1])); try { localStorage.setItem(HEAT_KEY, String(heatC)); } catch (e) {} syncPushPrefs(); renderWeather(); renderQuick(); });
         st.appendChild(b);
       });
       row.appendChild(st);

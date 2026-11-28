@@ -19,6 +19,20 @@ const TOOLS = [
     },
   },
   {
+    name: 'report_agent',
+    description: 'Tell the user\'s dashboard what this agent or session is working on, so it shows on the Projects tab. Call it when you start a task (status working), when you need the user (status waiting) and when you finish (status done). Use the same name each time so the card updates.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Short, stable name for this agent or project, for example BADGE or Jarvis build' },
+        task: { type: 'string', description: 'What it is doing, one short line' },
+        status: { type: 'string', enum: ['working', 'waiting', 'done'], description: 'working, waiting (needs the user), or done' },
+        note: { type: 'string', description: 'Optional detail, such as what it is waiting for or the result' },
+      },
+      required: ['name'],
+    },
+  },
+  {
     name: 'update_usage',
     description: 'Save the user\'s Claude plan usage to the dashboard. The user usually sends a screenshot of Settings > Usage: read the session and weekly percentages and how long until each resets, then call this. Reset times are given as minutes from now.',
     inputSchema: {
@@ -84,6 +98,10 @@ async function handle(msg, deps) {
           if (!a.summary || typeof a.summary !== 'string') return ok(text('summary is required', true));
           const item = deps.log.add({ kind: 'chat', source: 'connector', title: a.title, summary: a.summary });
           return ok(text('Saved to Claude Log: ' + item.title));
+        }
+        if (p.name === 'report_agent') {
+          const r = deps.agents.report({ name: a.name, task: a.task, status: a.status, note: a.note });
+          return ok(text('Shown on the dashboard: ' + r.name + ' is ' + r.status + '.'));
         }
         if (p.name === 'update_usage') {
           const u = deps.usage.update({ sessionPct: a.sessionPct, weeklyPct: a.weeklyPct, sessionResetsInMin: a.sessionResetsInMinutes, weeklyResetsInMin: a.weeklyResetsInMinutes });

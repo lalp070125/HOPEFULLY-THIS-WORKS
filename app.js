@@ -242,6 +242,7 @@
       if (name === 'home') { render(); refreshQuick(); }
       if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
+      if (name === 'projects') { agRender(); loadAgents(); }
     });
   });
 
@@ -1146,6 +1147,65 @@
     return t;
   }
 
+  // ---------- Agents: what each Claude agent says it is working on (reported through the connector) ----------
+  var agentList = [], agentsAt = 0, AG_STALE = 30 * 60 * 1000;
+  function agStatus(a) { return a.status === 'working' && Date.now() - a.updatedAt > AG_STALE ? 'idle' : a.status; }
+  function agAgo(t) {
+    var m = Math.floor((Date.now() - t) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago';
+  }
+  function agCounts() {
+    var c = { working: 0, waiting: 0, done: 0, idle: 0 };
+    agentList.forEach(function (a) { c[agStatus(a)]++; });
+    return c;
+  }
+  function agRender() {
+    var body = $('agBody'), c = agCounts();
+    if (!body) return;
+    body.textContent = '';
+    $('agSub').textContent = agentList.length ? c.working + ' working · ' + c.waiting + ' waiting on you · ' + c.done + ' done' : 'Agents working for you';
+    if (!agentList.length) {
+      body.appendChild(el('div', 'ag-empty', getPin() ? 'No agents have reported in yet.' : 'Enter your PIN on the Lights tab to see your agents.'));
+    }
+    [['waiting', 'Needs you'], ['working', 'Working now'], ['idle', 'Quiet for a while'], ['done', 'Finished']].forEach(function (g) {
+      var rows = agentList.filter(function (a) { return agStatus(a) === g[0]; });
+      if (!rows.length) return;
+      body.appendChild(el('div', 'ag-h', g[1]));
+      rows.forEach(function (a) {
+        var card = el('button', 'ag-card');
+        card.type = 'button';
+        var top = el('div', 'ag-top');
+        top.appendChild(el('i', 'ag-dot ' + g[0]));
+        top.appendChild(el('div', 'ag-name', a.name));
+        top.appendChild(el('div', 'ag-when', agAgo(a.updatedAt)));
+        card.appendChild(top);
+        if (a.task) card.appendChild(el('div', 'ag-task', a.task));
+        if (a.note) card.appendChild(el('div', 'ag-note', a.note));
+        card.addEventListener('click', function () {
+          if (!window.confirm('Remove "' + a.name + '" from the list?')) return;
+          agentList = agentList.filter(function (x) { return x.name !== a.name; });
+          agRender(); renderQuick();
+          api('/api/agents?name=' + encodeURIComponent(a.name), { method: 'DELETE' });
+        });
+        body.appendChild(card);
+      });
+    });
+    if (getPin()) body.appendChild(el('div', 'ag-hint', 'Agents show up here when they report in. In a Claude chat or project, add: "Use the dashboard report_agent tool when you start, need me, and finish a task."'));
+  }
+  async function loadAgents() {
+    if (!getPin() || (faceOn() && !memPin)) return;
+    agentsAt = Date.now();
+    var r = await api('/api/agents');
+    if (r.status === 200 && r.data && Array.isArray(r.data.agents)) {
+      var sig = JSON.stringify(r.data.agents);
+      var changed = sig !== JSON.stringify(agentList);
+      agentList = r.data.agents;
+      if ($('view-projects').classList.contains('active')) agRender();
+      if (changed) renderQuick();
+    }
+  }
+  setInterval(function () { if (!document.hidden && $('view-projects').classList.contains('active')) loadAgents(); }, 15000);
+
   // ---------- Gradient frame (original code, same look as Aceternity "Background Gradient") ----------
   // An animated gradient ring and soft glow around a card. state: 'good' (teal and blue), 'warn' (yellow and orange), 'bad' (red)
   function gradFrame(inner, state, wide) {
@@ -1352,6 +1412,18 @@
       t.appendChild(ringArt(pct, h && h.steps != null ? nfmt(h.steps) : '–', '#ffffff'));
       return t;
     } });
+    list.push({ id: 'agents', zone: 'fav', name: 'Agents', build: function () {
+      var c = agCounts(), live = c.working + c.waiting, total = agentList.length;
+      var t = tile('fv purple rg', function () { goTab('projects'); });
+      dotGlow(t, c.waiting ? [255, 140, 30] : c.working ? [47, 209, 88] : [150, 150, 160], { intensity: total ? 0.5 + 0.5 * Math.min(1, live / Math.max(1, total)) : 0.35 });
+      var b = el('div');
+      b.appendChild(el('div', 'tl', 'Claude'));
+      b.appendChild(el('div', 'tt', 'Agents'));
+      t.appendChild(b);
+      t.appendChild(el('div', 'ts', total ? c.working + ' working' + (c.waiting ? ' \u00b7 ' + c.waiting + ' waiting' : '') : (getPin() ? 'None reporting' : 'Tap to open')));
+      t.appendChild(ringArt(total ? c.working / total * 100 : 0, String(c.working), '#ffffff'));
+      return t;
+    } });
     list.push({ id: 'map', zone: 'fav', name: 'World map', build: function () { return worldMapTile(); } });
 
     // ----- lights (zone 'lights'): power button and brightness slider -----
@@ -1514,6 +1586,7 @@
   var serverAt = 0;
   async function refreshQuick() {
     if (!getPin()) { renderQuick(); return; }
+    if (Date.now() - agentsAt > 30000) loadAgents();
     if (Date.now() - serverAt > 2 * 60 * 1000 && !(faceOn() && !memPin)) { serverAt = Date.now(); loadServer(); } // Railway and Server chips need this, not only the Stats tab
     var r = await api('/api/lights');
     if (r.status === 200) {

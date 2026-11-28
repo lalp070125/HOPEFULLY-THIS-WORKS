@@ -17,6 +17,10 @@ class Schedules {
     this.busy = false;
   }
 
+  reload() {
+    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {}; } catch (e) { this.data = {}; }
+  }
+
   save() {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });

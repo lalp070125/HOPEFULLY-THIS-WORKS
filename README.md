@@ -28,3 +28,10 @@ On/off, brightness, white temperature, color and daily schedules are supported. 
 
 `RAILWAY_API_TOKEN` (optional) | Optional. A Railway account token (Account settings → Tokens). Turns the Railway spend tile from an estimate into your real usage. `RAILWAY_WORKSPACE_ID` is optional if you have more than one workspace.
 `SCHEDULE_TZ` (optional): time zone for light schedules | Optional. Time zone for light schedules (default `America/Tijuana`, Pacific). Schedules are saved next to the session file on the volume.
+
+
+## Files
+- `server.js`: setup and routing. `routes/*.js`: one file per feature (lights, stats, claude, health, settings, mcp).
+- `index.html`, `app.css`, `app.js`: the app. `sw.js`: service worker (its cache number is the app version).
+- `hubspace.js`, `schedules.js`, `metrics.js`, `railway.js`, `claudelog.js`, `usagestore.js`, `healthstore.js`, `backups.js`, `mcp.js`: server modules.
+- `SETUP-CLAUDE.md` (connector and Action button), `SETUP-HEALTH.md` (Apple Watch sync), `PLAN.txt` (roadmap).

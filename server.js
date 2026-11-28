@@ -9,9 +9,10 @@ const { Schedules } = require('./schedules');
 const { Metrics } = require('./metrics');
 const { RailwayUsage } = require('./railway');
 const { ClaudeLog } = require('./claudelog');
-const mcp = require('./mcp');
+const { sendJson, sendHubspaceError } = require('./routes/common');
 const { UsageStore } = require('./usagestore');
 const { HealthStore } = require('./healthstore');
+const { Backups } = require('./backups');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -19,6 +20,8 @@ const APP_PIN = process.env.APP_PIN || '';
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
+  '/app.css': ['app.css', 'text/css; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'],
@@ -59,6 +62,18 @@ const healthStore = new HealthStore({ file: path.join(path.dirname(sessionFile),
 const usageStore = new UsageStore({ file: path.join(path.dirname(sessionFile), 'claude-usage.json') });
 const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'claude-log.json') });
 
+const backups = new Backups({
+  dataDir: path.dirname(sessionFile),
+  tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
+  reload: {
+    'schedules.json': () => schedules.reload(),
+    'claude-log.json': () => claudeLog.reload(),
+    'claude-usage.json': () => usageStore.reload(),
+    'health.json': () => healthStore.reload(),
+  },
+});
+backups.start();
+
 // Time the calls that actually go out to Hubspace
 const rawLights = hs.lights.bind(hs);
 hs.lights = async (force) => {
@@ -94,6 +109,11 @@ for (const fn of ['_refresh', 'login']) {
 }
 
 const fails = new Map(); // ip -> { n, until }
+let failTotal = 0;
+const security = {
+  failTotal: () => failTotal,
+  lockedNow: () => { const now = Date.now(); let n = 0; fails.forEach((f) => { if (f.until > now) n++; }); return n; },
+};
 function clientIp(req) {
   return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
 }
@@ -107,148 +127,33 @@ function checkPin(req) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
   const b = crypto.createHash('sha256').update(APP_PIN).digest();
   if (crypto.timingSafeEqual(a, b)) { fails.delete(ip); return 'ok'; }
+  failTotal++;
   const n = ((f && f.n) || 0) + 1;
   fails.set(ip, { n: n, until: n >= 8 ? now + 10 * 60 * 1000 : 0 });
   return 'bad';
 }
 
-function sendJson(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-}
+/* Everything the route modules need, in one place. */
+const ctx = { hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, backups, security, sessionFile, version: 'v' + (require('./sw-version')()) };
 
-function readJson(req, max) {
-  return new Promise((resolve) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > (max || 10000)) { req.destroy(); return resolve(null); }
-      chunks.push(c);
-    });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { resolve(null); } });
-    req.on('error', () => resolve(null));
-  });
-}
+/* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings'].map((n) => require('./routes/' + n)(ctx));
+const mcpRoute = require('./routes/mcp')(ctx);
 
-function sendHubspaceError(res, e) {
-  switch (e && e.code) {
-    case 'OTP_REQUIRED':
-      return sendJson(res, 409, { status: 'otp_required', hint: 'Hubspace emailed you a login code. Enter it here.' });
-    case 'NOT_CONFIGURED':
-      return sendJson(res, 503, { status: 'not_configured', error: 'Add HUBSPACE_USERNAME and HUBSPACE_PASSWORD in Railway Variables, then redeploy.' });
-    case 'INVALID_AUTH':
-      return sendJson(res, 502, { status: 'auth_failed', error: 'Hubspace rejected the login. Check HUBSPACE_USERNAME and HUBSPACE_PASSWORD in Railway.' });
-    case 'NOT_FOUND':
-      return sendJson(res, 404, { error: 'Light not found. Refresh and try again.' });
-    case 'BAD_REQUEST':
-      return sendJson(res, 400, { error: e.message });
-    default:
-      console.error('Hubspace error:', e && e.code, e && e.message);
-      return sendJson(res, 502, { error: 'Could not reach Hubspace. Try again in a moment.' });
-  }
+function gate(req, res) {
+  if (!APP_PIN) { sendJson(res, 503, { status: 'no_pin', error: 'Add APP_PIN in Railway Variables to turn on light control.' }); return false; }
+  const pin = checkPin(req);
+  if (pin === 'locked') { sendJson(res, 429, { error: 'Too many wrong PINs. Wait 10 minutes.' }); return false; }
+  if (pin !== 'ok') { sendJson(res, 401, { error: 'Wrong PIN' }); return false; }
+  return true;
 }
 
 async function handleApi(req, res, urlPath, query) {
-  if (!APP_PIN) return sendJson(res, 503, { status: 'no_pin', error: 'Add APP_PIN in Railway Variables to turn on light control.' });
-  const pin = checkPin(req);
-  if (pin === 'locked') return sendJson(res, 429, { error: 'Too many wrong PINs. Wait 10 minutes.' });
-  if (pin !== 'ok') return sendJson(res, 401, { error: 'Wrong PIN' });
-
+  if (!gate(req, res)) return;
   try {
-    if (req.method === 'GET' && urlPath === '/api/lights') {
-      const lights = await hs.lights(query.get('refresh') === '1');
-      return sendJson(res, 200, { lights: lights });
+    for (const route of routeModules) {
+      if (await route(req, res, urlPath, query)) return;
     }
-
-    const m = urlPath.match(/^\/api\/lights\/([^/]+)$/);
-    if (req.method === 'POST' && m) {
-      const body = await readJson(req);
-      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
-      const patch = {};
-      if (typeof body.on === 'boolean') patch.on = body.on;
-      if (typeof body.brightness === 'number') patch.brightness = body.brightness;
-      if (typeof body.temperature === 'number' && body.temperature >= 1000 && body.temperature <= 10000) patch.temperature = body.temperature;
-      const c = body.color;
-      if (c && typeof c === 'object' && [c.r, c.g, c.b].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) {
-        patch.color = { r: c.r, g: c.g, b: c.b };
-      }
-      const light = await hs.setLight(decodeURIComponent(m[1]), patch);
-      return sendJson(res, 200, { light: light });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/server') {
-      const snap = metrics.snapshot();
-      const tok = hs.tokens;
-      const state = hs.pending ? 'needs_code' : hs.lastAuthFail ? 'login_failed' : tok ? 'signed_in' : hs.configured ? 'ready' : 'not_set_up';
-      return sendJson(res, 200, {
-        tz: metrics.tz, uptimeSec: Math.round(process.uptime()), memoryMB: Math.round(process.memoryUsage().rss / 1048576),
-        node: process.version, hubspace: state,
-        latency: { rows: snap.rows, overall: snap.overall, samples: snap.samples, block: snap.block },
-        requests: snap.requests, errors: snap.errors, lastCommand: snap.lastCommand, onSec: snap.onSec, elapsedSec: snap.elapsedSec,
-        schedules: { active: Object.values(schedules.all()).filter((x) => x.enabled).length, next: schedules.next() },
-        lights: (hs.cache ? hs._publicList() : []).map((l) => ({ id: l.id, name: l.name })),
-        railway: railway.snapshot(),
-      });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/health') {
-      return sendJson(res, 200, { today: healthStore.today(), days: healthStore.list(14) });
-    }
-    if (req.method === 'POST' && urlPath === '/api/health') {
-      const body = await readJson(req);
-      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
-      try { return sendJson(res, 200, { ok: true, day: healthStore.update(body) }); }
-      catch (e) { return sendJson(res, 400, { error: e.message }); }
-    }
-    if (req.method === 'GET' && urlPath === '/api/usage') {
-      return sendJson(res, 200, { usage: usageStore.get() });
-    }
-    if (req.method === 'POST' && urlPath === '/api/usage') {
-      const body = await readJson(req);
-      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
-      try { return sendJson(res, 200, { usage: usageStore.update(body) }); }
-      catch (e) { return sendJson(res, 400, { error: e.message }); }
-    }
-    if (req.method === 'GET' && urlPath === '/api/claude-log') {
-      return sendJson(res, 200, { items: claudeLog.list(50), total: claudeLog.count() });
-    }
-    if (req.method === 'POST' && urlPath === '/api/claude-log') {
-      const body = await readJson(req, 20000);
-      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
-      const item = claudeLog.add({ kind: body.kind, source: 'shortcut', title: body.title, question: body.question, answer: body.answer, summary: body.summary });
-      return sendJson(res, 200, { ok: true, id: item.id });
-    }
-    const lm = urlPath.match(/^\/api\/claude-log\/([0-9a-f]+)\/delete$/);
-    if (req.method === 'POST' && lm) {
-      return sendJson(res, 200, { ok: claudeLog.remove(lm[1]) });
-    }
-
-    if (req.method === 'GET' && urlPath === '/api/schedules') {
-      return sendJson(res, 200, { schedules: schedules.all(), tz: schedules.tz });
-    }
-
-    const sm = urlPath.match(/^\/api\/schedules\/([^/]+)$/);
-    if (req.method === 'POST' && sm) {
-      const body = await readJson(req);
-      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
-      const saved = schedules.set(decodeURIComponent(sm[1]), { enabled: body.enabled, from: body.from, to: body.to });
-      return sendJson(res, 200, { schedule: saved });
-    }
-
-    if (req.method === 'POST' && urlPath === '/api/otp') {
-      const body = await readJson(req);
-      const code = body && typeof body.code === 'string' ? body.code.trim() : '';
-      if (!/^[0-9A-Za-z]{4,12}$/.test(code)) return sendJson(res, 400, { error: 'Enter the code from the email.' });
-      try {
-        await hs.submitOtp(code);
-        return sendJson(res, 200, { ok: true });
-      } catch (e) {
-        if (e.code === 'INVALID_OTP') return sendJson(res, 400, { error: e.message });
-        throw e;
-      }
-    }
-
     return sendJson(res, 404, { error: 'Not found' });
   } catch (e) {
     return sendHubspaceError(res, e);
@@ -256,30 +161,8 @@ async function handleApi(req, res, urlPath, query) {
 }
 
 async function handleMcp(req, res) {
-  if (!APP_PIN) return sendJson(res, 503, { error: 'Add APP_PIN in Railway Variables first.' });
-  const pin = checkPin(req);
-  if (pin === 'locked') return sendJson(res, 429, { error: 'Too many wrong PINs. Wait 10 minutes.' });
-  if (pin !== 'ok') return sendJson(res, 401, { error: 'Wrong PIN' });
-  if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
-  const body = await readJson(req, 50000);
-  if (!body) return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
-  const deps = {
-    log: claudeLog,
-    usage: usageStore,
-    health: healthStore,
-    getLights: async () => (await hs.lights(false)),
-    setLight: (id, patch) => hs.setLight(id, patch),
-    snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors }),
-  };
-  const one = async (m) => (m && typeof m === 'object' ? mcp.handle(m, deps) : { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
-  if (Array.isArray(body)) {
-    const out = (await Promise.all(body.map(one))).filter(Boolean);
-    if (!out.length) { res.writeHead(202); return res.end(); }
-    return sendJson(res, 200, out);
-  }
-  const out = await one(body);
-  if (!out) { res.writeHead(202); return res.end(); }
-  return sendJson(res, 200, out);
+  if (!gate(req, res)) return;
+  return mcpRoute(req, res);
 }
 
 /* ---------- server ---------- */

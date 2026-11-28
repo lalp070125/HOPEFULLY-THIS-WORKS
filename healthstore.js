@@ -19,6 +19,10 @@ class HealthStore {
     try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (j && typeof j === 'object') this.days = j; } catch (e) { /* none yet */ }
   }
 
+  reload() {
+    try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); this.days = j && typeof j === 'object' ? j : {}; } catch (e) { this.days = {}; }
+  }
+
   today() { return new Intl.DateTimeFormat('en-CA', { timeZone: this.tz }).format(new Date()); }
 
   update(body) {

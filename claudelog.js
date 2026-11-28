@@ -17,6 +17,10 @@ class ClaudeLog {
     } catch (e) { /* first run */ }
   }
 
+  reload() {
+    try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); this.items = Array.isArray(j) ? j.slice(-MAX_ENTRIES) : []; } catch (e) { this.items = []; }
+  }
+
   _save() {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });

@@ -60,6 +60,37 @@ Known limits right now:
 - No real push notifications (only the in-app fake island).
 
 ================================================================
+2B. STATUS UPDATE (Nov 28, 2026)
+================================================================
+DONE since section 2 was written:
+- Railway spend tile (Home widget + Stats). Real numbers once RAILWAY_API_TOKEN is set; estimate before that.
+- Claude connector: server endpoint /mcp (PIN as Authorization: Bearer or x-pin header) with tools
+  log_conversation, get_dashboard, set_light, update_usage, get_health. Verified working from the Claude app.
+- Claude Log: chats saved by Claude or sent by the Action button Shortcut; tile on Stats, widget on Home. Shortcut tested and working.
+- Claude usage sync: usage is stored on the server; Claude can update it from a screenshot of Settings > Usage
+  (needs the updated "dashboard" skill saved). No official API exists, so it is not automatic.
+- Apple Watch health: /api/health, 90 days kept, Home Steps widget, Stats tile, get_health tool.
+  Waiting on the Health Sync Shortcut (see SETUP-HEALTH.md). Not verified on a real phone yet.
+- Phase 1 foundation (this round):
+  * Server split into route modules (routes/*.js). To add a feature: write routes/<name>.js, list it in server.js.
+  * Front end split into index.html + app.css + app.js (no behavior change).
+  * Backups: one snapshot a day on the volume (7 kept), Back up now, Share backup, Restore from file with an undo copy.
+    Hubspace login tokens are never included.
+  * Settings screen (Stats tab, bottom tile): connections, backups, security counters, sign out, widget reset, version.
+
+CHANGED FROM THE ORIGINAL PLAN:
+- Phase 4 (Ask Claude tab with the Anthropic API) is replaced by the Claude app connector plus a Tools tab
+  (.md prompts sent to the Claude chat). Reason: a Pro plan does not include API access, and the connector
+  already lets Claude read and act on the dashboard at no extra cost.
+- SQLite (1.2) is deferred. The server runs on Node 18+ and built-in SQLite needs a newer Node. Plain JSON files
+  with daily backups are enough for the data we have. Revisit when Money or Tasks arrive.
+- Login upgrade (1.4, Face ID passkeys) is skipped for now by choice. The PIN stays; use 6+ characters.
+
+NEXT (in order): advanced weather page, Tools tab, notifications, automations, life modules (Money/BajaMotors,
+tasks, notes, habits), polish (drag to reorder widgets, themes, offline).
+Parked: one-press Claude usage refresh via screenshot OCR Shortcut.
+
+================================================================
 3. THE PLAN (in order)
 ================================================================
 

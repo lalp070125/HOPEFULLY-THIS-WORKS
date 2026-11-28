@@ -15,6 +15,10 @@ class UsageStore {
     try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (j && typeof j.updatedAt === 'number') this.usage = j; } catch (e) { /* none yet */ }
   }
 
+  reload() {
+    try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); this.usage = j && typeof j.updatedAt === 'number' ? j : null; } catch (e) { this.usage = null; }
+  }
+
   get() { return this.usage; }
 
   /* in: sessionPct, weeklyPct, sessionResetAt, weeklyResetAt (ms), or sessionResetsInMin, weeklyResetsInMin */

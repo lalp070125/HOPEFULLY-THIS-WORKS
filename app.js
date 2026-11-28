@@ -1306,15 +1306,21 @@
       quickTiles.appendChild(sec);
       quickTiles.appendChild(grid(lt));
     }
-    var more = zone('more');
-    if (more.length) { quickTiles.appendChild(el('h2', 'h2', 'More')); quickTiles.appendChild(grid(more)); }
-    var addg = el('div', 'tiles');
-    addg.style.marginTop = '12px';
     var add = tile('addw', openWidgets);
     add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
     add.appendChild(el('span', '', 'Edit widgets'));
-    addg.appendChild(add);
-    quickTiles.appendChild(addg);
+    var more = zone('more');
+    if (more.length) {
+      quickTiles.appendChild(el('h2', 'h2', 'More'));
+      var mg = grid(more);
+      mg.appendChild(add); // sits in the next free cell, right after the last More tile
+      quickTiles.appendChild(mg);
+    } else {
+      var addg = el('div', 'tiles');
+      addg.style.marginTop = '12px';
+      addg.appendChild(add);
+      quickTiles.appendChild(addg);
+    }
   }
 
   function openWidgets() {

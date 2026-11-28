@@ -161,6 +161,17 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .light { border-radius: 34px; padding: 20px 22px; background: var(--pill); color: var(--text); transition: background 200ms; }
 .light.on { background: var(--green); color: var(--card-text); }
 .light.offline { opacity: 0.55; }
+.light.has-tab { padding-bottom: 6px; }
+/* Tab at the bottom of a card: tap it, or swipe down from it, to pull the tune bubble out from behind the card */
+.ltab { display: flex; align-items: center; justify-content: center; width: calc(100% + 44px); height: 40px; margin: 6px -22px 0; border-radius: 0 0 34px 34px; color: inherit; opacity: 0.7; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.ltab svg { width: 26px; height: 26px; stroke-width: 2; transition: transform 280ms ease; }
+.lgroup.open .ltab svg { transform: rotate(180deg); }
+.drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms ease; }
+.drawer > .dw { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s 300ms; }
+.lgroup.open .drawer { grid-template-rows: 1fr; }
+.lgroup.open .drawer > .dw { visibility: visible; transition-delay: 0s; }
+.dwi { padding-top: 10px; }
+.dwi .tcard { box-shadow: none; }
 .light-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .light-name { font-size: 22px; line-height: 1.15; overflow-wrap: anywhere; }
 .light-sub { margin-top: 4px; font-size: 16px; color: var(--muted); }
@@ -657,6 +668,7 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
   $('promptCancel').addEventListener('click', function () { finishPrompt(null); });
 
   /* ---------- tune bubbles (power, white temperature, color) ---------- */
+  var openTune = {}; // which lights have their bubble pulled out
   var drafts = {}; // unsaved edits per light, kept across list refreshes until applied
 
   function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
@@ -888,8 +900,54 @@ input[type=range].tslider::-moz-range-thumb { width: 42px; height: 42px; border-
         r.addEventListener('change', function () { setLight(l.id, { on: true, brightness: Number(r.value) }); });
         card.appendChild(r);
       }
-      lightList.appendChild(card);
-      if (l.available && (l.canTemp || l.canColor)) lightList.appendChild(tuneBubble(l));
+      var hasTune = l.available && (l.canTemp || l.canColor);
+      var group = document.createElement('div');
+      group.className = 'lgroup' + (hasTune && openTune[l.id] ? ' open' : '');
+      group.appendChild(card);
+
+      if (hasTune) {
+        card.classList.add('has-tab');
+        // card takes on the light's current color
+        if (l.on) {
+          var c = l.mode === 'color' && l.color ? l.color : kelvinToRgb(l.temp || 3000);
+          var bright = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 > 0.58;
+          card.style.background = css(c);
+          card.style.setProperty('--card-text', bright ? '#14211a' : '#ffffff');
+          card.style.setProperty('--card-muted', bright ? 'rgba(20,33,26,0.62)' : 'rgba(255,255,255,0.72)');
+          card.style.setProperty('--gauge-fill', bright ? '#14211a' : 'rgba(0,0,0,0.42)');
+          card.style.setProperty('--stripes', bright ? 'rgba(20,33,26,0.28)' : 'rgba(255,255,255,0.30)');
+        }
+
+        var tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'ltab';
+        tab.setAttribute('aria-label', l.name + ' color and temperature');
+        tab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+        var setOpen = function (v) { openTune[l.id] = v; group.classList.toggle('open', v); };
+        var y0 = null;
+        tab.addEventListener('pointerdown', function (e) { y0 = e.clientY; try { tab.setPointerCapture(e.pointerId); } catch (x) {} });
+        tab.addEventListener('pointerup', function (e) {
+          if (y0 === null) return;
+          var dy = e.clientY - y0; y0 = null;
+          if (dy > 18) setOpen(true);
+          else if (dy < -18) setOpen(false);
+          else if (Math.abs(dy) < 10) setOpen(!group.classList.contains('open'));
+        });
+        tab.addEventListener('pointercancel', function () { y0 = null; });
+        card.appendChild(tab);
+
+        var drawer = document.createElement('div');
+        drawer.className = 'drawer';
+        var dw = document.createElement('div');
+        dw.className = 'dw';
+        var dwi = document.createElement('div');
+        dwi.className = 'dwi';
+        dwi.appendChild(tuneBubble(l));
+        dw.appendChild(dwi);
+        drawer.appendChild(dw);
+        group.appendChild(drawer);
+      }
+      lightList.appendChild(group);
     });
   }
 

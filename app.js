@@ -954,11 +954,11 @@
       var a = 0.25 + 0.55 * lin;                          // alpha 0.25..0.8
       var g = a > 0.6 ? Math.min(1, (a - 0.6) / 0.12) : 0; // 0..1, only above 0.6, reaches full colour quickly
       if (g > 0) {
-        ctx.shadowBlur = 7 * g; ctx.shadowColor = glowCol;
-        ctx.fillStyle = 'rgba(' + [0, 1, 2].map(function (j) { return Math.round(NEUTRAL[j] + (rgb[j] - NEUTRAL[j]) * g); }).join(',') + ',' + Math.min(1, a + 0.15) + ')';
+        ctx.shadowBlur = 7 * g * it.k; ctx.shadowColor = glowCol;
+        ctx.fillStyle = 'rgba(' + [0, 1, 2].map(function (j) { return Math.round(NEUTRAL[j] + (rgb[j] - NEUTRAL[j]) * g); }).join(',') + ',' + (Math.min(1, a + 0.15) * it.k) + ')';
       } else {
         ctx.shadowBlur = 0;
-        ctx.fillStyle = 'rgba(' + NEUTRAL.join(',') + ',' + (a * 0.38) + ')';
+        ctx.fillStyle = 'rgba(' + NEUTRAL.join(',') + ',' + (a * 0.38 * it.k) + ')';
       }
       ctx.beginPath(); ctx.arc(d.x, d.y, it.r, 0, 6.2832); ctx.fill();
     }
@@ -987,7 +987,7 @@
     cv.className = 'dg-cv';
     host.classList.add('dg');
     host.insertBefore(cv, host.firstChild);
-    var it = { cv: cv, ctx: cv.getContext('2d'), gap: opts.gap || 11, r: opts.radius || 1.7, rgb: Array.isArray(level) ? level : sevRGB(level), dots: [], w: 0, h: 0, visible: true };
+    var it = { cv: cv, ctx: cv.getContext('2d'), gap: opts.gap || 11, r: opts.radius || 1.7, rgb: Array.isArray(level) ? level : sevRGB(level), k: opts.intensity == null ? 1 : opts.intensity, dots: [], w: 0, h: 0, visible: true };
     DG.items.push(it);
     if ('IntersectionObserver' in window) {
       if (!DG.seen) DG.seen = new IntersectionObserver(function (es) {
@@ -1043,6 +1043,22 @@
   try { hiddenW = JSON.parse(localStorage.getItem(WID_KEY) || '{}') || {}; } catch (e) { hiddenW = {}; }
   function saveHidden() { try { localStorage.setItem(WID_KEY, JSON.stringify(hiddenW)); } catch (e) {} }
   var TBA = ['tba1', 'tba2', 'tba3'];
+  // Order of the top bar (chips only). Saved in this browser.
+  var CHIP_KEY = 'claude-usage-chiporder';
+  var chipOrder = [];
+  try { chipOrder = JSON.parse(localStorage.getItem(CHIP_KEY) || '[]') || []; } catch (e) { chipOrder = []; }
+  function sortChips(chips) { // chips: widget objects with zone 'chip'; unknown ones keep their default place at the end
+    var rank = function (w, i) { var k = chipOrder.indexOf(w.id); return k < 0 ? 1000 + i : k; };
+    return chips.map(function (w, i) { return [rank(w, i), w]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (x) { return x[1]; });
+  }
+  function moveChip(id, dir) {
+    var ids = sortChips(widgetList().filter(function (w) { return w.zone === 'chip'; })).map(function (w) { return w.id; });
+    var i = ids.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids.splice(j, 0, ids.splice(i, 1)[0]);
+    chipOrder = ids;
+    try { localStorage.setItem(CHIP_KEY, JSON.stringify(chipOrder)); } catch (e) {}
+  }
 
   function openLight(id) { selId = id; try { localStorage.setItem(SEL_KEY, selId); } catch (e) {} goTab('lights'); }
 
@@ -1167,8 +1183,9 @@
     } });
     list.push({ id: 'health', zone: 'fav', name: 'Apple Watch steps', build: function () {
       var t = tile('fv purple rg', function () { goTab('stats'); });
-      dotGlow(t, [190, 90, 255]);
       var h = healthToday();
+      // dots at 50% with no activity, rising to full brightness as steps reach the goal
+      dotGlow(t, [190, 90, 255], { intensity: 0.5 + 0.5 * Math.min(1, (h && h.steps != null ? h.steps : 0) / STEP_GOAL) });
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Today'));
       b.appendChild(el('div', 'tt', 'Steps'));
@@ -1265,7 +1282,7 @@
       items.forEach(function (w) { g.appendChild(w.build()); });
       return g;
     };
-    var chips = zone('chip');
+    var chips = sortChips(zone('chip'));
     if (chips.length) {
       var cr = el('div', 'chips');
       chips.forEach(function (w) { cr.appendChild(w.build()); });
@@ -1299,9 +1316,23 @@
   function openWidgets() {
     var box = $('wsList');
     box.textContent = '';
-    widgetList().forEach(function (w) {
+    var all = widgetList();
+    var chipRows = sortChips(all.filter(function (w) { return w.zone === 'chip'; }));
+    var rows = chipRows.concat(all.filter(function (w) { return w.zone !== 'chip'; }));
+    rows.forEach(function (w) {
       var row = el('div', 'wrow');
-      row.appendChild(el('span', '', w.name));
+      row.appendChild(el('span', 'wn', w.name));
+      if (w.zone === 'chip') {
+        var pos = chipRows.indexOf(w);
+        var mv = el('span', 'wmv');
+        [['\u2191', -1, 'Move earlier'], ['\u2193', 1, 'Move later']].forEach(function (x) {
+          var b = el('button', '', x[0]); b.type = 'button'; b.setAttribute('aria-label', x[2] + ': ' + w.name);
+          if ((x[1] < 0 && pos === 0) || (x[1] > 0 && pos === chipRows.length - 1)) b.disabled = true;
+          b.addEventListener('click', function () { moveChip(w.id, x[1]); renderQuick(); openWidgets(); });
+          mv.appendChild(b);
+        });
+        row.appendChild(mv);
+      }
       var sw = el('button', 'wsw');
       sw.type = 'button';
       sw.setAttribute('role', 'switch');
@@ -1692,7 +1723,7 @@
     setRow(a, 'Server', 'Node ' + d.node.replace(/^v/, ''));
     setRow(a, 'Time zone', d.tz === 'America/Tijuana' ? 'Pacific' : d.tz);
     var ab = el('div', 'setbtns');
-    setBtn(ab, 'Show all widgets', function () { hiddenW = {}; saveHidden(); renderQuick(); toast('Widgets reset'); });
+    setBtn(ab, 'Show all widgets', function () { hiddenW = {}; saveHidden(); chipOrder = []; try { localStorage.removeItem(CHIP_KEY); } catch (e) {} renderQuick(); toast('Widgets reset'); });
     a.appendChild(ab);
   }
   async function shareBackup() {

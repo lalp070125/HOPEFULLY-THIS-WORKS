@@ -220,3 +220,6 @@ Each step: pick the next item, evaluate it, build it as a module, test it
 against a mock first, push, then confirm on the real phone. Bump the service
 worker version on every push, and fully close and reopen the app to see the
 update.
+
+
+HOME SCREEN (v24): chips row (Lights, Claude, Railway, Server, Claude log), Favorites (Weather, Steps, Camera), Lights with power and brightness sliders, More. Camera is a placeholder that shows No signal until a real camera source is connected.

@@ -68,25 +68,7 @@
     fill.style.height = pct + '%';
   }
 
-  function stripRow(label, e, blue) {
-    var r = el('div', 'us-row');
-    r.appendChild(el('span', 'us-l', label));
-    var bar = el('div', 'us-bar' + (blue ? ' blue' : '') + (e.pct >= ALERT_AT ? ' hot' : ''));
-    var f = document.createElement('i'); f.style.width = Math.max(2, Math.min(100, e.pct)) + '%';
-    bar.appendChild(f); r.appendChild(bar);
-    var v = el('span', 'us-v', Math.round(e.pct) + '%');
-    v.appendChild(el('span', '', ' \u00b7 ' + (e.left > 0 ? partsText(parts(e.left)) : 'reset')));
-    r.appendChild(v);
-    return r;
-  }
-  function renderStrip(s, w) {
-    var b = $('usageStrip');
-    if (!b) return;
-    b.textContent = '';
-    b.appendChild(stripRow('Session', s, false));
-    b.appendChild(stripRow('Weekly', w, true));
-  }
-
+  var lastUsageSig = '';
   function render() {
     var s = effective(state.sessionPct, state.sessionResetAt);
     var w = effective(state.weeklyPct, state.weeklyResetAt);
@@ -102,7 +84,9 @@
     $('cardWeekSub').textContent = w.left > 0 ? 'Resets in ' + partsText(parts(w.left)) : 'Reset. Enter new numbers.';
 
     $('badge').hidden = Math.max(s.pct, w.pct) < ALERT_AT;
-    renderStrip(s, w);
+    // Keep the Claude chip on Home current, but only rebuild Home when the numbers actually change
+    var sig = Math.round(s.pct) + '|' + Math.round(w.pct);
+    if (sig !== lastUsageSig) { lastUsageSig = sig; if (quickTiles && lights && lights.length && hiddenW) renderQuick(); }
 
     if (gaugesLive) {
       setGauge($('fillSess'), $('lblSess'), s.pct);
@@ -229,7 +213,6 @@
   function changed(a) { return a.some(function (id) { return $(id).value.trim() !== orig[id]; }); }
 
   $('addBtn').addEventListener('click', openSheet);
-  $('usageStrip').addEventListener('click', openSheet);
   $('cancelBtn').addEventListener('click', closeSheet);
   function dismiss() {
     if (promptResolve) finishPrompt(null);
@@ -780,87 +763,153 @@
     return w;
   }
 
+  // Small stroke icons (fixed strings, no data inside)
+  var UI_ICONS = {
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    gauge: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>',
+    dollar: '<path d="M12 3v18M16 7.5C15 6.5 13.700 6 12 6c-2.200 0-4 1.100-4 3s1.800 2.600 4 3 4 1.100 4 3-1.800 3-4 3c-1.700 0-3.200-.6-4.200-1.700"/>',
+    server: '<path d="M4 5h16v6H4zM4 13h16v6H4z"/><path d="M8 8h.01M8 16h.01"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    power: '<path d="M12 3v8"/><path d="M7.500 6.500a7 7 0 1 0 9 0"/>',
+    sun: '<circle cx="12" cy="12" r="3.500"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>',
+    camoff: '<path d="M3 7h11v10H3zM14 11l6-3v8l-6-3"/><path d="M3 3l18 18"/>',
+  };
+  function uiIcon(name, cls) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', cls || 'ic');
+    s.innerHTML = UI_ICONS[name];
+    return s;
+  }
+
+  function chip(icon, name, sub, state, onTap) {
+    var c = el('div', 'chip' + (state ? ' ' + state : ''));
+    c.addEventListener('click', onTap);
+    var ci = el('div', 'ci'); ci.appendChild(uiIcon(icon));
+    c.appendChild(ci);
+    var tx = el('div');
+    tx.appendChild(el('div', 'cn', name));
+    tx.appendChild(el('div', 'cq', sub));
+    c.appendChild(tx);
+    return c;
+  }
+
+  // Brightness slider inside a light tile. Drag to set; the change is sent when the finger lifts.
+  function lightSlider(l) {
+    var shown = l.on ? (l.brightness != null ? l.brightness : 100) : 0;
+    var track = el('div', 'lt-sl' + (l.on ? '' : ' off'));
+    var fill = el('div', 'lt-fill' + (l.on ? '' : ' off'));
+    fill.style.width = shown + '%';
+    var pill = el('span', 'lt-pill', shown + '%');
+    fill.appendChild(pill);
+    track.appendChild(fill);
+    track.appendChild(uiIcon('sun', 'lt-sun'));
+    var drag = false, cur = shown;
+    function fromX(e) {
+      var r = track.getBoundingClientRect();
+      cur = Math.round(Math.max(1, Math.min(100, (e.clientX - r.left) / r.width * 100)));
+      fill.classList.remove('off'); track.classList.remove('off');
+      fill.style.width = cur + '%';
+      pill.textContent = cur + '%';
+    }
+    track.addEventListener('pointerdown', function (e) { drag = true; try { track.setPointerCapture(e.pointerId); } catch (x) {} fromX(e); });
+    track.addEventListener('pointermove', function (e) { if (drag) fromX(e); });
+    track.addEventListener('pointerup', function () { if (!drag) return; drag = false; setLight(l.id, { on: true, brightness: cur }); });
+    track.addEventListener('pointercancel', function () { if (!drag) return; drag = false; renderQuick(); });
+    track.addEventListener('click', function (e) { e.stopPropagation(); });
+    return track;
+  }
+
   function widgetList() {
     var list = [];
     var onN = lights.filter(function (l) { return l.on && l.available; }).length;
-    var avail = lights.filter(function (l) { return l.available; }).length;
 
-    list.push({ id: 'weather', name: 'Weather', build: function () {
-      var d = lastWeather;
-      var heat = heatNow();
-      var t = tile('hero' + (heat && heat.hot ? ' hot' : ''), openWeather);
+    // ----- chips (zone 'chip'): tap to jump to the page -----
+    list.push({ id: 'all', zone: 'chip', name: 'Lights summary', build: function () {
+      return chip('bulb', 'Lights', onN + ' of ' + lights.length + ' on', onN > 0 ? 'on' : '', function () { goTab('lights'); });
+    } });
+    list.push({ id: 'usage', zone: 'chip', name: 'Claude usage', build: function () {
+      var s = effective(state.sessionPct, state.sessionResetAt), w = effective(state.weeklyPct, state.weeklyResetAt);
+      return chip('gauge', 'Claude', Math.round(s.pct) + '% · week ' + Math.round(w.pct) + '%', Math.max(s.pct, w.pct) >= ALERT_AT ? 'hot' : '', openSheet);
+    } });
+    list.push({ id: 'railway', zone: 'chip', name: 'Railway spend', build: function () {
+      var r = lastServer && lastServer.railway;
+      return chip('dollar', 'Railway', r ? money(r.used) + ' of $' + r.included : 'Tap to open', r && r.used / r.included * 100 >= ALERT_AT ? 'hot' : '', function () { goTab('stats'); });
+    } });
+    list.push({ id: 'server', zone: 'chip', name: 'Server', build: function () {
+      var sub = lastServer ? (lastServer.errors > 0 ? lastServer.errors + (lastServer.errors === 1 ? ' error' : ' errors') : 'Healthy · ' + dur(lastServer.uptimeSec)) : 'Tap to open';
+      return chip('server', 'Server', sub, lastServer && lastServer.errors > 0 ? 'hot' : '', function () { goTab('stats'); });
+    } });
+    list.push({ id: 'clog', zone: 'chip', name: 'Claude log', build: function () {
+      return chip('chat', 'Claude log', lastLog ? lastLog.total + (lastLog.total === 1 ? ' entry' : ' entries') : 'Tap to open', '', function () { goTab('stats'); });
+    } });
+
+    // ----- favorites (zone 'fav') -----
+    list.push({ id: 'weather', zone: 'fav', name: 'Weather', build: function () {
+      var d = lastWeather, heat = heatNow();
+      var t = tile('fv blue' + (heat && heat.hot ? ' heat' : ''), openWeather);
       if (!(d && d.current)) {
         t.appendChild(el('div', 'tl', 'Weather'));
         t.appendChild(el('div', 'tt', 'Tap to open'));
         return t;
       }
-      var top = el('div', 'hero-top');
-      var left = el('div');
-      left.appendChild(el('div', 'tl', d.place));
-      left.appendChild(el('div', 'hero-t' + (heat && heat.hot ? ' slow' : ''), tdeg(d.current.temp)));
+      var ic = wxIcon(d.current.code, d.current.isDay, 'fv-ic');
+      t.appendChild(ic);
+      t.appendChild(el('div', 'tl', d.place));
+      var b = el('div');
+      b.appendChild(el('div', 'fv-t', tdeg(d.current.temp)));
       var f = d.daily && d.daily[0];
-      left.appendChild(el('div', 'hero-s', wxKind(d.current.code)[0] + (f ? ' \u00b7 H ' + tdeg(f.max) + ' L ' + tdeg(f.min) : '')));
-      top.appendChild(left);
-      top.appendChild(wxIcon(d.current.code, d.current.isDay, 'hero-ic'));
-      t.appendChild(top);
-      var hrs = (d.hourly || []).slice(0, 13).filter(function (h) { return h.temp != null; });
-      var read = el('div', 'hero-read', heat && heat.hot && heat.at ? 'Feels ' + tdeg(heat.peak) + ' around ' + h12(heat.at) : 'Drag across the chart for each hour');
-      if (hrs.length > 2) {
-        var W = 320, H = 86, pad = 8;
-        var lo = Math.min.apply(null, hrs.map(function (h) { return h.temp; })), hi = Math.max.apply(null, hrs.map(function (h) { return h.temp; }));
-        var span = Math.max(1, hi - lo);
-        var xs = function (i) { return pad + i * (W - 2 * pad) / (hrs.length - 1); };
-        var ys = function (v) { return H - 14 - (v - lo) / span * (H - 30); };
-        var NS = 'http://www.w3.org/2000/svg';
-        var svg = document.createElementNS(NS, 'svg');
-        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('class', 'hero-chart'); svg.setAttribute('preserveAspectRatio', 'none');
-        var path = document.createElementNS(NS, 'path'); path.setAttribute('class', 'hl');
-        path.setAttribute('d', hrs.map(function (h, i) { return (i ? 'L' : 'M') + xs(i).toFixed(1) + ' ' + ys(h.temp).toFixed(1); }).join(''));
-        var gl = document.createElementNS(NS, 'line'); gl.setAttribute('class', 'hg'); gl.setAttribute('y1', '4'); gl.setAttribute('y2', String(H - 4)); gl.style.display = 'none';
-        var dot = document.createElementNS(NS, 'circle'); dot.setAttribute('class', 'hd'); dot.setAttribute('r', '5'); dot.style.display = 'none';
-        svg.appendChild(path); svg.appendChild(gl); svg.appendChild(dot);
-        var scrub = function (e) {
-          var r = svg.getBoundingClientRect();
-          var i = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (hrs.length - 1));
-          gl.setAttribute('x1', xs(i)); gl.setAttribute('x2', xs(i)); gl.style.display = '';
-          dot.setAttribute('cx', xs(i)); dot.setAttribute('cy', ys(hrs[i].temp)); dot.style.display = '';
-          read.textContent = (i === 0 ? 'Now' : h12(hrs[i].t)) + ' \u00b7 ' + tdeg(hrs[i].temp) + (hrs[i].rain >= 20 ? ' \u00b7 rain ' + hrs[i].rain + '%' : '');
-        };
-        svg.addEventListener('pointerdown', scrub);
-        svg.addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'touch') scrub(e); });
-        svg.addEventListener('click', function (e) { e.stopPropagation(); }); // taps on the chart scrub, they do not open the page
-        t.appendChild(svg);
-      }
-      t.appendChild(read);
+      var sub = heat && heat.hot && heat.at ? 'Feels ' + tdeg(heat.peak) + ' at ' + h12(heat.at) : wxKind(d.current.code)[0] + (f ? ' · H ' + tdeg(f.max) : '');
+      b.appendChild(el('div', 'ts', sub));
+      t.appendChild(b);
+      return t;
+    } });
+    list.push({ id: 'health', zone: 'fav', name: 'Apple Watch steps', build: function () {
+      var t = tile('fv purple rg', function () { goTab('stats'); });
+      var h = healthToday();
+      var b = el('div');
+      b.appendChild(el('div', 'tl', 'Today'));
+      b.appendChild(el('div', 'tt', 'Steps'));
+      t.appendChild(b);
+      t.appendChild(el('div', 'ts', h && h.steps != null ? 'of ' + nfmt(STEP_GOAL) + ' steps' : (lastHealth ? 'No data yet' : 'Tap to open')));
+      var pct = h && h.steps != null ? h.steps / STEP_GOAL * 100 : 0;
+      t.appendChild(ringArt(pct, h && h.steps != null ? nfmt(h.steps) : '–', '#ffffff'));
+      return t;
+    } });
+    list.push({ id: 'camera', zone: 'fav', name: 'Camera', build: function () {
+      var t = tile('cam', function () { toast('No camera connected yet'); });
+      var bd = el('div', 'cam-badge'); bd.appendChild(document.createElement('i')); bd.appendChild(el('span', '', 'Offline'));
+      t.appendChild(bd);
+      t.appendChild(el('div', 'cam-name', 'Camera 1'));
+      t.appendChild(uiIcon('camoff', 'ic cam-ic'));
+      t.appendChild(el('div', 'cam-t', 'No signal'));
       return t;
     } });
 
-    list.push({ id: 'all', name: 'All lights', build: function () {
-      var t = tile('', function () { goTab('lights'); });
-      var box = el('div');
-      box.appendChild(el('div', 'tl', onN + ' of ' + lights.length + ' on'));
-      box.appendChild(el('div', 'tt', 'All lights'));
-      t.appendChild(box);
-      t.appendChild(tileSwitch(onN > 0, !avail, 'All lights', function () { setAll(onN === 0); }));
-      t.appendChild(lampArt({ rgb: onN ? '255,214,150' : '84,84,90', glow: onN ? 0.8 : 0 }));
-      return t;
-    } });
-
+    // ----- lights (zone 'lights'): power button and brightness slider -----
     lights.forEach(function (l) {
-      list.push({ id: 'light:' + l.id, name: l.name, build: function () {
-        var t = tile(l.available ? '' : 'off', function () { openLight(l.id); });
-        var b = el('div');
-        b.appendChild(el('div', 'tl', subText(l)));
-        b.appendChild(el('div', 'tt', l.name));
-        t.appendChild(b);
-        t.appendChild(tileSwitch(l.on && l.available, !l.available, l.name + ' power', function () { setLight(l.id, { on: !l.on }); }));
-        t.appendChild(lampArt(lampState(l)));
+      list.push({ id: 'light:' + l.id, zone: 'lights', name: l.name, build: function () {
+        var t = tile('lt' + (l.available ? '' : ' off'), function () { openLight(l.id); });
+        var top = el('div', 'lt-top');
+        var nb = el('div');
+        nb.appendChild(el('div', 'lt-n', l.name));
+        nb.appendChild(el('div', 'ts', l.available && l.canDim ? (l.on ? 'On' : 'Off') : subText(l)));
+        top.appendChild(nb);
+        var pw = el('button', 'lt-pw' + (l.on && l.available ? ' on' : ''));
+        pw.type = 'button'; pw.disabled = !l.available;
+        pw.setAttribute('aria-label', l.name + ' power');
+        pw.appendChild(uiIcon('power'));
+        pw.addEventListener('click', function (e) { e.stopPropagation(); setLight(l.id, { on: !l.on }); });
+        top.appendChild(pw);
+        t.appendChild(top);
+        if (l.available && l.canDim) t.appendChild(lightSlider(l));
         return t;
       } });
     });
 
+    // ----- more (zone 'more') -----
     var nx = nextChange();
-    list.push({ id: 'next', name: 'Next schedule', build: function () {
+    list.push({ id: 'next', zone: 'more', name: 'Next schedule', build: function () {
       var lt = nx && lights.filter(function (x) { return x.id === nx.id; })[0];
       var t = tile('cp', function () { if (nx) openLight(nx.id); else goTab('lights'); });
       var sb = el('div');
@@ -873,8 +922,7 @@
       t.appendChild(sv);
       return t;
     } });
-
-    list.push({ id: 'hours', name: 'Lights on today', build: function () {
+    list.push({ id: 'hours', zone: 'more', name: 'Lights on today', build: function () {
       var t = tile('cp', function () { goTab('stats'); });
       var b = el('div');
       b.appendChild(el('div', 'tl', 'Today'));
@@ -887,65 +935,8 @@
       t.appendChild(v);
       return t;
     } });
-
-    list.push({ id: 'server', name: 'Server', build: function () {
-      var t = tile('cp', function () { goTab('stats'); });
-      var sbox = el('div');
-      sbox.appendChild(el('div', 'tl', 'Stats'));
-      sbox.appendChild(el('div', 'tt', 'Server'));
-      t.appendChild(sbox);
-      var sval = el('div');
-      if (lastServer) {
-        sval.appendChild(el('div', 'tv' + (lastServer.errors > 0 ? ' slow' : ''), lastServer.errors + (lastServer.errors === 1 ? ' error' : ' errors')));
-        sval.appendChild(el('div', 'ts', 'up ' + dur(lastServer.uptimeSec)));
-      } else sval.appendChild(el('div', 'ts', 'Tap to open'));
-      t.appendChild(sval);
-      return t;
-    } });
-
-    list.push({ id: 'railway', name: 'Railway spend', build: function () {
-      var t = tile('rg', function () { goTab('stats'); });
-      var r = lastServer && lastServer.railway;
-      var b = el('div');
-      b.appendChild(el('div', 'tl', 'Railway'));
-      b.appendChild(el('div', 'tt', 'Spend'));
-      t.appendChild(b);
-      t.appendChild(el('div', 'ts', r ? railSub(r) : 'Tap to open'));
-      var pct = r ? r.used / r.included * 100 : 0;
-      t.appendChild(ringArt(pct, r ? money(r.used) : '–', pct >= ALERT_AT ? '#ff8a5c' : '#6fb0ff'));
-      return t;
-    } });
-
-    list.push({ id: 'health', name: 'Apple Watch health', build: function () {
-      var t = tile('rg', function () { goTab('stats'); });
-      var h = healthToday();
-      var b = el('div');
-      b.appendChild(el('div', 'tl', 'Today'));
-      b.appendChild(el('div', 'tt', 'Steps'));
-      t.appendChild(b);
-      t.appendChild(el('div', 'ts', h && h.steps != null ? (h.restingHR != null ? 'of ' + nfmt(STEP_GOAL) + ' \u00b7 resting ' + Math.round(h.restingHR) + ' bpm' : 'of ' + nfmt(STEP_GOAL) + ' steps') : (lastHealth ? 'No data yet' : 'Tap to open')));
-      var pct = h && h.steps != null ? h.steps / STEP_GOAL * 100 : 0;
-      t.appendChild(ringArt(pct, h && h.steps != null ? nfmt(h.steps) : '–', '#ff6f91'));
-      return t;
-    } });
-
-    list.push({ id: 'clog', name: 'Claude log', build: function () {
-      var t = tile('cp', function () { goTab('stats'); });
-      var b = el('div');
-      b.appendChild(el('div', 'tl', 'Claude'));
-      b.appendChild(el('div', 'tt', 'Log'));
-      t.appendChild(b);
-      var v = el('div');
-      if (lastLog) {
-        v.appendChild(el('div', 'tv', String(lastLog.total)));
-        v.appendChild(el('div', 'ts', lastLog.items[0] ? 'last ' + logWhen(lastLog.items[0].at) : 'no entries yet'));
-      } else v.appendChild(el('div', 'ts', 'Tap to open'));
-      t.appendChild(v);
-      return t;
-    } });
-
     TBA.forEach(function (id, i) {
-      list.push({ id: id, name: 'To be added ' + (i + 1), build: function () {
+      list.push({ id: id, zone: 'more', name: 'To be added ' + (i + 1), build: function () {
         var t = tile('tba');
         t.appendChild(el('div', 'tl', 'To be added'));
         return t;
@@ -957,16 +948,49 @@
   function renderQuick() {
     quickTiles.textContent = '';
     if (!lights.length) {
-      var n = tile('wide tile-note');
-      n.textContent = getPin() ? 'Loading your lights…' : 'Open the Lights tab once and enter your PIN. Your lights will show up here for quick access.';
+      var n = el('div', 'tiles');
+      var note = tile('wide tile-note');
+      note.textContent = getPin() ? 'Loading your lights…' : 'Open the Lights tab once and enter your PIN. Your lights will show up here for quick access.';
+      n.appendChild(note);
       quickTiles.appendChild(n);
       return;
     }
-    widgetList().forEach(function (w) { if (!hiddenW[w.id]) quickTiles.appendChild(w.build()); });
+    var ws = widgetList().filter(function (w) { return !hiddenW[w.id]; });
+    var zone = function (z) { return ws.filter(function (w) { return w.zone === z; }); };
+    var grid = function (items) {
+      var g = el('div', 'tiles');
+      items.forEach(function (w) { g.appendChild(w.build()); });
+      return g;
+    };
+    var chips = zone('chip');
+    if (chips.length) {
+      var cr = el('div', 'chips');
+      chips.forEach(function (w) { cr.appendChild(w.build()); });
+      quickTiles.appendChild(cr);
+    }
+    var fav = zone('fav');
+    if (fav.length) { quickTiles.appendChild(el('h2', 'h2', 'Favorites')); quickTiles.appendChild(grid(fav)); }
+    var lt = zone('lights');
+    if (lt.length) {
+      var sec = el('div', 'sec');
+      sec.appendChild(el('h2', 'h2', 'Lights'));
+      var onNow = lights.some(function (l) { return l.on && l.available; });
+      var all = el('button', 'sec-pill', onNow ? 'All off' : 'All on');
+      all.type = 'button';
+      all.addEventListener('click', function () { setAll(!onNow); });
+      sec.appendChild(all);
+      quickTiles.appendChild(sec);
+      quickTiles.appendChild(grid(lt));
+    }
+    var more = zone('more');
+    if (more.length) { quickTiles.appendChild(el('h2', 'h2', 'More')); quickTiles.appendChild(grid(more)); }
+    var addg = el('div', 'tiles');
+    addg.style.marginTop = '12px';
     var add = tile('addw', openWidgets);
     add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
     add.appendChild(el('span', '', 'Edit widgets'));
-    quickTiles.appendChild(add);
+    addg.appendChild(add);
+    quickTiles.appendChild(addg);
   }
 
   function openWidgets() {

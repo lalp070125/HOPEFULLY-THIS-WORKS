@@ -564,3 +564,7 @@ input, select, textarea { font-size: max(16px, 1em); } /* iOS zooms into smaller
 .st-bad { --g1: #ff3b30; --g2: #ff5a36; --g3: #ff2d55; --g4: #ff3b30; }
 @media (prefers-reduced-motion: reduce) { .bgg::before, .bgg::after { animation: none; } }
 
+
+/* Settings opened from the bar: the bar stays visible and the sheet sits above it */
+html.set-open .tabbar { z-index: 45; }
+html.set-open #settingsSheet { bottom: calc(var(--bar-b) + 70px + 12px); max-height: calc(100% - var(--bar-b) - 70px - 40px); border-radius: 40px; }

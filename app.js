@@ -224,7 +224,9 @@
 
   tabs.forEach(function (t) {
     t.addEventListener('click', function () {
-      if (t.getAttribute('data-action') === 'settings') { openSettings(); return; }
+      var setOpen = document.documentElement.classList.contains('set-open');
+      if (t.getAttribute('data-action') === 'settings') { if (setOpen) closeSettings(); else openSettings(); return; }
+      if (setOpen) closeSettings();
       var name = t.getAttribute('data-view');
       tabs.forEach(function (o) {
         var on = o === t;
@@ -1831,12 +1833,14 @@
   var settingsSheet = $('settingsSheet');
   var pendingRestore = null;
   function openSettings() {
+    document.documentElement.classList.add('set-open'); // keeps the bottom bar visible under the sheet
     scrim.classList.add('open');
     settingsSheet.classList.add('open');
     pendingRestore = null;
     loadSettings();
   }
   function closeSettings() {
+    document.documentElement.classList.remove('set-open');
     scrim.classList.remove('open');
     settingsSheet.classList.remove('open');
   }

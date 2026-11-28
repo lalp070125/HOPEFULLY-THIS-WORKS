@@ -581,6 +581,24 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   }
   function persist(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   var state = load();
+  function pushUsage() {
+    if (!getPin()) return;
+    api('/api/usage', { method: 'POST', body: { sessionPct: state.sessionPct, weeklyPct: state.weeklyPct, sessionResetAt: state.sessionResetAt, weeklyResetAt: state.weeklyResetAt } });
+  }
+  // The server copy wins when it is newer (for example Claude saved a fresh reading from a screenshot).
+  async function pullUsage() {
+    if (!getPin()) return;
+    var r = await api('/api/usage');
+    var u = r.status === 200 && r.data && r.data.usage;
+    if (!u || !(u.updatedAt > (state.updatedAt || 0))) return;
+    state.sessionPct = u.sessionPct; state.weeklyPct = u.weeklyPct;
+    state.sessionResetAt = u.sessionResetAt; state.weeklyResetAt = u.weeklyResetAt;
+    state.updatedAt = u.updatedAt;
+    persist(state);
+    gaugesLive = true;
+    render();
+    if ($('view-stats').classList.contains('active') && lastServer) renderStats(lastServer);
+  }
 
   // After a reset time passes, that limit's usage counts as 0 until new numbers are entered.
   function effective(pct, resetAt) {
@@ -772,7 +790,9 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     if (changed(['inWeekD', 'inWeekH'])) {
       state.weeklyResetAt = now + (num('inWeekD', 99) * 24 + num('inWeekH', 23)) * 3600000;
     }
+    state.updatedAt = now;
     persist(state);
+    pushUsage();
     closeSheet();
     gaugesLive = true;
     render();
@@ -1541,6 +1561,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
     u.appendChild(el('div', 'tt', Math.round(s.pct) + '% of session used'));
     u.appendChild(barRow('Session', s.pct));
     u.appendChild(barRow('Weekly', w.pct));
+    if (state.updatedAt) { var up = el('div', 'ts', 'updated ' + ago(new Date(state.updatedAt).toISOString())); up.style.marginTop = '10px'; u.appendChild(up); }
     statTiles.appendChild(u);
 
     if (d) {
@@ -1669,10 +1690,13 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
       if (document.hidden) return;
       if ($('view-home').classList.contains('active')) refreshQuick();
       if ($('view-stats').classList.contains('active')) loadServer();
+      pullUsage();
     }, 30000);
   }
   renderQuick();
   renderStats(getPin() ? undefined : null);
+  pullUsage();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pullUsage(); });
   refreshQuick().then(function () { loadServer(); });
   startTilePoll();
 

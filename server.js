@@ -10,6 +10,7 @@ const { Metrics } = require('./metrics');
 const { RailwayUsage } = require('./railway');
 const { ClaudeLog } = require('./claudelog');
 const mcp = require('./mcp');
+const { UsageStore } = require('./usagestore');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
@@ -53,6 +54,7 @@ const railway = new RailwayUsage({
 });
 railway.start();
 
+const usageStore = new UsageStore({ file: path.join(path.dirname(sessionFile), 'claude-usage.json') });
 const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'claude-log.json') });
 
 // Time the calls that actually go out to Hubspace
@@ -188,6 +190,15 @@ async function handleApi(req, res, urlPath, query) {
       });
     }
 
+    if (req.method === 'GET' && urlPath === '/api/usage') {
+      return sendJson(res, 200, { usage: usageStore.get() });
+    }
+    if (req.method === 'POST' && urlPath === '/api/usage') {
+      const body = await readJson(req);
+      if (!body || typeof body !== 'object') return sendJson(res, 400, { error: 'Bad request' });
+      try { return sendJson(res, 200, { usage: usageStore.update(body) }); }
+      catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
     if (req.method === 'GET' && urlPath === '/api/claude-log') {
       return sendJson(res, 200, { items: claudeLog.list(50), total: claudeLog.count() });
     }
@@ -243,9 +254,10 @@ async function handleMcp(req, res) {
   if (!body) return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
   const deps = {
     log: claudeLog,
+    usage: usageStore,
     getLights: async () => (await hs.lights(false)),
     setLight: (id, patch) => hs.setLight(id, patch),
-    snapshot: () => ({ railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors }),
+    snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors }),
   };
   const one = async (m) => (m && typeof m === 'object' ? mcp.handle(m, deps) : { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
   if (Array.isArray(body)) {

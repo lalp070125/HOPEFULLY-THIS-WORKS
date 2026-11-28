@@ -19,8 +19,21 @@ const TOOLS = [
     },
   },
   {
+    name: 'update_usage',
+    description: 'Save the user\'s Claude plan usage to the dashboard. The user usually sends a screenshot of Settings > Usage: read the session and weekly percentages and how long until each resets, then call this. Reset times are given as minutes from now.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionPct: { type: 'number', description: 'Current session used, 0 to 100' },
+        weeklyPct: { type: 'number', description: 'Weekly used, 0 to 100' },
+        sessionResetsInMinutes: { type: 'number', description: 'Minutes until the session resets' },
+        weeklyResetsInMinutes: { type: 'number', description: 'Minutes until the weekly limit resets' },
+      },
+    },
+  },
+  {
     name: 'get_dashboard',
-    description: 'Read the dashboard: lights (id, name, on/off, brightness), server health, Railway spend, and today\'s lights-on time.',
+    description: 'Read the dashboard: Claude usage, lights (id, name, on/off, brightness), server health, Railway spend, and today\'s lights-on time.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -61,6 +74,10 @@ async function handle(msg, deps) {
           if (!a.summary || typeof a.summary !== 'string') return ok(text('summary is required', true));
           const item = deps.log.add({ kind: 'chat', source: 'connector', title: a.title, summary: a.summary });
           return ok(text('Saved to Claude Log: ' + item.title));
+        }
+        if (p.name === 'update_usage') {
+          const u = deps.usage.update({ sessionPct: a.sessionPct, weeklyPct: a.weeklyPct, sessionResetsInMin: a.sessionResetsInMinutes, weeklyResetsInMin: a.weeklyResetsInMinutes });
+          return ok(text('Saved. Session ' + Math.round(u.sessionPct) + '%, weekly ' + Math.round(u.weeklyPct) + '%.'));
         }
         if (p.name === 'get_dashboard') {
           const lights = await deps.getLights();

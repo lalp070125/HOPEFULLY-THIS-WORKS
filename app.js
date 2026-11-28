@@ -5,9 +5,11 @@
   var ALERT_AT = 80; // bell dot shows when any limit reaches this %
 
   /* ---------- welcome screen: split-flap board ---------- */
-  function startWelcome() { // runs once per app launch, right after a successful login
+  var WELCOME_KEY = 'claude-usage-welcome'; // '1' = on. Off by default.
+  function welcomeOn() { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return false; } }
+  function startWelcome() { // runs once per app launch, right after a successful login (only if switched on in Settings)
     var root = $('welcome'), board = $('wlBoard');
-    if (!root || !board) return;
+    if (!root || !board || !welcomeOn()) return;
     var COLS = 11; // odd, so 7, 9 and 5 tiles all sit exactly in the middle
     var SLOW = 1.2; // timing multiplier
     var ROWS = ['', 'WELCOME', 'TO JARVIS', ''];
@@ -1724,6 +1726,17 @@
     setRow(a, 'Version', d.version);
     setRow(a, 'Server', 'Node ' + d.node.replace(/^v/, ''));
     setRow(a, 'Time zone', d.tz === 'America/Tijuana' ? 'Pacific' : d.tz);
+    var wr = el('div', 'wrow');
+    wr.appendChild(el('span', 'wn', 'Welcome screen'));
+    var wsw = el('button', 'wsw'); wsw.type = 'button'; wsw.setAttribute('role', 'switch'); wsw.setAttribute('aria-label', 'Welcome screen');
+    wsw.setAttribute('aria-checked', welcomeOn() ? 'true' : 'false');
+    wsw.addEventListener('click', function () {
+      var on = !welcomeOn();
+      try { localStorage.setItem(WELCOME_KEY, on ? '1' : '0'); } catch (e) {}
+      wsw.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    wr.appendChild(wsw);
+    a.appendChild(wr);
     var ab = el('div', 'setbtns');
     setBtn(ab, 'Show all widgets', function () { hiddenW = {}; saveHidden(); chipOrder = []; try { localStorage.removeItem(CHIP_KEY); } catch (e) {} renderQuick(); toast('Widgets reset'); });
     a.appendChild(ab);

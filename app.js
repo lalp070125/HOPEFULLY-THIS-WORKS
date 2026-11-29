@@ -892,6 +892,18 @@
   $('allOn').addEventListener('click', function () { setAll(true); });
   $('allOff').addEventListener('click', function () { setAll(false); });
 
+  // Home: the bulb circle on the Lights chip. Any light on -> all off; all off -> all on.
+  var homeToggling = false;
+  async function toggleAllFromHome() {
+    if (homeToggling) return;
+    if (!getPin() || !lights.length) { goTab('lights'); return; } // the Lights page asks for the PIN / loads the lights
+    var usable = lights.filter(function (l) { return l.available; });
+    if (!usable.length) { toast('No light is reachable right now', '#ff3b30'); return; }
+    homeToggling = true;
+    try { await setAll(!usable.some(function (l) { return l.on; })); }
+    finally { homeToggling = false; }
+  }
+
   // Keep the list fresh while the Lights tab is open
   setInterval(function () {
     var open = $('view-lights').classList.contains('active');
@@ -1312,11 +1324,17 @@
     return s;
   }
 
-  function chip(icon, name, sub, state, onTap, dot) {
+  function chip(icon, name, sub, state, onTap, dot, onIcon, iconLabel) {
     var c = el('div', 'chip' + (state ? ' ' + state : ''));
     if (dot) { var hd = el('i', 'hd ' + dot); hd.setAttribute('aria-hidden', 'true'); c.appendChild(hd); }
     c.addEventListener('click', onTap);
     var ci = el('div', 'ci'); ci.appendChild(uiIcon(icon));
+    if (onIcon) { // the circle is its own button: tapping it does this instead of opening the page
+      ci.classList.add('act');
+      ci.setAttribute('role', 'button');
+      ci.setAttribute('aria-label', iconLabel || name);
+      ci.addEventListener('click', function (e) { e.stopPropagation(); onIcon(); });
+    }
     c.appendChild(ci);
     var tx = el('div');
     tx.appendChild(el('div', 'cn', name));
@@ -1357,7 +1375,7 @@
 
     // ----- chips (zone 'chip'): tap to jump to the page -----
     list.push({ id: 'all', zone: 'chip', name: 'Lights summary', build: function () {
-      return chip('bulb', 'Lights', onN + ' of ' + lights.length + ' on', onN > 0 ? 'on' : '', function () { goTab('lights'); }, lights.length ? (onN > 0 ? 'ok' : 'off') : '');
+      return chip('bulb', 'Lights', onN + ' of ' + lights.length + ' on', onN > 0 ? 'on' : '', function () { goTab('lights'); }, lights.length ? (onN > 0 ? 'ok' : 'off') : '', toggleAllFromHome, 'Switch all lights on or off');
     } });
     list.push({ id: 'usage', zone: 'chip', name: 'Claude usage', build: function () {
       var s = effective(state.sessionPct, state.sessionResetAt), w = effective(state.weeklyPct, state.weeklyResetAt);

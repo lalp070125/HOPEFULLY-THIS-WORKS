@@ -433,6 +433,8 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .chips::-webkit-scrollbar { display: none; }
 .chip { position: relative; flex: 0 0 120px; height: 128px; box-sizing: border-box; border-radius: 28px; padding: 14px; background: #1b1b1d; color: #f5f5f7; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chip .ci { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.1); display: grid; place-items: center; }
+.chip .ci.act { cursor: pointer; transition: transform 120ms ease, background 120ms ease; }
+.chip .ci.act:active { transform: scale(0.9); background: rgba(255,255,255,0.22); }
 .chip .ci svg, .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chip .cn { font-size: 17px; line-height: 1.15; }
 .chip .cq { font-size: 13px; opacity: 0.62; margin-top: 3px; white-space: nowrap; }

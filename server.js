@@ -32,6 +32,8 @@ const FILES = {
   '/terminal-demo.css': ['terminal-demo.css', 'text/css; charset=utf-8'],
   '/systemmap.js': ['systemmap.js', 'text/javascript; charset=utf-8'],
   '/systemmap.css': ['systemmap.css', 'text/css; charset=utf-8'],
+  '/mascot.js': ['mascot.js', 'text/javascript; charset=utf-8'],
+  '/mascot.css': ['mascot.css', 'text/css; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'],

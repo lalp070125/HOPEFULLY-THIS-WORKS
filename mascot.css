@@ -1,0 +1,100 @@
+/* The little robot on Home. Drawn as SVG, posed with classes: sit, jump, walk, climb, wave, hello. */
+#view-home { position: relative; }
+.mascot {
+  position: absolute; left: 0; top: 0; z-index: 4; width: 54px; height: 67.5px; padding: 0; border: 0; background: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; will-change: transform;
+  --mc-led: #2fd158; --tilt: 0deg; --bx: 0px;
+}
+.mascot[hidden] { display: none; }
+.mc-sq { display: block; width: 100%; height: 100%; transform-origin: 50% 100%; transition: transform 160ms ease; }
+.mascot svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.38)); transform-origin: 50% 92%; animation: mc-breathe 3.2s ease-in-out infinite; }
+@keyframes mc-breathe { 50% { transform: scale(1.018, 1.03); } }
+
+.mc-o { fill: url(#mcg); stroke: #1c1c20; stroke-width: 3.2; stroke-linejoin: round; }
+.mc-ln { stroke: #1c1c20; stroke-width: 3.2; stroke-linecap: round; }
+.mc-led { fill: var(--mc-led); stroke: #1c1c20; stroke-width: 2.4; filter: drop-shadow(0 0 3px var(--mc-led)); animation: mc-led 2.4s ease-in-out infinite; }
+@keyframes mc-led { 50% { opacity: 0.6; } }
+.mc-vis { fill: #0f1c24; stroke: #1c1c20; stroke-width: 2.6; }
+.mc-eyes { fill: #7fe9ff; transition: transform 260ms ease; transform-origin: 60px 50px; transform-box: view-box; animation: mc-blink 5s infinite; filter: drop-shadow(0 0 2px rgba(127,233,255,0.8)); }
+@keyframes mc-blink { 0%, 94%, 100% { scale: 1 1; } 96.5% { scale: 1 0.1; } }
+.mc-glint { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; opacity: 0.4; }
+
+/* limbs rotate around their joints */
+.mc-arm, .mc-leg { transform-box: view-box; transition: transform 200ms ease; }
+.mc-arm.l { transform-origin: 22px 90px; }
+.mc-arm.r { transform-origin: 98px 90px; }
+.mc-leg.l { transform-origin: 47.5px 120px; }
+.mc-leg.r { transform-origin: 72.5px 120px; }
+.mc-legs { transform-box: view-box; transform-origin: 60px 120px; transition: transform 200ms ease; }
+
+/* sitting: legs dangle and swing a little */
+.sit .mc-leg.l { animation: mc-swing 2.8s ease-in-out infinite; }
+.sit .mc-leg.r { animation: mc-swing 2.8s ease-in-out -1.4s infinite; }
+@keyframes mc-swing { 0%, 100% { transform: rotate(7deg); } 50% { transform: rotate(-7deg); } }
+
+/* jumping: arms up, legs tucked, stretched in the air */
+.jump .mc-sq { transform: rotate(var(--tilt)) scale(0.93, 1.1); }
+.jump .mc-arm.l { transform: rotate(150deg); }
+.jump .mc-arm.r { transform: rotate(-150deg); }
+.jump .mc-legs { transform: translateY(-9px) scaleY(0.72); }
+.land .mc-sq { animation: mc-land 300ms ease-out; }
+@keyframes mc-land { 0% { transform: scale(1.2, 0.8); } 55% { transform: scale(0.94, 1.07); } 100% { transform: scale(1, 1); } }
+.pop .mc-sq { animation: mc-pop 420ms cubic-bezier(.3,1.6,.5,1); }
+@keyframes mc-pop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+
+/* walking and climbing: legs step, arms swing or reach */
+.walk .mc-leg.l, .climb .mc-leg.l { animation: mc-step 0.42s ease-in-out infinite; }
+.walk .mc-leg.r, .climb .mc-leg.r { animation: mc-step 0.42s ease-in-out -0.21s infinite; }
+@keyframes mc-step { 0%, 100% { transform: translateY(-5px) rotate(10deg); } 50% { transform: translateY(2px) rotate(-10deg); } }
+.walk .mc-arm.l { animation: mc-arm-swing 0.42s ease-in-out infinite; }
+.walk .mc-arm.r { animation: mc-arm-swing 0.42s ease-in-out -0.21s infinite; }
+@keyframes mc-arm-swing { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); } }
+.climb .mc-arm.l { animation: mc-reach-l 0.55s ease-in-out infinite; }
+.climb .mc-arm.r { animation: mc-reach-r 0.55s ease-in-out -0.275s infinite; }
+@keyframes mc-reach-l { 0%, 100% { transform: rotate(150deg); } 50% { transform: rotate(172deg); } }
+@keyframes mc-reach-r { 0%, 100% { transform: rotate(-150deg); } 50% { transform: rotate(-172deg); } }
+.climb .mc-sq { animation: mc-sway 0.55s ease-in-out infinite; }
+@keyframes mc-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+
+/* now and then: a wave */
+.wave .mc-arm.r { animation: mc-wave 2s ease-in-out both; }
+@keyframes mc-wave {
+  0% { transform: rotate(0deg); }
+  14% { transform: rotate(-150deg); }
+  26%, 50%, 74% { transform: rotate(-128deg); }
+  38%, 62%, 86% { transform: rotate(-168deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* tap: big hello, both hands, a hop and a speech bubble */
+.hello .mc-sq { animation: mc-hop 650ms ease-in-out 4; }
+@keyframes mc-hop { 0%, 100% { transform: translateY(0) scale(1, 1); } 35% { transform: translateY(-12px) scale(0.95, 1.07); } 60% { transform: translateY(0) scale(1.1, 0.9); } }
+.hello .mc-arm.r { animation: mc-hello-r 2.6s ease-in-out both; }
+.hello .mc-arm.l { animation: mc-hello-l 2.6s ease-in-out both; }
+@keyframes mc-hello-r {
+  0% { transform: rotate(0deg); }
+  10% { transform: rotate(-155deg); }
+  20%, 44%, 68% { transform: rotate(-122deg); }
+  32%, 56%, 80% { transform: rotate(-175deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes mc-hello-l {
+  0% { transform: rotate(0deg); }
+  10% { transform: rotate(155deg); }
+  20%, 44%, 68% { transform: rotate(175deg); }
+  32%, 56%, 80% { transform: rotate(122deg); }
+  100% { transform: rotate(0deg); }
+}
+.mc-bub {
+  position: absolute; bottom: calc(100% + 4px); left: 50%; padding: 7px 14px; border-radius: 16px; white-space: nowrap;
+  background: #fff; color: #17171a; font-size: 16px; font-weight: 600; letter-spacing: 0.01em; box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  opacity: 0; transform: translateX(calc(-50% + var(--bx))) translateY(8px) scale(0.5); transform-origin: 50% 100%; pointer-events: none;
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(.3,1.5,.5,1);
+}
+.mc-bub::after { content: ''; position: absolute; top: 100%; left: calc(50% - var(--bx)); width: 12px; height: 12px; margin: -6px 0 0 -6px; background: #fff; transform: rotate(45deg); border-radius: 2px; }
+.hello .mc-bub { opacity: 1; transform: translateX(calc(-50% + var(--bx))) translateY(0) scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot svg, .sit .mc-leg, .mc-led, .mc-eyes { animation: none; }
+  .hello .mc-sq { animation: none; }
+}

@@ -436,10 +436,9 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .chip .ci svg, .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chip .cn { font-size: 17px; line-height: 1.15; }
 .chip .cq { font-size: 13px; opacity: 0.62; margin-top: 3px; white-space: nowrap; }
-.chip.on { background: #b6eb67; color: #151515; }
-.chip.on .ci { background: rgba(0,0,0,0.1); }
-.chip.hot { background: #ff8a5c; color: #151515; }
-.chip.hot .ci { background: rgba(0,0,0,0.1); }
+/* State shows only as the little corner dot, never as a full-pill color. Lights/Server already have a dot (.hd);
+   an alert (.hot) paints an orange dot over it, and gives chips without a dot (Claude, Railway) one. */
+.chip.hot::after { content: ''; position: absolute; top: 13px; right: 13px; width: 11px; height: 11px; border-radius: 50%; background: #ff8a5c; box-shadow: 0 0 0 2px rgba(0,0,0,0.28); }
 .sec { display: flex; align-items: center; justify-content: space-between; padding-right: 22px; }
 .sec-pill { border: 0; border-radius: 999px; padding: 9px 16px; background: var(--pill); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
 .tile.fv { color: #fff; }

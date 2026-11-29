@@ -1,4 +1,4 @@
-/* Terminal (Home). Always dark, like the tiles, so it reads the same in light mode. */
+/* Terminal demo (Home). Always dark, like the tiles, so it reads the same in light mode. */
 .term-wrap { padding-inline: 22px; margin-bottom: 8px; }
 .term {
   background: #0c0e0d;
@@ -7,7 +7,9 @@
   overflow: hidden;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
   font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
-  cursor: text;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .term-bar { display: flex; align-items: center; gap: 7px; padding: 16px 20px 0; }
 .term-bar i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
@@ -15,52 +17,27 @@
 .term-bar i:nth-child(3) { background: #28c840; }
 .term-bar b { margin-left: auto; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: #6b7a72; }
 .term-body {
-  height: 340px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  height: 296px;
+  overflow: hidden;
   padding: 14px 20px 20px;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  -webkit-user-select: text;
-  user-select: text;
+  transition: opacity 0.3s ease;
 }
-.term-body::-webkit-scrollbar { display: none; }
-.t-hint { color: #55645c; margin-bottom: 12px; }
+.term-body.fade { opacity: 0; }
 .t-turn { margin-bottom: 12px; }
 .t-p { color: #a8ee8c; margin-right: 0.7em; }
 .t-txt { color: #f5f5f7; }
 .t-a { margin-top: 4px; color: #b9c4bd; }
 .t-a:empty { display: none; }
-.t-seg + .t-seg { margin-top: 8px; }
-.t-seg.code { border-left: 2px solid rgba(255,255,255,0.1); padding-left: 12px; margin-left: 2px; }
+.t-a.code { border-left: 2px solid rgba(255,255,255,0.1); padding-left: 12px; margin-left: 2px; }
 .t-a .k { color: #a7d9f3; }
 .t-a .s { color: #a8ee8c; }
 .t-a .n { color: #f2c996; }
 .t-a .f { color: #d9c7ff; }
 .t-a .c { color: #6b7a72; font-style: italic; }
-.t-err { color: #ff9b8f; }
-.t-form { display: flex; align-items: center; transition: opacity 0.2s ease; }
-.t-form.busy { opacity: 0.4; }
-.t-in {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  background: transparent;
-  color: #f5f5f7;
-  caret-color: #a8ee8c;
-  font: inherit;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.t-in:focus, .t-in:focus-visible { outline: 0; } /* app.css gives inputs a focus ring; it shows as a box here */
-.t-in::placeholder { color: #4a5851; }
 .t-cur {
   display: inline-block;
   width: 0.55em;
@@ -71,4 +48,7 @@
   animation: t-blink 1s steps(1) infinite;
 }
 @keyframes t-blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .t-cur { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .t-cur { animation: none; }
+  .term { cursor: default; }
+}

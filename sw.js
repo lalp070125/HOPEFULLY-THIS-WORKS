@@ -1,7 +1,7 @@
 // Network-first service worker: always tries the server, falls back to cache offline.
 // /api/ requests are never cached, so light states are always live.
-const CACHE = 'usage-v57';
-const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal.css', '/terminal.js','/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 'usage-v58';
+const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal-demo.css', '/terminal-demo.js', '/manifest.webmanifest', '/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

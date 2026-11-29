@@ -1,0 +1,76 @@
+/* System page: node map. The canvas is always dark (like the tiles and the world map) so cables read the same in light mode. */
+.sm-top { display: flex; padding: 14px 22px 0; }
+.sm-panel { margin: 14px 22px 0; border-radius: 34px; overflow: hidden; background-color: #0a0c0b; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06); }
+.sm-scroll { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.sm-scroll::-webkit-scrollbar { display: none; }
+.sm-world { position: relative; }
+.sm-canvas {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+  background-image: radial-gradient(rgba(255,255,255,0.11) 1.2px, transparent 1.6px);
+  background-size: 24px 24px;
+  color: #f5f5f7;
+}
+.sm-cables { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+
+/* Cables */
+.sm-cable { fill: none; stroke-width: 3; stroke-linecap: round; }
+.sm-cable.idle { stroke: rgba(255,255,255,0.16); }
+.sm-cable.live { stroke: rgba(255,255,255,0.30); }
+.sm-cable.bad { stroke: rgba(255,59,48,0.55); stroke-dasharray: 3 9; }
+.sm-flow { fill: none; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 18; animation: sm-dash 1.1s linear infinite; }
+.sm-flow.none { display: none; }
+.sm-flow.f-ok { stroke: #a8ee8c; }
+.sm-flow.f-lag { stroke: #ffcc1a; }
+.sm-flow.f-hot { stroke: #ff8a5c; }
+@keyframes sm-dash { to { stroke-dashoffset: -18.1; } }
+.sm-label {
+  position: absolute; transform: translate(-50%, -50%); padding: 3px 10px; border-radius: 999px;
+  background: #1b1b1d; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.10);
+  font-size: 13px; letter-spacing: 0.04em; color: #98989d; white-space: nowrap; pointer-events: none;
+}
+
+/* Blocks */
+.sm-node {
+  position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 12px; text-align: left;
+  padding: 0 16px 0 14px; border-radius: 28px; background: #1b1b1d; color: #f5f5f7;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.07), 0 10px 24px rgba(0,0,0,0.35);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 120ms ease;
+}
+.sm-node:active { transform: scale(0.97); }
+.sm-node.big { background: #1d211e; box-shadow: inset 0 0 0 1.5px rgba(168,238,140,0.35), 0 0 40px rgba(168,238,140,0.12), 0 10px 24px rgba(0,0,0,0.35); }
+.sm-ic { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.10); }
+.sm-ic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.g-in .sm-ic { background: rgba(167,217,243,0.16); color: #a7d9f3; }
+.g-core .sm-ic { background: rgba(168,238,140,0.18); color: #a8ee8c; width: 56px; height: 56px; }
+.g-core .sm-ic svg { width: 30px; height: 30px; }
+.g-out .sm-ic { background: rgba(217,199,255,0.16); color: #d9c7ff; }
+.sm-tx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sm-nm { font-weight: 500; font-size: 19px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-sb { font-size: 15px; line-height: 1.2; color: rgba(245,245,247,0.62); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sm-node.big .sm-nm { font-size: 24px; }
+
+/* Ports: the little circles cables plug into */
+.sm-port { position: absolute; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #0a0c0b; box-shadow: 0 0 0 3px rgba(255,255,255,0.28); }
+.sm-port.l { left: -7px; }
+.sm-port.r { right: -7px; }
+.sm-node.live .sm-port { box-shadow: 0 0 0 3px rgba(168,238,140,0.55); }
+
+/* Status dots (same colors as the chip dots on Home) */
+.sm-dot { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0,0,0,0.28); background: #6b6b6b; }
+.sm-dot.ok { background: #2fd158; }
+.sm-dot.lag { background: #ffcc1a; }
+.sm-dot.hot { background: #ff8a5c; }
+.sm-dot.off { background: #ff3b30; }
+.sm-dot.idle { background: #6b6b6b; }
+.sm-node > .sm-dot { position: absolute; top: 12px; right: 14px; width: 13px; height: 13px; }
+.sm-node.live > .sm-dot.ok { animation: sm-pulse 2.2s ease-out infinite; }
+@keyframes sm-pulse { 0% { box-shadow: 0 0 0 2px rgba(0,0,0,0.28), 0 0 0 2px rgba(47,209,88,0.6); } 100% { box-shadow: 0 0 0 2px rgba(0,0,0,0.28), 0 0 0 12px rgba(47,209,88,0); } }
+
+.sm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 14px 24px 0; font-size: 14px; color: var(--muted); }
+.sm-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.sm-stamp { margin-top: 6px; padding-bottom: 8px; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-flow { animation: none; stroke-dasharray: 2 10; }
+  .sm-node.live > .sm-dot.ok { animation: none; }
+}

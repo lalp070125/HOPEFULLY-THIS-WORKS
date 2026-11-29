@@ -2347,6 +2347,32 @@
     box.appendChild(el('div', 'wx-note', 'Tap an airport for the raw METAR and TAF. Times in the raw reports are Zulu (UTC). For information only, not for flight planning. Get an official briefing before flying.'));
   }
 
+  /* Read-only view of the live state for the System page (systemmap.js). Nothing here changes anything. */
+  window.dashSnapshot = function () {
+    var s = effective(state.sessionPct, state.sessionResetAt), w = effective(state.weeklyPct, state.weeklyResetAt), c = agCounts(), ht = healthToday();
+    return {
+      pin: !!getPin(),
+      online: navigator.onLine !== false,
+      ping: srvPing ? srvPing.state : '',
+      pingMs: srvPing ? srvPing.ms : 0,
+      server: lastServer ? { errors: lastServer.errors || 0, uptimeSec: lastServer.uptimeSec } : null,
+      railway: lastServer && lastServer.railway ? { used: lastServer.railway.used, included: lastServer.railway.included } : null,
+      lights: { total: lights.length, on: lights.filter(function (l) { return l.on && l.available; }).length, reachable: lights.filter(function (l) { return l.available; }).length },
+      usage: { session: Math.round(s.pct), week: Math.round(w.pct), alertAt: ALERT_AT },
+      agents: { working: c.working, waiting: c.waiting, total: agentList.length },
+      weatherAt: lastWeather ? lastWxAt : 0,
+      health: lastHealth ? { steps: ht && ht.steps != null ? ht.steps : null } : null,
+      logTotal: lastLog ? lastLog.total : null,
+      push: pushOn()
+    };
+  };
+  window.dashRefresh = function () { // asks the app to reload what the System page shows
+    if (!getPin() || (faceOn() && !memPin)) return;
+    refreshQuick();
+    pingServer();
+    if (Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
+  };
+
   var tilePoll = null;
   // Server health dot: ping the public /healthz (not counted in the request stats). green = fast, yellow = slow, red = no answer
   var srvPing = null;

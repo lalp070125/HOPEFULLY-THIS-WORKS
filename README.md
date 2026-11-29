@@ -31,22 +31,9 @@ On/off, brightness, white temperature, color and daily schedules are supported. 
 `SCHEDULE_TZ` (optional): time zone for light schedules | Optional. Time zone for light schedules (default `America/Tijuana`, Pacific). Schedules are saved next to the session file on the volume.
 
 
-## Terminal (ask Claude)
-
-The Terminal on Home sends your questions to Claude through the server and streams the answer back. Short questions get short answers; code comes back highlighted. It needs the same PIN as the lights.
-
-Railway → Variables:
-
-| Variable | What it is |
-| --- | --- |
-| `ANTHROPIC_API_KEY` | Required for the Terminal. An API key from console.anthropic.com. Usage is billed to that account. |
-| `ASK_MODEL` | Optional. Model name (default `claude-sonnet-5-5`). |
-
-Type `clear` in the Terminal to start a new conversation. It keeps the last few messages as context, and the server allows about 20 questions a minute.
-
 ## Files
-- `server.js`: setup and routing. `routes/*.js`: one file per feature (lights, stats, claude, health, settings, mcp, ask).
-- `index.html`, `app.css`, `app.js`: the app. `terminal.js`, `terminal.css`: the Terminal on Home. `sw.js`: service worker (its cache number is the app version).
+- `server.js`: setup and routing. `routes/*.js`: one file per feature (lights, stats, claude, health, settings, mcp).
+- `index.html`, `app.css`, `app.js`: the app. `sw.js`: service worker (its cache number is the app version).
 - `hubspace.js`, `schedules.js`, `metrics.js`, `railway.js`, `claudelog.js`, `usagestore.js`, `healthstore.js`, `backups.js`, `mcp.js`: server modules.
 - `SETUP-CLAUDE.md` (connector and Action button), `SETUP-HEALTH.md` (Apple Watch sync), `PLAN.txt` (roadmap).
 

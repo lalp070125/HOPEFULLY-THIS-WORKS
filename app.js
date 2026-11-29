@@ -435,7 +435,6 @@
   var lightMsg = $('lightMsg');
 
   function getPin() { if (faceOn()) return memPin; try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
-  window.dashPin = function () { return getPin(); }; // the terminal on Home sends this with its questions
   function setPin(p) { if (faceOn()) { memPin = p || ''; return; } try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) {} }
 
   async function api(path, opts) {

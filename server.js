@@ -28,8 +28,8 @@ const FILES = {
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/worldmap.js': ['worldmap.js', 'text/javascript; charset=utf-8'],
-  '/terminal.js': ['terminal.js', 'text/javascript; charset=utf-8'],
-  '/terminal.css': ['terminal.css', 'text/css; charset=utf-8'],
+  '/terminal-demo.js': ['terminal-demo.js', 'text/javascript; charset=utf-8'],
+  '/terminal-demo.css': ['terminal-demo.css', 'text/css; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'],
@@ -163,7 +163,7 @@ const push = new WebPush({
 const ctx = { push, hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'ask', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 

@@ -7,7 +7,7 @@
   var view = document.getElementById('view-system');
   if (!view) return;
 
-  var W = 360, H = 530; // design size; scaled to the panel width
+  var W = 360, H = 660; // design size; scaled to the panel width
 
   var ICON = {
     phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
@@ -25,18 +25,16 @@
 
   /* Blocks. cx/cy = center of the icon box, s = box size, cw = caption width, g = group (colors the icon), go = tab it opens. */
   var NODES = [
-    { id: 'phone',    cx: 40,  cy: 42,  s: 52, cw: 80,  g: 'in',   icon: 'phone',  name: 'This app', go: 'home' },
-    { id: 'claude',   cx: 40,  cy: 142, s: 52, cw: 80,  g: 'in',   icon: 'claude', name: 'Claude',   go: 'stats' },
-    { id: 'agents',   cx: 40,  cy: 242, s: 52, cw: 80,  g: 'in',   icon: 'agents', name: 'Agents',   go: 'projects' },
-    { id: 'watch',    cx: 40,  cy: 342, s: 52, cw: 80,  g: 'in',   icon: 'watch',  name: 'Watch',    go: 'stats' },
-    { id: 'shortcut', cx: 40,  cy: 442, s: 52, cw: 80,  g: 'in',   icon: 'bolt',   name: 'Shortcut', go: 'stats' },
-    { id: 'server',   cx: 146, cy: 242, s: 72, cw: 100, g: 'core', icon: 'server', name: 'Server',   go: 'stats' },
-    { id: 'hubspace', cx: 250, cy: 92,  s: 52, cw: 76,  g: 'out',  icon: 'home',   name: 'Hubspace', go: 'lights' },
-    { id: 'weather',  cx: 250, cy: 192, s: 52, cw: 76,  g: 'out',  icon: 'cloud',  name: 'Weather',  go: 'weather' },
-    { id: 'railway',  cx: 250, cy: 292, s: 52, cw: 76,  g: 'out',  icon: 'train',  name: 'Railway',  go: 'stats' },
-    { id: 'push',     cx: 250, cy: 392, s: 52, cw: 76,  g: 'out',  icon: 'bell',   name: 'Web Push', go: 'settings' },
-    { id: 'lights',   cx: 324, cy: 92,  s: 52, cw: 72,  g: 'out',  icon: 'bulb',   name: 'Lights',   go: 'lights' },
-    { id: 'alerts',   cx: 324, cy: 392, s: 52, cw: 72,  g: 'in',   icon: 'phone',  name: 'Phone',    go: 'settings' }
+    { id: 'phone',    cx: 48,  cy: 96,  s: 52, cw: 92, g: 'in',   icon: 'phone',  name: 'This app', go: 'home' },
+    { id: 'claude',   cx: 48,  cy: 216, s: 52, cw: 92, g: 'in',   icon: 'claude', name: 'Claude',   go: 'stats' },
+    { id: 'agents',   cx: 48,  cy: 336, s: 52, cw: 92, g: 'in',   icon: 'agents', name: 'Agents',   go: 'projects' },
+    { id: 'watch',    cx: 48,  cy: 456, s: 52, cw: 92, g: 'in',   icon: 'watch',  name: 'Watch',    go: 'stats' },
+    { id: 'shortcut', cx: 48,  cy: 576, s: 52, cw: 92, g: 'in',   icon: 'bolt',   name: 'Shortcut', go: 'stats' },
+    { id: 'server',   cx: 180, cy: 336, s: 68, cw: 100, g: 'core', icon: 'server', name: 'Server',   go: 'stats' },
+    { id: 'hubspace', cx: 312, cy: 156, s: 52, cw: 92, g: 'out',  icon: 'home',   name: 'Hubspace', go: 'lights' },
+    { id: 'weather',  cx: 312, cy: 276, s: 52, cw: 92, g: 'out',  icon: 'cloud',  name: 'Weather',  go: 'weather' },
+    { id: 'railway',  cx: 312, cy: 396, s: 52, cw: 92, g: 'out',  icon: 'train',  name: 'Railway',  go: 'stats' },
+    { id: 'push',     cx: 312, cy: 516, s: 52, cw: 92, g: 'out',  icon: 'bell',   name: 'Web Push', go: 'settings' }
   ];
   var EDGES = [
     { from: 'phone',    to: 'server' },
@@ -47,9 +45,7 @@
     { from: 'server',   to: 'hubspace' },
     { from: 'server',   to: 'weather' },
     { from: 'server',   to: 'railway' },
-    { from: 'server',   to: 'push' },
-    { from: 'hubspace', to: 'lights' },
-    { from: 'push',     to: 'alerts' }
+    { from: 'server',   to: 'push' }
   ];
   var byId = {};
   NODES.forEach(function (n) { byId[n.id] = n; });
@@ -91,7 +87,7 @@
       s.ping === 'off' ? 'off' : srv && srv.errors > 0 ? 'hot' : (s.ping || 'idle'),
       s.ping === 'off' ? 'No answer' : srv ? (srv.errors > 0 ? srv.errors + (srv.errors === 1 ? ' error' : ' errors') : 'Up ' + dur(srv.uptimeSec)) : s.ping ? s.pingMs + ' ms' : 'Checking…');
     if (locked) {
-      ['claude', 'agents', 'watch', 'shortcut', 'hubspace', 'weather', 'railway', 'push', 'lights', 'alerts'].forEach(function (id) { set(id, 'idle', 'Locked'); });
+      ['claude', 'agents', 'watch', 'shortcut', 'hubspace', 'weather', 'railway', 'push'].forEach(function (id) { set(id, 'idle', 'Locked'); });
       return r;
     }
     var u = s.usage, hot = Math.max(u.session, u.week) >= u.alertAt;
@@ -101,13 +97,12 @@
     set('watch', s.health && s.health.steps != null ? 'ok' : 'idle', s.health && s.health.steps != null ? s.health.steps.toLocaleString('en-US') + ' steps' : s.health ? 'No sync yet' : 'No data yet');
     set('shortcut', s.logTotal ? 'ok' : 'idle', s.logTotal ? s.logTotal + (s.logTotal === 1 ? ' entry' : ' entries') : 'None yet');
     var L = s.lights;
-    set('hubspace', !L.total ? 'idle' : L.reachable ? 'ok' : 'off', !L.total ? 'No lights yet' : L.reachable ? 'Signed in' : 'Unreachable');
-    set('lights', !L.total ? 'idle' : L.reachable < L.total ? 'lag' : 'ok', !L.total ? 'None found' : (L.reachable < L.total ? (L.total - L.reachable) + ' offline' : L.on + ' of ' + L.total + ' on'));
+    set('hubspace', !L.total ? 'idle' : !L.reachable ? 'off' : L.reachable < L.total ? 'lag' : 'ok',
+      !L.total ? 'No lights yet' : !L.reachable ? 'Unreachable' : L.reachable < L.total ? (L.total - L.reachable) + ' offline' : L.on + ' of ' + L.total + ' on');
     set('weather', s.weatherAt ? 'ok' : 'idle', s.weatherAt ? ago(s.weatherAt) : 'Not loaded');
     var rw = s.railway;
     set('railway', rw ? (rw.included && rw.used / rw.included * 100 >= u.alertAt ? 'hot' : 'ok') : 'idle', rw ? money(rw.used) + ' of $' + rw.included : 'No data yet');
-    set('push', s.push ? 'ok' : 'idle', s.push ? 'Phone subscribed' : 'Not turned on');
-    set('alerts', s.push ? 'ok' : 'idle', s.push ? 'Alerts on' : 'Alerts off');
+    set('push', s.push ? 'ok' : 'idle', s.push ? 'Alerts on' : 'Alerts off');
     return r;
   }
 
@@ -125,6 +120,11 @@
   canvas.style.height = H + 'px';
   var svg = svgEl('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'aria-hidden': 'true', class: 'sm-cables' });
   canvas.appendChild(svg);
+  [['Sources', 48], ['Server', 180], ['Services', 312]].forEach(function (c) {
+    var t = el('div', 'sm-col', c[0]);
+    t.style.left = (c[1] - 50) + 'px';
+    canvas.appendChild(t);
+  });
   world.appendChild(canvas);
   scroll.appendChild(world);
   panel.appendChild(scroll);
@@ -203,7 +203,8 @@
       var a = byId[e.from], b = byId[e.to];
       var bad = a.dot === 'off' || b.dot === 'off';
       var ok = live(a.dot) && live(b.dot);
-      var kind = a.dot === 'hot' || b.dot === 'hot' ? 'hot' : a.dot === 'lag' || b.dot === 'lag' ? 'lag' : 'ok';
+      var o = a.id === 'server' ? b : b.id === 'server' ? a : null;
+      var kind = o ? (o.dot === 'hot' ? 'hot' : o.dot === 'lag' ? 'lag' : 'ok') : 'ok';
       e.base.setAttribute('class', 'sm-cable ' + (bad ? 'bad' : ok ? 'live' : 'idle'));
       e.flow.setAttribute('class', 'sm-flow ' + (ok ? 'f-' + kind : 'none'));
     });

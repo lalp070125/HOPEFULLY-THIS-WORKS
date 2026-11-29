@@ -1,5 +1,5 @@
 /* The little robot on Home. Drawn as SVG, posed with classes: sit, jump, walk, climb, wave, hello. */
-#view-home { position: relative; }
+#view-home { position: relative; isolation: isolate; }
 .mascot {
   position: absolute; left: 0; top: 0; z-index: 4; width: 54px; height: 67.5px; padding: 0; border: 0; background: none;
   cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; will-change: transform;
@@ -98,3 +98,13 @@
   .mascot svg, .sit .mc-leg, .mc-led, .mc-eyes { animation: none; }
   .hello .mc-sq { animation: none; }
 }
+
+/* double tap: he tucks in, slips behind the widget, then peeks over the edge */
+.mascot.behind { z-index: -1; }
+.mascot.gone { visibility: hidden; }
+.tuck .mc-sq { transform: scale(0.9); }
+.tuck .mc-legs { transform: translateY(-9px) scaleY(0.72); }
+.tuck .mc-arm.l { transform: rotate(16deg); }
+.tuck .mc-arm.r { transform: rotate(-16deg); }
+.peek .mc-ln { transform-box: view-box; transform-origin: 60px 21px; animation: mc-ant 0.5s ease-in-out infinite alternate; }
+@keyframes mc-ant { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }

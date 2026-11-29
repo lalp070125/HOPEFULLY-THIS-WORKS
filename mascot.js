@@ -49,6 +49,8 @@
   var gen = 0;           // changes whenever his life loop must stop
   var busyUntil = 0;     // while greeting, he stays put
   var helloT = null, waveT = null;
+  var dy = 0;            // extra drop below his seat while he hides behind a widget
+  var wantHide = false, hiding = null, wake = false, lastTap = 0;
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -70,7 +72,7 @@
       if (r.width < 90 || r.height < 40) continue;
       if (r.top < BH + 16 || r.top > window.innerHeight - 130) continue;
       if (r.left < -4 || r.right > window.innerWidth + 4) continue;
-      out.push({ el: e, x: r.left - vr.left, w: r.width, top: r.top, left: r.left });
+      out.push({ el: e, x: r.left - vr.left, w: r.width, h: r.height, top: r.top, left: r.left });
     }
     out.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
     return out;
@@ -106,7 +108,7 @@
     cur.ty = r.top;
     var vr = view.getBoundingClientRect();
     pos.x = clamp(r.left - vr.left + cur.fx * r.width - BW / 2, -6, vr.width - BW + 6);
-    pos.y = r.top - vr.top - SEAT;
+    pos.y = r.top - vr.top - SEAT + dy;
     place();
     return true;
   }
@@ -147,7 +149,21 @@
     clearTimeout(helloT);
     helloT = setTimeout(function () { root.classList.remove('hello'); }, 2600);
   }
-  root.addEventListener('click', hello);
+  root.addEventListener('click', function () {
+    var now = Date.now();
+    if (hiding === 'peek') { wake = true; lastTap = 0; hello(); return; } // tap the peeking head: he pops out
+    if (hiding) return;
+    if (now - lastTap < 380) { // double tap: he ducks behind his widget
+      lastTap = 0;
+      wantHide = true;
+      clearTimeout(helloT);
+      root.classList.remove('hello');
+      busyUntil = 0;
+      return;
+    }
+    lastTap = now;
+    hello();
+  });
 
   /* movement: linear in x, with a bounce in y for jumps */
   function move(to, ms, arc, g) {
@@ -198,11 +214,70 @@
     pose('sit');
   }
 
+  function tweenDy(to, ms, g) {
+    return new Promise(function (done) {
+      var from = dy, t0 = performance.now();
+      function step(now) {
+        if (g !== gen) { done(); return; }
+        var k = Math.min(1, (now - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        dy = from + (to - from) * e;
+        follow();
+        if (k < 1) requestAnimationFrame(step); else done();
+      }
+      requestAnimationFrame(step);
+    });
+  }
+  function unhide() {
+    root.classList.remove('behind', 'tuck', 'peek', 'gone');
+    dy = 0; hiding = null; wake = false; wantHide = false;
+  }
+
+  /* double tap: he tucks in, slips down behind the widget and stays out of sight for a while,
+     then peeks over the edge (tap the head to bring him out) and climbs back up */
+  async function hideAway(g) {
+    wantHide = false;
+    clearTimeout(helloT);
+    root.classList.remove('hello', 'wave');
+    busyUntil = 0;
+    var h = cur && cur.el.isConnected ? cur.el.getBoundingClientRect().height : 0;
+    if (h < 80) { // too short to hide behind: hop onto a taller widget first
+      var opts = cands().filter(function (c) { return c.h >= 80 && (!cur || c.el !== cur.el); });
+      if (!opts.length) return;
+      opts.sort(function (a, b) { return Math.abs(a.top - cur.ty) - Math.abs(b.top - cur.ty); });
+      await jumpTo(opts[0], g);
+      if (g !== gen) return;
+    }
+    hiding = 'in';
+    pose('sit');
+    root.classList.add('tuck');
+    await sleep(200);
+    if (g !== gen) return;
+    root.classList.add('behind');
+    await tweenDy(SEAT + 6, 480, g);
+    if (g !== gen) return;
+    root.classList.add('gone');
+    var until = Date.now() + 18000 + Math.random() * 10000;
+    while (g === gen && Date.now() < until && !wake) { await sleep(300); if (!follow()) break; }
+    if (g !== gen) return;
+    hiding = 'peek';
+    root.classList.remove('gone');
+    root.classList.add('peek');
+    await tweenDy(22, 380, g);
+    var t1 = Date.now() + 3800;
+    while (g === gen && Date.now() < t1 && !wake) { await sleep(320); look(); follow(); }
+    if (g !== gen) return;
+    await tweenDy(0, 420, g);
+    unhide();
+    pose('sit');
+    wave(2000);
+  }
+
   async function sitFor(g) {
     pose('sit');
     var t0 = Date.now(), total = 4500 + Math.random() * 4500, waveAt = 1400 + Math.random() * 2600, waved = false, lookAt = 0;
     while (g === gen && Date.now() - t0 < total) {
       await sleep(250);
+      if (wantHide) return true;
       if (Date.now() < busyUntil) { t0 += 250; continue; }
       if (!follow()) return false;
       var el = Date.now() - t0;
@@ -226,6 +301,7 @@
       }
       var ok = await sitFor(g);
       if (g !== gen) return;
+      if (wantHide) { await hideAway(g); continue; }
       if (!ok || reduce) continue;
       list = cands();
       var vr = view.getBoundingClientRect(), mine = cur.ty;
@@ -242,12 +318,13 @@
   function start() {
     gen++;
     cur = null;
+    unhide();
     root.hidden = false;
     pose('sit');
     led();
     life(gen);
   }
-  function stop() { gen++; root.hidden = true; root.classList.remove('hello', 'wave'); }
+  function stop() { gen++; unhide(); root.hidden = true; root.classList.remove('hello', 'wave'); }
   function sync() { if (active()) { if (root.hidden) start(); } else if (!root.hidden) stop(); }
 
   new MutationObserver(sync).observe(view, { attributes: true, attributeFilter: ['class'] });

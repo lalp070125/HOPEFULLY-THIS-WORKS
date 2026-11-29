@@ -1,14 +1,13 @@
 'use strict';
 /* System page: an n8n-style map of how the dashboard connects, with live status.
-   Blocks are nodes, cables carry little moving dots when both ends are live. Tap a block to open its page.
+   Blocks are nodes (icon + caption), cables carry little moving dots when both ends are live.
+   The whole map is drawn on a fixed canvas and scaled to the screen width, so it always fits the phone. Tap a block to open its page.
    Live data comes from app.js through window.dashSnapshot(). */
 (function () {
   var view = document.getElementById('view-system');
   if (!view) return;
 
-  var W = 1218, H = 660;
-  var ZOOMS = [['Fit', 0], ['60%', 0.6], ['100%', 1]];
-  var ZOOM_KEY = 'claude-usage-map-zoom';
+  var W = 360, H = 530; // design size; scaled to the panel width
 
   var ICON = {
     phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
@@ -21,37 +20,36 @@
     bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
     cloud: '<path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 9.5a4.2 4.2 0 0 1 0 8.5z"/>',
     train: '<path d="M6 17V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10zM9 21l-1-4M15 21l1-4M9 10h6M4 17h16"/>',
-    bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>',
-    map: '<circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M7.2 12h3.3c2 0 2.500-6 6.300-6M10.500 12c2 0 2.500 6 6.300 6"/>'
+    bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/>'
   };
 
-  /* Blocks. g = which column group (colors the icon), go = the tab it opens. */
+  /* Blocks. cx/cy = center of the icon box, s = box size, cw = caption width, g = group (colors the icon), go = tab it opens. */
   var NODES = [
-    { id: 'phone',    x: 24,  y: 40,  w: 200, h: 84,  g: 'in',   icon: 'phone',  name: 'This app',    go: 'home' },
-    { id: 'claude',   x: 24,  y: 160, w: 200, h: 84,  g: 'in',   icon: 'claude', name: 'Claude',      go: 'stats' },
-    { id: 'agents',   x: 24,  y: 280, w: 200, h: 84,  g: 'in',   icon: 'agents', name: 'Agents',      go: 'projects' },
-    { id: 'watch',    x: 24,  y: 400, w: 200, h: 84,  g: 'in',   icon: 'watch',  name: 'Watch',       go: 'stats' },
-    { id: 'shortcut', x: 24,  y: 520, w: 200, h: 84,  g: 'in',   icon: 'bolt',   name: 'Shortcut',    go: 'stats' },
-    { id: 'server',   x: 344, y: 238, w: 224, h: 112, g: 'core', icon: 'server', name: 'Server',      go: 'stats', big: true },
-    { id: 'hubspace', x: 684, y: 80,  w: 200, h: 84,  g: 'out',  icon: 'home',   name: 'Hubspace',    go: 'lights' },
-    { id: 'weather',  x: 684, y: 200, w: 200, h: 84,  g: 'out',  icon: 'cloud',  name: 'Weather',     go: 'weather' },
-    { id: 'railway',  x: 684, y: 320, w: 200, h: 84,  g: 'out',  icon: 'train',  name: 'Railway',     go: 'stats' },
-    { id: 'push',     x: 684, y: 440, w: 200, h: 84,  g: 'out',  icon: 'bell',   name: 'Web Push',    go: 'settings' },
-    { id: 'lights',   x: 994, y: 80,  w: 200, h: 84,  g: 'out',  icon: 'bulb',   name: 'Lights',      go: 'lights' },
-    { id: 'alerts',   x: 994, y: 440, w: 200, h: 84,  g: 'in',   icon: 'phone',  name: 'Phone',       go: 'settings' }
+    { id: 'phone',    cx: 40,  cy: 42,  s: 52, cw: 80,  g: 'in',   icon: 'phone',  name: 'This app', go: 'home' },
+    { id: 'claude',   cx: 40,  cy: 142, s: 52, cw: 80,  g: 'in',   icon: 'claude', name: 'Claude',   go: 'stats' },
+    { id: 'agents',   cx: 40,  cy: 242, s: 52, cw: 80,  g: 'in',   icon: 'agents', name: 'Agents',   go: 'projects' },
+    { id: 'watch',    cx: 40,  cy: 342, s: 52, cw: 80,  g: 'in',   icon: 'watch',  name: 'Watch',    go: 'stats' },
+    { id: 'shortcut', cx: 40,  cy: 442, s: 52, cw: 80,  g: 'in',   icon: 'bolt',   name: 'Shortcut', go: 'stats' },
+    { id: 'server',   cx: 146, cy: 242, s: 72, cw: 100, g: 'core', icon: 'server', name: 'Server',   go: 'stats' },
+    { id: 'hubspace', cx: 250, cy: 92,  s: 52, cw: 76,  g: 'out',  icon: 'home',   name: 'Hubspace', go: 'lights' },
+    { id: 'weather',  cx: 250, cy: 192, s: 52, cw: 76,  g: 'out',  icon: 'cloud',  name: 'Weather',  go: 'weather' },
+    { id: 'railway',  cx: 250, cy: 292, s: 52, cw: 76,  g: 'out',  icon: 'train',  name: 'Railway',  go: 'stats' },
+    { id: 'push',     cx: 250, cy: 392, s: 52, cw: 76,  g: 'out',  icon: 'bell',   name: 'Web Push', go: 'settings' },
+    { id: 'lights',   cx: 324, cy: 92,  s: 52, cw: 72,  g: 'out',  icon: 'bulb',   name: 'Lights',   go: 'lights' },
+    { id: 'alerts',   cx: 324, cy: 392, s: 52, cw: 72,  g: 'in',   icon: 'phone',  name: 'Phone',    go: 'settings' }
   ];
   var EDGES = [
-    { from: 'phone',    to: 'server',   label: 'HTTPS' },
-    { from: 'claude',   to: 'server',   label: 'MCP' },
-    { from: 'agents',   to: 'server',   label: 'reports' },
-    { from: 'watch',    to: 'server',   label: 'sync' },
-    { from: 'shortcut', to: 'server',   label: 'log' },
-    { from: 'server',   to: 'hubspace', label: 'API' },
-    { from: 'server',   to: 'weather',  label: 'forecast' },
-    { from: 'server',   to: 'railway',  label: 'usage' },
-    { from: 'server',   to: 'push',     label: 'alerts' },
-    { from: 'hubspace', to: 'lights',   label: 'cloud' },
-    { from: 'push',     to: 'alerts',   label: 'notify' }
+    { from: 'phone',    to: 'server' },
+    { from: 'claude',   to: 'server' },
+    { from: 'agents',   to: 'server' },
+    { from: 'watch',    to: 'server' },
+    { from: 'shortcut', to: 'server' },
+    { from: 'server',   to: 'hubspace' },
+    { from: 'server',   to: 'weather' },
+    { from: 'server',   to: 'railway' },
+    { from: 'server',   to: 'push' },
+    { from: 'hubspace', to: 'lights' },
+    { from: 'push',     to: 'alerts' }
   ];
   var byId = {};
   NODES.forEach(function (n) { byId[n.id] = n; });
@@ -76,7 +74,7 @@
   }
   function ago(t) {
     var m = Math.floor((Date.now() - t) / 60000);
-    return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.floor(m / 60) + 'h ago';
+    return m < 1 ? 'Just now' : m < 60 ? m + 'm ago' : Math.floor(m / 60) + 'h ago';
   }
   function money(n) { return '$' + (n < 10 ? n.toFixed(2) : n.toFixed(1)); }
   function live(dot) { return dot === 'ok' || dot === 'lag' || dot === 'hot'; }
@@ -97,15 +95,15 @@
       return r;
     }
     var u = s.usage, hot = Math.max(u.session, u.week) >= u.alertAt;
-    set('claude', hot ? 'hot' : 'ok', u.session + '% · week ' + u.week + '%');
+    set('claude', hot ? 'hot' : 'ok', u.session + '% · ' + u.week + '%');
     var a = s.agents;
-    set('agents', a.waiting > 0 ? 'lag' : a.working > 0 ? 'ok' : 'idle', a.total ? a.working + ' working' + (a.waiting ? ' · ' + a.waiting + ' waiting' : '') : 'None yet');
-    set('watch', s.health && s.health.steps != null ? 'ok' : 'idle', s.health && s.health.steps != null ? s.health.steps.toLocaleString('en-US') + ' steps' : s.health ? 'Waiting for sync' : 'No data yet');
+    set('agents', a.waiting > 0 ? 'lag' : a.working > 0 ? 'ok' : 'idle', a.total ? (a.waiting ? a.waiting + ' waiting' : a.working + ' working') : 'None yet');
+    set('watch', s.health && s.health.steps != null ? 'ok' : 'idle', s.health && s.health.steps != null ? s.health.steps.toLocaleString('en-US') + ' steps' : s.health ? 'No sync yet' : 'No data yet');
     set('shortcut', s.logTotal ? 'ok' : 'idle', s.logTotal ? s.logTotal + (s.logTotal === 1 ? ' entry' : ' entries') : 'None yet');
     var L = s.lights;
     set('hubspace', !L.total ? 'idle' : L.reachable ? 'ok' : 'off', !L.total ? 'No lights yet' : L.reachable ? 'Signed in' : 'Unreachable');
-    set('lights', !L.total ? 'idle' : L.reachable < L.total ? 'lag' : 'ok', !L.total ? 'None found' : L.on + ' of ' + L.total + ' on' + (L.reachable < L.total ? ' · ' + (L.total - L.reachable) + ' offline' : ''));
-    set('weather', s.weatherAt ? 'ok' : 'idle', s.weatherAt ? 'Updated ' + ago(s.weatherAt) : 'Not loaded');
+    set('lights', !L.total ? 'idle' : L.reachable < L.total ? 'lag' : 'ok', !L.total ? 'None found' : (L.reachable < L.total ? (L.total - L.reachable) + ' offline' : L.on + ' of ' + L.total + ' on'));
+    set('weather', s.weatherAt ? 'ok' : 'idle', s.weatherAt ? ago(s.weatherAt) : 'Not loaded');
     var rw = s.railway;
     set('railway', rw ? (rw.included && rw.used / rw.included * 100 >= u.alertAt ? 'hot' : 'ok') : 'idle', rw ? money(rw.used) + ' of $' + rw.included : 'No data yet');
     set('push', s.push ? 'ok' : 'idle', s.push ? 'Phone subscribed' : 'Not turned on');
@@ -114,15 +112,8 @@
   }
 
   /* ---------- build the page ---------- */
-  var zoom = 0.6;
-  try { var z = parseFloat(localStorage.getItem(ZOOM_KEY)); if (z === 0 || z === 0.6 || z === 1) zoom = z; } catch (e) {}
-
   view.appendChild(el('h1', 'title', 'System'));
   view.appendChild(el('div', 'pj-sub', 'Live map. Tap a block to open it.'));
-  var top = el('div', 'sm-top');
-  var zoomBox = el('div', 'wx-units');
-  top.appendChild(zoomBox);
-  view.appendChild(top);
 
   var panel = el('div', 'sm-panel');
   var scroll = el('div', 'sm-scroll');
@@ -150,59 +141,52 @@
   var stamp = el('div', 'pj-sub sm-stamp');
   view.appendChild(stamp);
 
-  // cables first (so blocks sit on top), then ports, blocks and labels
+  // cables first (so blocks sit on top), then blocks
   EDGES.forEach(function (e) {
     var a = byId[e.from], b = byId[e.to];
-    var x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
-    var dx = Math.max(70, Math.abs(x2 - x1) * 0.5);
+    var x1 = a.cx + a.s / 2, y1 = a.cy, x2 = b.cx - b.s / 2, y2 = b.cy;
+    var dx = Math.max(24, (x2 - x1) * 0.5);
     var d = 'M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2;
     e.base = svgEl('path', { d: d, class: 'sm-cable idle' });
     e.flow = svgEl('path', { d: d, class: 'sm-flow none' });
     svg.appendChild(e.base);
     svg.appendChild(e.flow);
-    var lab = el('span', 'sm-label', e.label);
-    lab.style.left = ((x1 + 3 * (x1 + dx) + 3 * (x2 - dx) + x2) / 8) + 'px';
-    lab.style.top = ((y1 + y2) / 2) + 'px';
-    canvas.appendChild(lab);
   });
   NODES.forEach(function (n) {
-    var b = el('button', 'sm-node g-' + n.g + (n.big ? ' big' : ''));
+    var b = el('button', 'sm-node g-' + n.g);
     b.type = 'button';
-    b.style.left = n.x + 'px'; b.style.top = n.y + 'px'; b.style.width = n.w + 'px'; b.style.height = n.h + 'px';
-    b.appendChild(el('span', 'sm-port l'));
-    b.appendChild(el('span', 'sm-port r'));
+    b.setAttribute('aria-label', n.name);
+    b.style.left = (n.cx - n.cw / 2) + 'px';
+    b.style.top = (n.cy - n.s / 2) + 'px';
+    b.style.width = n.cw + 'px';
+    var box = el('span', 'sm-box');
+    box.style.width = n.s + 'px'; box.style.height = n.s + 'px';
+    box.appendChild(el('span', 'sm-port l'));
+    box.appendChild(el('span', 'sm-port r'));
     n.dotEl = el('i', 'sm-dot idle');
-    b.appendChild(n.dotEl);
+    box.appendChild(n.dotEl);
     var ic = el('span', 'sm-ic');
     ic.appendChild(icon(n.icon));
-    b.appendChild(ic);
-    var tx = el('span', 'sm-tx');
-    tx.appendChild(el('b', 'sm-nm', n.name));
+    box.appendChild(ic);
+    b.appendChild(box);
+    var cap = el('span', 'sm-cap');
+    cap.appendChild(el('b', 'sm-nm', n.name));
     n.subEl = el('span', 'sm-sb', '');
-    tx.appendChild(n.subEl);
-    b.appendChild(tx);
+    cap.appendChild(n.subEl);
+    b.appendChild(cap);
     b.addEventListener('click', function () { goTab(n.go); });
     n.el = b;
     canvas.appendChild(b);
   });
 
-  /* ---------- zoom ---------- */
-  function setZoom(z) {
-    zoom = z;
-    try { localStorage.setItem(ZOOM_KEY, String(z)); } catch (e) {}
-    var s = z || Math.min(1, Math.max(0.2, (scroll.clientWidth || 346) / W));
+  /* ---------- fit to the screen width ---------- */
+  function fit() {
+    var w = scroll.clientWidth || (window.innerWidth - 44);
+    var s = Math.max(0.5, Math.min(1.5, w / W));
     world.style.width = Math.round(W * s) + 'px';
     world.style.height = Math.round(H * s) + 'px';
     canvas.style.transform = 'scale(' + s + ')';
-    scroll.style.height = Math.round(Math.min(Math.max(H * s, 180), 560)) + 'px';
-    Array.prototype.forEach.call(zoomBox.children, function (c, i) { c.classList.toggle('on', ZOOMS[i][1] === z); });
   }
-  ZOOMS.forEach(function (zv) {
-    var c = el('button', 'wx-chip', zv[0]);
-    c.type = 'button';
-    c.addEventListener('click', function () { setZoom(zv[1]); });
-    zoomBox.appendChild(c);
-  });
 
   /* ---------- live status ---------- */
   function update() {
@@ -227,12 +211,13 @@
   }
 
   function open() {
-    setZoom(zoom);
+    fit();
     update();
     if (window.dashRefresh) window.dashRefresh();
   }
   var tab = document.querySelector('.tab[data-view="system"]');
   if (tab) tab.addEventListener('click', open);
+  window.addEventListener('resize', fit);
 
   var tick = 0;
   setInterval(function () {
@@ -241,6 +226,6 @@
     if (++tick % 8 === 0 && window.dashRefresh) window.dashRefresh(); // about every 16 seconds
   }, 2000);
 
-  setZoom(zoom);
+  fit();
   update();
 })();

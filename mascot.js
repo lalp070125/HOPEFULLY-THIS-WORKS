@@ -49,12 +49,20 @@
   var gen = 0;           // changes whenever his life loop must stop
   var busyUntil = 0;     // while greeting, he stays put
   var helloT = null, waveT = null;
+  var KEY = 'claude-usage-buddy'; // 'hidden' when he was sent to hide
+  function saved() { try { return localStorage.getItem(KEY) === 'hidden'; } catch (e) { return false; } }
+  function save(on) { try { if (on) localStorage.setItem(KEY, 'hidden'); else localStorage.removeItem(KEY); } catch (e) {} }
   var dy = 0;            // extra drop below his seat while he hides behind a widget
   var wantHide = false, hiding = null, wake = false, lastTap = 0;
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-  function place() { root.style.transform = 'translate3d(' + pos.x.toFixed(1) + 'px,' + pos.y.toFixed(1) + 'px,0)'; }
+  function place() {
+    root.style.transform = 'translate3d(' + pos.x.toFixed(1) + 'px,' + pos.y.toFixed(1) + 'px,0)';
+    // while he hides, cut him off at the widget's top edge, so he looks like he is behind it (and stays tappable)
+    if (dy > 0.5) root.style.clipPath = 'inset(0 0 ' + (BH - clamp(SEAT - dy, 0, BH)).toFixed(1) + 'px 0)';
+    else if (root.style.clipPath) root.style.clipPath = '';
+  }
   function pose(p) {
     root.classList.remove('sit', 'jump', 'climb', 'walk');
     root.classList.add(p);
@@ -89,6 +97,7 @@
     var s = seatFor(c, fx);
     pos.x = s.x; pos.y = s.y;
     place();
+    if (!hiding) root.classList.remove('gone');
   }
 
   /* Keep him on his widget while the page re-draws or scrolls. Returns false if he lost his seat. */
@@ -230,42 +239,62 @@
   function unhide() {
     root.classList.remove('behind', 'tuck', 'peek', 'gone');
     dy = 0; hiding = null; wake = false; wantHide = false;
+    root.style.clipPath = '';
   }
 
-  /* double tap: he tucks in, slips down behind the widget and stays out of sight for a while,
-     then peeks over the edge (tap the head to bring him out) and climbs back up */
-  async function hideAway(g) {
+  /* double tap: he tucks in and slips down behind the widget, and he stays hidden, also the next time
+     you open the app. Every half minute or so he peeks over the edge; tap his head to bring him back. */
+  async function hideAway(g, instant) {
     wantHide = false;
     clearTimeout(helloT);
     root.classList.remove('hello', 'wave');
     busyUntil = 0;
-    var h = cur && cur.el.isConnected ? cur.el.getBoundingClientRect().height : 0;
-    if (h < 80) { // too short to hide behind: hop onto a taller widget first
-      var opts = cands().filter(function (c) { return c.h >= 80 && (!cur || c.el !== cur.el); });
-      if (!opts.length) return;
-      opts.sort(function (a, b) { return Math.abs(a.top - cur.ty) - Math.abs(b.top - cur.ty); });
-      await jumpTo(opts[0], g);
-      if (g !== gen) return;
+    if (!instant) {
+      var h = cur && cur.el.isConnected ? cur.el.getBoundingClientRect().height : 0;
+      if (h < 80) { // too short to hide behind: hop onto a taller widget first
+        var opts = cands().filter(function (c) { return c.h >= 80 && (!cur || c.el !== cur.el); });
+        if (!opts.length) return;
+        opts.sort(function (a, b) { return Math.abs(a.top - cur.ty) - Math.abs(b.top - cur.ty); });
+        await jumpTo(opts[0], g);
+        if (g !== gen) return;
+      }
     }
+    save(true);
     hiding = 'in';
     pose('sit');
     root.classList.add('tuck');
-    await sleep(200);
+    if (instant) {
+      root.classList.add('behind', 'gone');
+      dy = SEAT + 6;
+      follow();
+    } else {
+      await sleep(200);
+      if (g !== gen) return;
+      root.classList.add('behind');
+      await tweenDy(SEAT + 6, 480, g);
+      if (g !== gen) return;
+      root.classList.add('gone');
+    }
+    while (g === gen && !wake) {
+      var until = Date.now() + 25000 + Math.random() * 15000;
+      while (g === gen && Date.now() < until && !wake) { await sleep(300); follow(); }
+      if (g !== gen) return;
+      if (wake || !follow()) continue; // lost his widget or it is off screen: skip this peek
+      hiding = 'peek';
+      root.classList.remove('gone');
+      root.classList.add('peek');
+      await tweenDy(22, 380, g);
+      var t1 = Date.now() + 4200;
+      while (g === gen && Date.now() < t1 && !wake) { await sleep(320); look(); follow(); }
+      if (g !== gen) return;
+      if (wake) break;
+      await tweenDy(SEAT + 6, 380, g);
+      root.classList.remove('peek');
+      root.classList.add('gone');
+      hiding = 'in';
+    }
     if (g !== gen) return;
-    root.classList.add('behind');
-    await tweenDy(SEAT + 6, 480, g);
-    if (g !== gen) return;
-    root.classList.add('gone');
-    var until = Date.now() + 18000 + Math.random() * 10000;
-    while (g === gen && Date.now() < until && !wake) { await sleep(300); if (!follow()) break; }
-    if (g !== gen) return;
-    hiding = 'peek';
-    root.classList.remove('gone');
-    root.classList.add('peek');
-    await tweenDy(22, 380, g);
-    var t1 = Date.now() + 3800;
-    while (g === gen && Date.now() < t1 && !wake) { await sleep(320); look(); follow(); }
-    if (g !== gen) return;
+    save(false);
     await tweenDy(0, 420, g);
     unhide();
     pose('sit');
@@ -294,11 +323,15 @@
       var list = cands();
       if (!list.length) { await sleep(700); continue; }
       if (!cur || !follow()) { // first time, or he lost his seat: pop onto a widget near the top
-        var pick = list[Math.floor(Math.random() * Math.min(2, list.length))];
+        var hide = saved(), pool = hide ? list.filter(function (c) { return c.h >= 80; }) : list;
+        if (!pool.length) { await sleep(700); continue; } // sent to hide: wait for a widget tall enough
+        var pick = pool[Math.floor(Math.random() * Math.min(2, pool.length))];
         sit(pick, 0.3 + Math.random() * 0.4);
+        if (hide) { await hideAway(g, true); continue; }
         pose('sit');
         root.classList.remove('pop'); void root.offsetWidth; root.classList.add('pop');
       }
+      if (wantHide) { await hideAway(g); continue; }
       var ok = await sitFor(g);
       if (g !== gen) return;
       if (wantHide) { await hideAway(g); continue; }
@@ -319,6 +352,7 @@
     gen++;
     cur = null;
     unhide();
+    root.classList.add('gone');
     root.hidden = false;
     pose('sit');
     led();

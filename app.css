@@ -15,9 +15,9 @@
   --stripes: rgba(20,33,26,0.30);
   --card-text: #14211a;
   --card-muted: rgba(20,33,26,0.62);
-  --glass: rgba(255,255,255,0.42);
+  --glass: rgba(255,255,255,0.24);
   --glass-ink: #151515;
-  --glass-ind: rgba(255,255,255,0.82);
+  --glass-ind: rgba(255,255,255,0.55);
   --badge: #ff3b30;
   --bar-b: max(12px, calc(env(safe-area-inset-bottom, 0px) - 8px)); /* gap under the tab bar */
   --font: 'Urbanist', 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -37,12 +37,12 @@
     --stripes: rgba(255,255,255,0.22);
     --card-text: #f5f5f7;
     --card-muted: rgba(245,245,247,0.66);
-    --glass: rgba(20,22,24,0.58);
+    --glass: rgba(20,22,24,0.22);
     --glass-ink: #f5f5f7;
-    --glass-ind: rgba(255,255,255,0.30);
+    --glass-ind: rgba(255,255,255,0.16);
   }
 }
-html.lights-active { --glass: rgba(20,22,24,0.58); --glass-ink: #f5f5f7; --glass-ind: rgba(255,255,255,0.30); }
+html.lights-active { --glass: rgba(20,22,24,0.22); --glass-ink: #f5f5f7; --glass-ind: rgba(255,255,255,0.16); }
 
 * { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; background: var(--page); }
@@ -223,7 +223,7 @@ html.lights-active .sbfade { display: none !important; }
     linear-gradient(#171a21, #0a0b0e); }
 .lv .msg { background: rgba(255,255,255,0.10); color: #fff; }
 .lv .msg .btn.solid { background: #fff; color: #111; }
-.glass { background: rgba(255,255,255,0.09); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); }
+.glass { background: rgba(255,255,255,0.05); -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.10), inset 0 1px 1px rgba(255,255,255,0.18); }
 
 .lv-top { display: flex; align-items: center; gap: 10px; padding: 8px 18px 0; }
 .lv-circle { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
@@ -289,9 +289,9 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
   bottom: var(--bar-b);
   width: min(376px, calc(100vw - 24px)); height: 70px;
   border-radius: 999px; background: var(--glass);
-  -webkit-backdrop-filter: blur(26px) saturate(190%); backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(14px) saturate(190%); backdrop-filter: blur(14px) saturate(190%);
   border: 0;
-  box-shadow: inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -1px 1px rgba(255,255,255,0.14), 0 10px 30px rgba(0,0,0,0.16);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22), inset 0 1px 1px rgba(255,255,255,0.65), inset 0 -1px 1px rgba(255,255,255,0.18), 0 10px 30px rgba(0,0,0,0.14);
   padding: 0; overflow: hidden;
 }
 .tabscroll { width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; border-radius: inherit; }
@@ -302,7 +302,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 .tabdots { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: none; z-index: 2; }
 .tabdots i { width: 4px; height: 4px; border-radius: 50%; background: var(--glass-ink); opacity: 0.3; }
 .tabdots i.on { opacity: 0.85; }
-.ind { position: absolute; left: 0; top: 0; width: 62px; height: 62px; border-radius: 50%; background: var(--glass-ind); box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), inset 0 -1px 2px rgba(255,255,255,0.25), 0 3px 12px rgba(0,0,0,0.18); -webkit-backdrop-filter: blur(8px) brightness(1.12); backdrop-filter: blur(8px) brightness(1.12); z-index: 0; transition: transform 200ms ease; }
+.ind { position: absolute; left: 0; top: 0; width: 62px; height: 62px; border-radius: 50%; background: var(--glass-ind); box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), inset 0 -1px 2px rgba(255,255,255,0.25), 0 3px 12px rgba(0,0,0,0.18); -webkit-backdrop-filter: blur(4px) brightness(1.18); backdrop-filter: blur(4px) brightness(1.18); z-index: 0; transition: transform 200ms ease; }
 .ind.no-anim { transition: none; }
 .tab { position: relative; z-index: 1; width: 62px; height: 62px; border-radius: 50%; background: transparent; color: var(--glass-ink); display: grid; place-items: center; transition: background 200ms, color 200ms; }
 .tab.active { background: transparent; color: var(--glass-ink); }
@@ -510,10 +510,10 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 34
 
 /* Dark glass tab bar: darker tint, softer highlights, clearer selected circle */
 @media (prefers-color-scheme: dark) {
-  .tabbar { box-shadow: inset 0 1px 1px rgba(255,255,255,0.20), inset 0 -1px 1px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.5); }
+  .tabbar { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12), inset 0 1px 1px rgba(255,255,255,0.28), inset 0 -1px 1px rgba(255,255,255,0.08), 0 10px 30px rgba(0,0,0,0.4); }
   .ind { box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(255,255,255,0.10), 0 3px 12px rgba(0,0,0,0.35); }
 }
-html.lights-active .tabbar { box-shadow: inset 0 1px 1px rgba(255,255,255,0.20), inset 0 -1px 1px rgba(255,255,255,0.05), 0 10px 30px rgba(0,0,0,0.5); }
+html.lights-active .tabbar { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12), inset 0 1px 1px rgba(255,255,255,0.28), inset 0 -1px 1px rgba(255,255,255,0.08), 0 10px 30px rgba(0,0,0,0.4); }
 html.lights-active .ind { box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -1px 2px rgba(255,255,255,0.10), 0 3px 12px rgba(0,0,0,0.35); }
 
 /* Dotted glow: soft dark fade behind the text so labels stay readable */

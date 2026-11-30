@@ -70,6 +70,24 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'list_tasks',
+    description: 'Read the "Tasks for Claude" list the user keeps on the System page of their dashboard (things they left from their phone for you to do). Call it when the user asks to check their dashboard tasks or what is waiting for you. Open and working tasks come first.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'update_task',
+    description: 'Change a task from the "Tasks for Claude" list: mark it working or done and leave a short note for the user (what you did, or what you need). Pass the id from list_tasks, or a few words from the task text. Mark done only when it is really finished.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task: { type: 'string', description: 'Task id from list_tasks, or words from its text' },
+        status: { type: 'string', enum: ['working', 'done', 'open'], description: 'New status' },
+        note: { type: 'string', description: 'Short note the user will see under the task (max 300 chars)' },
+      },
+      required: ['task'],
+    },
+  },
+  {
     name: 'get_health',
     description: 'Read the user\'s Apple Watch / Apple Health numbers synced to the dashboard: steps, active calories, exercise minutes, resting/average/last heart rate, sleep hours, workouts. Returns the last 14 days, newest first.',
     inputSchema: { type: 'object', properties: {} },
@@ -139,6 +157,14 @@ async function handle(msg, deps) {
         if (p.name === 'list_cars') {
           return ok(text(deps.cars.snapshot()));
         }
+        if (p.name === 'list_tasks') {
+          return ok(text({ tasks: deps.tasks.list().map((t) => ({ id: t.id, text: t.text, status: t.status, note: t.note, from: t.from, createdAt: new Date(t.createdAt).toISOString() })), open: deps.tasks.openCount() }));
+        }
+        if (p.name === 'update_task') {
+          if (!a.task || typeof a.task !== 'string') return ok(text('task is required (id or words from the text)', true));
+          const t = deps.tasks.update(a.task, { status: a.status, note: a.note });
+          return ok(text('Task "' + t.text.slice(0, 60) + '" is now ' + t.status + '.'));
+        }
         if (p.name === 'get_health') {
           return ok(text({ today: deps.health.today(), days: deps.health.list(14) }));
         }
@@ -147,7 +173,7 @@ async function handle(msg, deps) {
         }
         if (p.name === 'get_dashboard') {
           const lights = await deps.getLights();
-          return ok(text({ lights, ...deps.snapshot() }));
+          return ok(text({ lights, openTasks: deps.tasks.openCount(), ...deps.snapshot() }));
         }
         if (p.name === 'set_light') {
           if (!a.id || typeof a.id !== 'string') return ok(text('id is required', true));

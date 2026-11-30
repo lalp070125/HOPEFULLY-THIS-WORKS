@@ -14,6 +14,7 @@ const { UsageStore } = require('./usagestore');
 const { HealthStore } = require('./healthstore');
 const { AgentStore } = require('./agentstore');
 const { CarStore } = require('./carstore');
+const { TaskStore } = require('./taskstore');
 const { WebPush } = require('./webpush');
 const { Alerts } = require('./alerts');
 const { Backups } = require('./backups');
@@ -37,6 +38,8 @@ const FILES = {
   '/homeedit.css': ['homeedit.css', 'text/css; charset=utf-8'],
   '/livefeed.js': ['livefeed.js', 'text/javascript; charset=utf-8'],
   '/livefeed.css': ['livefeed.css', 'text/css; charset=utf-8'],
+  '/syspage.js': ['syspage.js', 'text/javascript; charset=utf-8'],
+  '/syspage.css': ['syspage.css', 'text/css; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'],
@@ -81,6 +84,7 @@ const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'cl
 
 const agents = new AgentStore({ file: path.join(path.dirname(sessionFile), 'agents.json') });
 const cars = new CarStore({ file: path.join(path.dirname(sessionFile), 'cars.json') });
+const tasks = new TaskStore({ file: path.join(path.dirname(sessionFile), 'tasks.json') });
 cars.start();
 const rawRate = cars.refreshRate.bind(cars);
 cars.refreshRate = async (force) => { // log it only when a new rate really came in
@@ -99,7 +103,7 @@ const backups = new Backups({
     'claude-log.json': () => claudeLog.reload(),
     'claude-usage.json': () => usageStore.reload(),
     'health.json': () => healthStore.reload(),
-    'cars.json': () => cars.reload(),
+    'cars.json': () => cars.reload(), 'tasks.json': () => tasks.reload(),
   },
 });
 const rawSnap = backups.snapshot.bind(backups);
@@ -182,10 +186,10 @@ const push = new WebPush({
   file: path.join(path.dirname(sessionFile), 'push.json'),
   subject: process.env.VAPID_SUBJECT || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'mailto:owner@localhost'),
 });
-const ctx = { push, hs, live, activity, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, cars, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { push, hs, live, activity, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, cars, tasks, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 

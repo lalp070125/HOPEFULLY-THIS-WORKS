@@ -7,20 +7,21 @@ module.exports = (ctx) => async (req, res) => {
   if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }); return res.end(); }
   const body = await readJson(req, 50000);
   if (!body) return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
-  const { hs, metrics, railway, usageStore, healthStore, claudeLog, weather, agents, cars, activity } = ctx;
+  const { hs, metrics, railway, usageStore, healthStore, claudeLog, weather, agents, cars, tasks, activity } = ctx;
   const deps = {
     log: claudeLog,
     usage: usageStore,
     health: healthStore,
     agents,
     cars,
+    tasks,
     weather: () => weather.get(false),
     getLights: async () => (await hs.lights(false)),
     setLight: (id, patch) => hs.setLight(id, patch),
     snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors }),
   };
   // Everything Claude does through the connector shows up in the app's terminal
-  const label = (name, a) => { const who = a && typeof a === 'object' ? (a.name || a.title || a.id || a.agent || '') : ''; return who ? name + ' \u00b7 ' + String(who).slice(0, 50) : name; };
+  const label = (name, a) => { const who = a && typeof a === 'object' ? (a.name || a.title || a.task || a.id || a.agent || '') : ''; return who ? name + ' \u00b7 ' + String(who).slice(0, 50) : name; };
   const one = async (m) => {
     if (!m || typeof m !== 'object') return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } };
     if (m.method === 'initialize') activity.log('claude', 'connector connected');

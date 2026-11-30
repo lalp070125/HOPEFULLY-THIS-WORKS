@@ -2570,6 +2570,7 @@
   window.dashPull = function () { // something changed on the server (for example Claude updated a car): reload what Home shows
     if (!getPin() || (faceOn() && !memPin)) return;
     loadCars(true); loadAgents(); refreshQuick();
+    if (window.dashSysRefresh) window.dashSysRefresh();
   };
   window.dashRefresh = function () { // reloads what Home shows
     if (!getPin() || (faceOn() && !memPin)) return;

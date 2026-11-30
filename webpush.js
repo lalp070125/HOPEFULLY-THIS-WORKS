@@ -13,6 +13,7 @@ const https = require('https');
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const PUSH_HOSTS = ['push.apple.com', 'googleapis.com', 'mozilla.com', 'windows.com']; // where phones' push services live
 const MAX_SUBS = 5;
+const ALERT_KEYS = ['heat', 'railway', 'claude', 'lights', 'hubspace', 'errors', 'cars']; // each can be switched off in Settings
 
 class WebPush {
   /* opts: file, subject (https URL or mailto:), allowAny (tests only: any endpoint, http allowed) */
@@ -22,6 +23,7 @@ class WebPush {
     this.allowAny = !!opts.allowAny;
     this.data = { vapid: null, subs: [], prefs: { heatC: 40, units: 'c' }, sent: {} };
     try { const j = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (j && typeof j === 'object') Object.assign(this.data, j); } catch (e) { /* first run */ }
+    this.data.prefs.alerts = Object.assign(Object.fromEntries(ALERT_KEYS.map((k) => [k, true])), this.data.prefs.alerts || {});
     if (!this.data.vapid) {
       const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
       this.data.vapid = privateKey.export({ format: 'jwk' });
@@ -40,8 +42,11 @@ class WebPush {
   setPrefs(p) {
     if (p && typeof p.heatC === 'number' && isFinite(p.heatC)) this.data.prefs.heatC = Math.max(20, Math.min(60, p.heatC));
     if (p && (p.units === 'c' || p.units === 'f')) this.data.prefs.units = p.units;
+    if (p && p.alerts && typeof p.alerts === 'object') ALERT_KEYS.forEach((k) => { if (typeof p.alerts[k] === 'boolean') this.data.prefs.alerts[k] = p.alerts[k]; });
     this._save();
   }
+  /* is this kind of alert switched on? (on unless turned off) */
+  on(kind) { return this.data.prefs.alerts[kind] !== false; }
 
   _okEndpoint(u) {
     try {

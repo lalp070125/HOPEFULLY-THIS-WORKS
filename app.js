@@ -329,6 +329,7 @@
   function dismiss() {
     if (promptResolve) finishPrompt(null);
     else if ($('widgetSheet').classList.contains('open')) closeWidgets();
+    else if ($('carSheet').classList.contains('open')) closeCars();
     else if ($('settingsSheet').classList.contains('open')) closeSettings();
     else closeSheet();
   }
@@ -1220,6 +1221,122 @@
   }
   setInterval(function () { if (!document.hidden && $('view-projects').classList.contains('active')) loadAgents(); }, 15000);
 
+  // ---------- BajaMotors: cars in the pipeline (updated by telling Claude; the app only shows them) ----------
+  var carsData = null, carsAt = 0, CUR_KEY = 'claude-usage-cur';
+  var BM_STAGES = [['repairing', 'Repairing', '#ff8a5c'], ['listed', 'For sale', '#ffcc1a'], ['bought', 'Bought', '#a7d9f3'], ['watching', 'Watching', '#9a9a9f'], ['sold', 'Sold', '#2fd158']];
+  function curNow() { try { return localStorage.getItem(CUR_KEY) === 'MXN' ? 'MXN' : 'USD'; } catch (e) { return 'USD'; } }
+  function curSet(c) { try { localStorage.setItem(CUR_KEY, c); } catch (e) {} }
+  function bmRate() { return carsData && carsData.rate && carsData.rate.mxnPerUsd > 0 ? carsData.rate.mxnPerUsd : 18; }
+  function bmMoney(usd, signed, short) {
+    var mx = curNow() === 'MXN', v = (usd || 0) * (mx ? bmRate() : 1), n = Math.round(Math.abs(v));
+    var txt = short && n >= 10000 ? (Math.round(n / 100) / 10) + 'k' : n.toLocaleString('en-US');
+    return (n && v < 0 ? '-' : signed && n ? '+' : '') + (mx ? 'MX$' : '$') + txt;
+  }
+  function bmTotals() {
+    var cars = carsData ? carsData.cars : [], out = 0, inn = 0;
+    cars.forEach(function (c) { if (c.stage !== 'watching') out += c.costUsd || 0; if (c.stage === 'sold') inn += c.soldUsd || 0; });
+    return { out: out, inn: inn, total: cars.length };
+  }
+  function bmSwitch(compact) {
+    if (compact) { // one small button on the Home tile: shows the current currency, tap flips it
+      var one = el('button', 'bm-flip', curNow() + ' \u21c4'); one.type = 'button'; one.setAttribute('aria-label', 'Switch currency, now ' + curNow());
+      one.addEventListener('click', function (e) { e.stopPropagation(); curSet(curNow() === 'USD' ? 'MXN' : 'USD'); renderQuick(); if ($('carSheet').classList.contains('open')) carsRender(); });
+      return one;
+    }
+    var w = el('div', 'bm-cur'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'Currency');
+    ['USD', 'MXN'].forEach(function (c) {
+      var b = el('button', curNow() === c ? 'on' : '', c); b.type = 'button';
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (curNow() === c) return;
+        curSet(c); renderQuick(); if ($('carSheet').classList.contains('open')) carsRender();
+      });
+      w.appendChild(b);
+    });
+    return w;
+  }
+  function carsRender() {
+    var body = $('carBody'), d = carsData;
+    if (!body) return;
+    body.textContent = '';
+    var head = $('carCurBox'); head.textContent = ''; head.appendChild(bmSwitch());
+    if (!d || !d.cars.length) {
+      body.appendChild(el('div', 'ag-empty', getPin() ? 'No cars yet. Tell Claude, for example: "I bought a 2018 Honda Civic for $4,200." It will add it here.' : 'Enter your PIN on the Lights tab to see your cars.'));
+    } else {
+      var t = bmTotals(), s = d.summary;
+      var stats = el('div', 'bm-stats');
+      [['Money out', bmMoney(t.out), ''], ['Money in', bmMoney(t.inn), ''], ['Profit', bmMoney(s.realizedUsd, true), s.realizedUsd < 0 ? 'neg' : s.realizedUsd > 0 ? 'pos' : '']].forEach(function (x) {
+        var b = el('div', 'bm-stat ' + x[2]); b.appendChild(el('span', 'bm-sl', x[0])); b.appendChild(el('b', '', x[1])); stats.appendChild(b);
+      });
+      body.appendChild(stats);
+      if (s.active && s.expectedUsd) body.appendChild(el('div', 'bm-exp', 'If the ' + s.active + ' car' + (s.active > 1 ? 's' : '') + ' in progress sell' + (s.active > 1 ? '' : 's') + ' at asking: ' + bmMoney(s.expectedUsd, true)));
+      BM_STAGES.forEach(function (g) {
+        var rows = d.cars.filter(function (c) { return c.stage === g[0]; });
+        if (!rows.length) return;
+        body.appendChild(el('div', 'ag-h', g[1] + ' · ' + rows.length));
+        rows.forEach(function (c) {
+          var card = el('button', 'bm-card'); card.type = 'button';
+          var top = el('div', 'ag-top');
+          var dot = el('i', 'ag-dot'); dot.style.background = g[2]; top.appendChild(dot);
+          top.appendChild(el('div', 'ag-name', c.name));
+          var days = Math.max(0, Math.floor((Date.now() - (c.stageAt || Date.now())) / 86400000));
+          top.appendChild(el('div', 'ag-when', days < 1 ? 'today' : days + 'd'));
+          card.appendChild(top);
+          var bits = [];
+          if (c.buyUsd) bits.push('Bought ' + bmMoney(c.buyUsd));
+          if (c.repairUsd) bits.push('Repairs ' + bmMoney(c.repairUsd));
+          if (c.otherUsd) bits.push('Other ' + bmMoney(c.otherUsd));
+          if (bits.length) card.appendChild(el('div', 'bm-line', bits.join(' · ') + ' · Total ' + bmMoney(c.costUsd)));
+          if (c.stage === 'sold' && c.soldUsd != null) {
+            var p = c.soldUsd - (c.costUsd || 0);
+            card.appendChild(el('div', 'bm-line', 'Sold ' + bmMoney(c.soldUsd)));
+            card.appendChild(el('div', 'bm-profit ' + (p < 0 ? 'neg' : 'pos'), 'Profit ' + bmMoney(p, true)));
+          } else if (c.askUsd != null) {
+            var e = c.askUsd - (c.costUsd || 0);
+            card.appendChild(el('div', 'bm-line', 'Asking ' + bmMoney(c.askUsd)));
+            card.appendChild(el('div', 'bm-profit ' + (e < 0 ? 'neg' : 'pos'), 'Expected ' + bmMoney(e, true)));
+          }
+          if (c.notes) card.appendChild(el('div', 'ag-note', c.notes));
+          card.addEventListener('click', function () {
+            if (!window.confirm('Remove "' + c.name + '" from the list?')) return;
+            carsData.cars = carsData.cars.filter(function (x) { return x.id !== c.id; });
+            carsRender(); renderQuick();
+            api('/api/cars?id=' + encodeURIComponent(c.id), { method: 'DELETE' }).then(function () { loadCars(true); });
+          });
+          body.appendChild(card);
+        });
+      });
+    }
+    if (d && d.rate) {
+      var est = d.rate.source === 'fallback' || !d.rate.at;
+      body.appendChild(el('div', 'ag-hint', est ? '1 USD ≈ ' + bmRate() + ' MXN (estimate, could not reach the exchange rate service)' : '1 USD = ' + d.rate.mxnPerUsd.toFixed(2) + ' MXN · ' + new Date(d.rate.at).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' }) + '. Pesos you tell Claude about are converted at the rate of that day.'));
+    }
+  }
+  async function loadCars(force) {
+    if (!getPin() || (faceOn() && !memPin)) return;
+    if (!force && Date.now() - carsAt < 20000) return;
+    carsAt = Date.now();
+    var r = await api('/api/cars');
+    if (r.status === 200 && r.data && Array.isArray(r.data.cars)) {
+      var sig = JSON.stringify(r.data);
+      var changed = sig !== JSON.stringify(carsData);
+      carsData = r.data;
+      if (changed) { renderQuick(); if ($('carSheet').classList.contains('open')) carsRender(); }
+    }
+  }
+  function openCars() {
+    carsRender();
+    $('scrim').classList.add('open');
+    $('carSheet').classList.add('open');
+    loadCars(true);
+  }
+  function closeCars() {
+    $('scrim').classList.remove('open');
+    $('carSheet').classList.remove('open');
+  }
+  $('carDone').addEventListener('click', closeCars);
+  setInterval(function () { if (!document.hidden && $('carSheet').classList.contains('open')) loadCars(true); }, 30000);
+
   // ---------- Gradient frame (original code, same look as Aceternity "Background Gradient") ----------
   // An animated gradient ring and soft glow around a card. state: 'good' (teal and blue), 'warn' (yellow and orange), 'bad' (red)
   function gradFrame(inner, state, wide) {
@@ -1443,6 +1560,19 @@
       t.appendChild(b);
       return t;
     } });
+    list.push({ id: 'cars', zone: 'fav', name: 'BajaMotors', build: function () {
+      var d = carsData, s = d && d.summary, total = d ? d.cars.length : 0, active = s ? s.active : 0, sold = s ? s.counts.sold : 0;
+      var t = tile('fv blue rg ag-pill bm-pill', function () { openCars(); });
+      dotGlow(t, !total ? [150, 150, 160] : s.realizedUsd < 0 ? [255, 90, 70] : [97, 160, 245], { intensity: total ? 0.55 : 0.35 });
+      t.appendChild(ringArt(total ? sold / total * 100 : 0, String(active), '#ffffff'));
+      var b = el('div', 'ag-pt');
+      b.appendChild(el('div', 'tt', 'BajaMotors'));
+      var sub = !getPin() ? 'Tap to open' : !d ? 'Loading…' : !total ? 'No cars yet · tell Claude' : active + ' active' + (sold ? ' · ' + bmMoney(s.realizedUsd, true, true) : s.tiedUsd ? ' · ' + bmMoney(s.tiedUsd, false, true) : '');
+      b.appendChild(el('div', 'ts', sub));
+      t.appendChild(b);
+      t.appendChild(bmSwitch(true));
+      return t;
+    } });
     list.push({ id: 'map', zone: 'fav', name: 'World map', build: function () { return worldMapTile(); } });
 
     // ----- lights (zone 'lights'): power button and brightness slider -----
@@ -1606,6 +1736,7 @@
   async function refreshQuick() {
     if (!getPin()) { renderQuick(); return; }
     if (Date.now() - agentsAt > 30000) loadAgents();
+    loadCars();
     if (Date.now() - serverAt > 2 * 60 * 1000 && !(faceOn() && !memPin)) { serverAt = Date.now(); loadServer(); } // Railway and Server chips need this, not only the Stats tab
     var r = await api('/api/lights');
     if (r.status === 200) {
@@ -1962,6 +2093,8 @@
     var box = $('setBody');
     if (!getPin()) { box.textContent = ''; box.appendChild(el('p', 'hint', 'Enter your PIN on the Lights tab first.')); return; }
     var r = await api('/api/settings');
+    var pp = await api('/api/push');
+    var alertPrefs = (pp.status === 200 && pp.data && pp.data.prefs && pp.data.prefs.alerts) || {};
     box.textContent = '';
     if (r.status !== 200) { box.appendChild(el('p', 'hint', r.data.error || 'Could not load settings.')); return; }
     var d = r.data;
@@ -2016,7 +2149,23 @@
 
     var nsec = setSec(box, 'Notifications');
     setRow(nsec, 'Alerts on this phone', !pushSupported() ? 'needs Home Screen app' : pushOn() ? 'on' : 'off');
-    nsec.appendChild(el('div', 'setnote', 'Sends a notification for heat (your heat alert), Railway spend at 80% and 95%, and Claude usage at 80%.'));
+    nsec.appendChild(el('div', 'setnote', 'Choose which alerts this phone gets.'));
+    [['heat', 'Heat', 'Above your heat limit'], ['railway', 'Railway spend', 'At 80% and 95%'], ['claude', 'Claude usage', 'At 80%'], ['lights', 'Lights left on at night', 'Still on after 12:30 AM'], ['hubspace', 'Hubspace trouble', 'Login or connection problems'], ['errors', 'Server errors', '5 or more in 10 minutes'], ['cars', 'Car stuck too long', 'Bought 7d+, repairing 14d+, for sale 30d+']].forEach(function (x) {
+      var row = el('div', 'wrow');
+      var nm = el('span', 'wn', x[1]);
+      nm.appendChild(el('div', 'wsub', x[2]));
+      row.appendChild(nm);
+      var sw = el('button', 'wsw'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', x[1]);
+      sw.setAttribute('aria-checked', alertPrefs[x[0]] === false ? 'false' : 'true');
+      sw.addEventListener('click', function () {
+        var on = sw.getAttribute('aria-checked') !== 'true';
+        sw.setAttribute('aria-checked', on ? 'true' : 'false');
+        var o = {}; o[x[0]] = on;
+        api('/api/push/prefs', { method: 'POST', body: { alerts: o } }).then(function (res) { if (res.status !== 200) { sw.setAttribute('aria-checked', on ? 'false' : 'true'); toast('Could not save that'); } });
+      });
+      row.appendChild(sw);
+      nsec.appendChild(row);
+    });
     var nb = el('div', 'setbtns');
     if (pushOn()) { setBtn(nb, 'Send a test', testPush); setBtn(nb, 'Turn off notifications', turnOffPush); }
     else setBtn(nb, 'Turn on notifications', turnOnPush);
@@ -2062,7 +2211,7 @@
       var data = null;
       try { data = JSON.parse(String(rd.result)); } catch (e) {}
       if (!data || data.app !== 'dashboard-backup' || !data.files) { toast('That is not a dashboard backup'); return; }
-      var names = Object.keys(data.files).filter(function (n) { return ['schedules.json', 'claude-log.json', 'claude-usage.json', 'health.json'].indexOf(n) >= 0; });
+      var names = Object.keys(data.files).filter(function (n) { return ['schedules.json', 'claude-log.json', 'claude-usage.json', 'health.json', 'cars.json'].indexOf(n) >= 0; });
       if (!names.length) { toast('Nothing to restore in that file'); return; }
       pendingRestore = { data: data, names: names.map(function (n) { return n.replace('.json', ''); }), at: data.createdAt };
       loadSettings();

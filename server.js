@@ -13,6 +13,7 @@ const { sendJson, sendHubspaceError } = require('./routes/common');
 const { UsageStore } = require('./usagestore');
 const { HealthStore } = require('./healthstore');
 const { AgentStore } = require('./agentstore');
+const { CarStore } = require('./carstore');
 const { WebPush } = require('./webpush');
 const { Alerts } = require('./alerts');
 const { Backups } = require('./backups');
@@ -75,6 +76,8 @@ const usageStore = new UsageStore({ file: path.join(path.dirname(sessionFile), '
 const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'claude-log.json') });
 
 const agents = new AgentStore({ file: path.join(path.dirname(sessionFile), 'agents.json') });
+const cars = new CarStore({ file: path.join(path.dirname(sessionFile), 'cars.json') });
+cars.start();
 const passkeys = new Passkeys({ file: path.join(path.dirname(sessionFile), 'passkeys.json') });
 
 const backups = new Backups({
@@ -85,6 +88,7 @@ const backups = new Backups({
     'claude-log.json': () => claudeLog.reload(),
     'claude-usage.json': () => usageStore.reload(),
     'health.json': () => healthStore.reload(),
+    'cars.json': () => cars.reload(),
   },
 });
 backups.start();
@@ -116,10 +120,11 @@ hs.lights = async (force) => {
 
 // Check the lights once a minute so "hours on today" is counted even when the app is closed
 let pollWarned = false;
+const live = { hubspaceDownSince: null }; // when the background light check started failing (the alerts use this)
 const poll = setInterval(async () => {
   if (!hs.configured) return;
-  try { await hs.lights(true); pollWarned = false; }
-  catch (e) { if (!pollWarned) { console.error('Background light check failed:', e && (e.code || e.message)); pollWarned = true; } }
+  try { await hs.lights(true); pollWarned = false; live.hubspaceDownSince = null; }
+  catch (e) { if (!live.hubspaceDownSince) live.hubspaceDownSince = Date.now(); if (!pollWarned) { console.error('Background light check failed:', e && (e.code || e.message)); pollWarned = true; } }
 }, 60000);
 if (poll.unref) poll.unref();
 const rawSet = hs.setLight.bind(hs);
@@ -164,10 +169,10 @@ const push = new WebPush({
   file: path.join(path.dirname(sessionFile), 'push.json'),
   subject: process.env.VAPID_SUBJECT || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'mailto:owner@localhost'),
 });
-const ctx = { push, hs, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { push, hs, live, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, cars, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 

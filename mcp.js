@@ -46,6 +46,30 @@ const TOOLS = [
     },
   },
   {
+    name: 'update_car',
+    description: 'Add or update a car in the user\'s BajaMotors deal tracker (cars bought at U.S. auctions, repaired and resold in Mexico). Call it when the user tells you about a purchase, a repair cost, a stage change, a listing price or a sale. A car is matched by name, so use the same name each time (for example "2018 Honda Civic"). Amounts are in US dollars unless currency is MXN. buy, ask and sold replace the old value; addRepair and addOther add to the running total (use them for each new repair bill, transport, fees or duties).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Car name, year make model, for example 2018 Honda Civic' },
+        stage: { type: 'string', enum: ['watching', 'bought', 'repairing', 'listed', 'sold'], description: 'watching = considering it, bought, repairing, listed for sale in Mexico, sold' },
+        buy: { type: 'number', description: 'What the car cost at auction or purchase' },
+        addRepair: { type: 'number', description: 'A new repair or parts cost to add' },
+        addOther: { type: 'number', description: 'A new transport, fee, duty or other cost to add' },
+        ask: { type: 'number', description: 'Asking price when listed for sale' },
+        sold: { type: 'number', description: 'Final sale price' },
+        currency: { type: 'string', enum: ['USD', 'MXN'], description: 'Currency of the amounts in this call. Default USD.' },
+        note: { type: 'string', description: 'Optional short note' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'list_cars',
+    description: 'Read the user\'s BajaMotors deal tracker: every car with its stage, costs, asking and sold price, plus totals (money tied up, realized and expected profit) and the USD to MXN rate.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'get_health',
     description: 'Read the user\'s Apple Watch / Apple Health numbers synced to the dashboard: steps, active calories, exercise minutes, resting/average/last heart rate, sleep hours, workouts. Returns the last 14 days, newest first.',
     inputSchema: { type: 'object', properties: {} },
@@ -106,6 +130,14 @@ async function handle(msg, deps) {
         if (p.name === 'update_usage') {
           const u = deps.usage.update({ sessionPct: a.sessionPct, weeklyPct: a.weeklyPct, sessionResetsInMin: a.sessionResetsInMinutes, weeklyResetsInMin: a.weeklyResetsInMinutes });
           return ok(text('Saved. Session ' + Math.round(u.sessionPct) + '%, weekly ' + Math.round(u.weeklyPct) + '%.'));
+        }
+        if (p.name === 'update_car') {
+          const r = deps.cars.upsert({ name: a.name, stage: a.stage, buy: a.buy, addRepair: a.addRepair, addOther: a.addOther, ask: a.ask, sold: a.sold, currency: a.currency, note: a.note });
+          const c = r.car;
+          return ok(text((r.created ? 'Added ' : 'Updated ') + c.name + ': ' + c.stage + ', cost so far $' + deps.cars.cost(c) + (c.soldUsd ? ', sold for $' + c.soldUsd : c.askUsd ? ', asking $' + c.askUsd : '') + '.'));
+        }
+        if (p.name === 'list_cars') {
+          return ok(text(deps.cars.snapshot()));
         }
         if (p.name === 'get_health') {
           return ok(text({ today: deps.health.today(), days: deps.health.list(14) }));

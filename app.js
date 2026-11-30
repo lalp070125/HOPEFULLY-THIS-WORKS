@@ -2532,6 +2532,7 @@
   };
   window.dashApi = function (path, opts) { return api(path, Object.assign({ quiet: true }, opts || {})); }; // for livefeed.js: no System map pulse for its own polling
   window.dashIsland = island;
+  window.dashPin = function () { return faceOn() && !memPin ? '' : getPin(); };
   window.dashPull = function () { // something changed on the server (for example Claude updated a car): reload what Home shows
     if (!getPin() || (faceOn() && !memPin)) return;
     loadCars(true); loadAgents(); refreshQuick();

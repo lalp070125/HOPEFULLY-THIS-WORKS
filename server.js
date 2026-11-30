@@ -233,7 +233,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath.startsWith('/api/')) {
-    if (urlPath !== '/api/server' && urlPath !== '/api/activity') res.on('finish', () => metrics.request(res.statusCode));
+    if (urlPath !== '/api/server' && !urlPath.startsWith('/api/activity')) res.on('finish', () => metrics.request(res.statusCode));
     if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
     return handleApi(req, res, urlPath, parsed.searchParams);
   }

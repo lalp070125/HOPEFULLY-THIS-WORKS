@@ -146,10 +146,18 @@
   body.appendChild(head); body.appendChild(prompt);
   box.appendChild(bar); box.appendChild(body); mount.appendChild(box);
 
-  var bootId = null, after = 0, first = true, offline = false, polling = false, timer = null, workUntil = 0, lines = {}, count = 0;
-  function setState(kind, text) {
-    st.className = 'lf-st ' + kind; st.textContent = '● ' + text;
-    if (logo) logo.classList.toggle('lf-busy', kind === 'busy');
+  var bootId = null, startedAt = 0, after = 0, first = true, offline = false, polling = false, timer = null, lines = {}, count = 0;
+  var workUntil = 0, workLabel = 'working', lastBusy = [], stateTimer = null, streamUp = false, connecting = false, streamCtl = null, lastMsgAt = 0, streamFails = 0, hiddenAbort = false;
+
+  /* The status light: offline, running (from the server's in-flight list or a recent Claude/phone change), or idle. */
+  function renderState() {
+    clearTimeout(stateTimer);
+    var now = Date.now();
+    if (offline) { st.className = 'lf-st off'; st.textContent = '● offline'; }
+    else if (lastBusy.length || now < workUntil) { st.className = 'lf-st busy'; st.textContent = '● ' + (lastBusy.length ? lastBusy[0].label.replace(/^claude · /, '') : workLabel); }
+    else { st.className = 'lf-st idle'; st.textContent = '● live'; }
+    if (logo) logo.classList.toggle('lf-busy', st.className.indexOf('busy') > 0);
+    if (!lastBusy.length && now < workUntil) stateTimer = setTimeout(renderState, workUntil - now + 30);
   }
   function addLine(e, quiet) {
     var color = KIND[e.kind] || '#8a978f', txt = e.text + (e.n > 1 ? ' ×' + e.n : '');
@@ -163,44 +171,100 @@
     if (++count > 40) { var old = body.querySelector('.lf-l'); if (old) old.remove(); count--; }
     body.scrollTop = body.scrollHeight;
   }
+  function uptimeText(version) { up.textContent = '· up ' + dur((Date.now() - startedAt) / 1000) + (version ? ' · ' + version : ''); up.dataset.v = version || up.dataset.v || ''; }
+  setInterval(function () { if (startedAt && !document.hidden) uptimeText(up.dataset.v); }, 10000);
+
   var pullTimer = null;
+  /* One new event, whether it came down the stream or from a poll. */
+  function onEvent(e, quiet) {
+    addLine(e, quiet);
+    if (quiet) return;
+    if (e.kind === 'claude') {
+      workUntil = Date.now() + 5000; workLabel = e.text.split(' · ')[0];
+      if (window.dashIsland && !document.hidden) try { window.dashIsland('Claude', e.text, '#d9c7ff'); } catch (x) {}
+      if (e.text !== 'connector connected' && window.dashPull) { clearTimeout(pullTimer); pullTimer = setTimeout(function () { try { window.dashPull(); } catch (x) {} }, 100); }
+    } else if (e.kind === 'app') workUntil = Date.now() + 2500;
+    renderState();
+  }
+  /* The server's first answer (stream hello or one poll): its identity, recent history, what is running. */
+  function onSnapshot(d) {
+    if (offline) { offline = false; addLine({ id: 'l' + Date.now(), at: Date.now(), kind: 'link', text: 'connection restored' }); }
+    if (bootId && d.boot.id !== bootId) lines = {}; // the server restarted: its numbering starts over
+    bootId = d.boot.id; startedAt = d.boot.startedAt; after = d.seq;
+    uptimeText(d.version);
+    d.events.forEach(function (e) { onEvent(e, first); });
+    first = false;
+    lastBusy = d.busy || [];
+    renderState();
+  }
+  function goOffline(text) {
+    if (!offline) { offline = true; addLine({ id: 'l' + Date.now(), at: Date.now(), kind: 'link', text: text }); }
+    lastBusy = []; renderState();
+  }
+
+  /* ---- fast path: one open connection, the server writes each event the moment it happens ---- */
+  async function connectStream() {
+    if (connecting || streamUp || document.hidden || streamFails >= 3) return; // after 3 attempts without a hello (a proxy that buffers), polling carries on alone
+    var pin = window.dashPin ? window.dashPin() : '';
+    if (!pin || !window.ReadableStream || !window.TextDecoder) return;
+    connecting = true;
+    streamCtl = new AbortController();
+    var ctl = streamCtl, buf = '', dec = new TextDecoder(), seenHello = false;
+    var t0 = Date.now(), watchdog = setInterval(function () { if (Date.now() - lastMsgAt > 25000 || (!seenHello && Date.now() - t0 > 6000)) ctl.abort(); }, 1000); // the server pings every 15 s and says hello at once
+    try {
+      lastMsgAt = Date.now();
+      var r = await fetch('/api/activity/stream' + (bootId ? '?boot=' + bootId + '&after=' + after : ''), { headers: { 'x-pin': pin }, signal: ctl.signal, cache: 'no-store' });
+      if (r.status !== 200 || !r.body) return;
+      var rd = r.body.getReader();
+      while (true) {
+        var chunk = await rd.read();
+        if (chunk.done) break;
+        lastMsgAt = Date.now();
+        buf += dec.decode(chunk.value, { stream: true });
+        var cut;
+        while ((cut = buf.indexOf('\n\n')) >= 0) {
+          var raw = buf.slice(0, cut); buf = buf.slice(cut + 2);
+          if (raw.indexOf('data: ') !== 0) continue;
+          var m; try { m = JSON.parse(raw.slice(6)); } catch (x) { continue; }
+          if (m.t === 'hello') { seenHello = true; streamUp = true; streamFails = 0; clearTimeout(timer); onSnapshot(m); }
+          else if (m.t === 'event') { after = Math.max(after, m.e.id); onEvent(m.e, false); }
+          else if (m.t === 'busy') { lastBusy = m.busy || []; renderState(); }
+        }
+      }
+    } catch (e) { /* dropped or aborted: handled below */ }
+    finally {
+      clearInterval(watchdog);
+      var was = streamUp;
+      streamUp = false; connecting = false;
+      if (!seenHello) streamFails++;
+      if (hiddenAbort) hiddenAbort = false; // the phone put the app in the background: not an error
+      else if (was) goOffline('stream dropped · reconnecting');
+      schedule(600); // check the server right away; poll() brings the stream back when it answers
+    }
+  }
+
+  /* ---- fallback and recovery: ask once; if the server answers, open the stream ---- */
   function schedule(ms) { clearTimeout(timer); timer = setTimeout(poll, ms); }
   async function poll() {
-    if (polling) return;
+    if (polling || streamUp) return;
     if (document.hidden) { schedule(5000); return; }
     polling = true;
-    var next = 5000;
+    var next = 4000;
     try {
-      if (!snap().pin) { setState('idle', 'sign in'); next = 4000; return; }
+      if (!snap().pin) { st.className = 'lf-st idle'; st.textContent = '● sign in'; return; }
       var r = await api('/api/activity' + (bootId ? '?boot=' + bootId + '&after=' + after : ''));
-      if (r.status === 401) { setState('idle', 'locked'); next = 4000; return; }
-      if (r.status !== 200) { // the server is down or restarting (the host answers with 5xx while it starts)
-        if (!offline) { offline = true; addLine({ id: 'l' + Date.now(), at: Date.now(), kind: 'link', text: r.status ? 'server answered ' + r.status + ' · restarting?' : 'server unreachable · retrying' }); }
-        setState('off', 'offline'); next = 3000; return;
-      }
-      var d = r.data;
-      if (offline) { offline = false; addLine({ id: 'l' + Date.now(), at: Date.now(), kind: 'link', text: 'connection restored' }); }
-      if (bootId && d.boot.id !== bootId) lines = {}; // the server restarted: its numbering starts over
-      bootId = d.boot.id; after = d.seq;
-      up.textContent = '· up ' + dur(d.uptimeSec) + ' · ' + (d.version || '');
-      var pulled = false, said = null;
-      d.events.forEach(function (e) {
-        addLine(e, first);
-        if (!first && e.kind === 'claude') { workUntil = Date.now() + 6000; said = e; if (e.text !== 'connector connected') pulled = true; }
-        if (!first && (e.kind === 'app')) workUntil = Date.now() + 3000;
-      });
-      first = false;
-      if (said && window.dashIsland) try { window.dashIsland('Claude', said.text, '#d9c7ff'); } catch (e) {}
-      if (pulled && window.dashPull) { clearTimeout(pullTimer); pullTimer = setTimeout(function () { try { window.dashPull(); } catch (e) {} }, 250); }
-      var busy = d.busy && d.busy.length;
-      if (busy) { setState('busy', d.busy[0].label); workUntil = Math.max(workUntil, Date.now() + 2500); }
-      else if (Date.now() < workUntil) setState('busy', said ? said.text.split(' · ')[0] : 'working');
-      else setState('idle', 'live');
-      next = Date.now() < workUntil ? 2000 : 5000;
-    } finally { polling = false; schedule(next); }
+      if (r.status === 401) { st.className = 'lf-st idle'; st.textContent = '● locked'; return; }
+      if (r.status !== 200) { goOffline(r.status ? 'server answered ' + r.status + ' · restarting?' : 'server unreachable · retrying'); next = 2000; return; }
+      onSnapshot(r.data);
+      next = 5000; // stream not available (or about to open): keep checking
+      connectStream();
+    } finally { polling = false; if (!streamUp) schedule(next); }
   }
-  box.addEventListener('click', function () { clearTimeout(timer); poll(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { clearTimeout(timer); poll(); } });
+  box.addEventListener('click', function () { if (!streamUp) { clearTimeout(timer); poll(); } });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (streamCtl && streamUp) { hiddenAbort = true; streamCtl.abort(); } return; } // phones suspend background connections anyway
+    clearTimeout(timer); poll();
+  });
   window.addEventListener('online', function () { clearTimeout(timer); poll(); });
-  schedule(window.dashBooting ? 2500 : 300);
+  schedule(window.dashBooting ? 2500 : 200);
 })();

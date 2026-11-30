@@ -3,11 +3,14 @@
    phone, background checks. The app reads it to fill the Home terminal and the boot screen. It starts empty
    after every restart, and the boot id tells the app that a restart happened. */
 const crypto = require('crypto');
+const { EventEmitter } = require('events');
 
 const MAX = 150;
 
-class Activity {
+class Activity extends EventEmitter {
   constructor() {
+    super();
+    this.setMaxListeners(60);
     this.bootId = crypto.randomBytes(4).toString('hex');
     this.startedAt = Date.now();
     this.seq = 0;
@@ -31,6 +34,7 @@ class Activity {
       this.events.push(e);
       if (this.events.length > MAX) this.events.splice(0, this.events.length - MAX);
     }
+    this.emit('event', e); // pushed straight to every open stream
     return e;
   }
 
@@ -38,7 +42,13 @@ class Activity {
   begin(label) {
     const id = ++this.tok;
     this.inflight.set(id, { label: String(label).slice(0, 60), at: Date.now() });
-    return () => { this.inflight.delete(id); };
+    this.emit('busy');
+    return () => { if (this.inflight.delete(id)) this.emit('busy'); };
+  }
+
+  busyList() {
+    const now = Date.now();
+    return Array.from(this.inflight.values()).map((x) => ({ label: x.label, sec: Math.round((now - x.at) / 1000) }));
   }
 
   snapshot(boot, after) {
@@ -50,7 +60,7 @@ class Activity {
       uptimeSec: Math.round((now - this.startedAt) / 1000),
       now,
       seq: this.seq,
-      busy: Array.from(this.inflight.values()).map((x) => ({ label: x.label, sec: Math.round((now - x.at) / 1000) })),
+      busy: this.busyList(),
       events,
     };
   }

@@ -2545,7 +2545,7 @@
     box.appendChild(el('div', 'wx-note', 'Tap an airport for the raw METAR and TAF. Times in the raw reports are Zulu (UTC). For information only, not for flight planning. Get an official briefing before flying.'));
   }
 
-  /* Read-only view of the live state for the System page (systemmap.js). Nothing here changes anything. */
+  /* Read-only view of the live state (used by the boot screen and the live terminal). Nothing here changes anything. */
   window.dashSnapshot = function () {
     var s = effective(state.sessionPct, state.sessionResetAt), w = effective(state.weeklyPct, state.weeklyResetAt), c = agCounts(), ht = healthToday();
     return {
@@ -2571,7 +2571,7 @@
     if (!getPin() || (faceOn() && !memPin)) return;
     loadCars(true); loadAgents(); refreshQuick();
   };
-  window.dashRefresh = function () { // asks the app to reload what the System page shows
+  window.dashRefresh = function () { // reloads what Home shows
     if (!getPin() || (faceOn() && !memPin)) return;
     refreshQuick();
     pingServer();

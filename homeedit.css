@@ -1,0 +1,35 @@
+/* Rearranging Home, like iOS: touch and hold a widget, it jiggles, drag it where you want it. */
+
+/* Empty sections stay out of sight until you rearrange, so there is somewhere to drop a widget */
+html:not(.home-edit) .zempty { display: none; }
+.tiles.add-only { margin-top: 12px; }
+.drop-hint { display: none; grid-column: 1 / -1; align-items: center; justify-content: center; height: 92px; border-radius: 28px; border: 2px dashed rgba(127,127,127,0.45); color: var(--muted); font-size: 16px; }
+html.home-edit .tiles.is-empty .drop-hint { display: flex; }
+html.home-edit .sec-pill { display: none; }
+
+/* Jiggle (a different small angle and speed per widget, so they do not move in step) */
+html.home-edit #quickTiles [data-wid] { animation: heJig 0.26s ease-in-out infinite alternate; transform-origin: 50% 50%; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+html.home-edit #quickTiles [data-wid]:nth-child(2n) { animation-duration: 0.3s; animation-direction: alternate-reverse; }
+html.home-edit #quickTiles [data-wid]:nth-child(3n) { animation-duration: 0.24s; animation-delay: -0.1s; }
+html.home-edit #quickTiles .tile.ag-pill[data-wid], html.home-edit #quickTiles .tile.wmap[data-wid] { animation-name: heJigSoft; }
+@keyframes heJig { from { transform: rotate(-0.7deg); } to { transform: rotate(0.7deg); } }
+@keyframes heJigSoft { from { transform: rotate(-0.25deg); } to { transform: rotate(0.25deg); } }
+/* Nothing inside a widget reacts while rearranging: the widget itself is what you touch */
+html.home-edit #quickTiles [data-wid] > *:not(.he-badge) { pointer-events: none; }
+html.home-edit #quickTiles .tile, html.home-edit #quickTiles .chip { -webkit-tap-highlight-color: transparent; }
+html.home-edit .mascot { display: none !important; }
+
+/* The widget you are holding */
+#quickTiles .he-lift { animation: none !important; z-index: 60; cursor: grabbing; box-shadow: 0 18px 38px rgba(0,0,0,0.45); will-change: transform; transition: box-shadow 150ms; }
+
+/* Minus badge: hides the widget (bring it back from Widgets) */
+.he-badge { position: absolute; top: 7px; left: 7px; z-index: 5; width: 28px; height: 28px; border-radius: 50%; background: rgba(60,60,64,0.95); color: #fff; box-shadow: 0 0 0 1.5px rgba(255,255,255,0.35); display: grid; place-items: center; font-size: 22px; line-height: 1; padding: 0; -webkit-tap-highlight-color: transparent; }
+.he-badge::before { content: ''; width: 12px; height: 2.4px; border-radius: 2px; background: #fff; }
+
+/* Bar at the top while rearranging */
+#editBar { position: fixed; z-index: 36; left: 14px; right: 14px; top: calc(env(safe-area-inset-top, 0px) + 8px); display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 999px; background: rgba(28,28,30,0.88); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 8px 28px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(255,255,255,0.1); }
+#editBar[hidden] { display: none; }
+#editBar button { height: 40px; padding: 0 16px; border-radius: 999px; color: #f5f5f7; font: inherit; font-size: 16px; font-weight: 500; background: rgba(255,255,255,0.1); -webkit-tap-highlight-color: transparent; }
+#editBar button.solid { margin-left: auto; background: #f5f5f7; color: #111; font-weight: 600; }
+#editBar .he-title { flex: 1; text-align: center; font-size: 14px; color: #98989d; }
+@media (prefers-reduced-motion: reduce) { html.home-edit #quickTiles [data-wid] { animation: none; } }

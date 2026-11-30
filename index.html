@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/systemmap.css">
 <link rel="stylesheet" href="/mascot.css">
 <link rel="stylesheet" href="/livefeed.css">
+<link rel="stylesheet" href="/homeedit.css">
 </head>
 <body>
 <div id="boot" aria-live="polite"><div class="bt-in"><div class="bt-title">JARVIS</div><div class="term"><div class="term-bar"><i></i><i></i><i></i><b>boot</b></div><div class="bt-body" id="btBody"></div></div><div class="bt-skip">tap to skip</div></div></div>
@@ -110,7 +111,6 @@
     <div class="pj-sub" id="agSub"></div>
     <div id="agBody" class="ag-body"></div>
   </section>
-  <section id="view-calendar" class="view"><div class="empty"><h1 class="title" style="padding:0">Calendar</h1><p>Nothing here yet.</p></div></section>
   <section id="view-stats" class="view">
     <h1 class="title">Stats</h1>
     <div class="tiles" id="statTiles" style="margin-top:24px"></div>
@@ -168,22 +168,19 @@
         <button class="tab" type="button" data-view="projects" aria-label="Projects">
     <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
   </button>
-        <button class="tab" type="button" data-view="calendar" aria-label="Calendar">
-    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        <button class="tab" type="button" data-view="lights" aria-label="Lights">
+    <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/><path d="M10 19h4M10.5 21.5h3"/></svg>
   </button>
         <button class="tab" type="button" data-view="stats" aria-label="Stats">
     <svg viewBox="0 0 24 24"><path d="M6 20v-7M12 20V5M18 20v-10"/></svg>
   </button>
-        <button class="tab" type="button" data-view="lights" aria-label="Lights">
-    <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/><path d="M10 19h4M10.5 21.5h3"/></svg>
+        <button class="tab" type="button" data-view="system" aria-label="System map">
+    <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M7.2 12h3.3c2 0 2.5-6 6.3-6M10.5 12c2 0 2.5 6 6.3 6"/></svg>
   </button>
       </div>
       <div class="tabpage">
         <button class="tab" type="button" data-view="weather" aria-label="Weather">
     <svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 9.5a4.2 4.2 0 0 1 0 8.5z"/></svg>
-  </button>
-<button class="tab" type="button" data-view="system" aria-label="System map">
-    <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M7.2 12h3.3c2 0 2.5-6 6.3-6M10.5 12c2 0 2.5 6 6.3 6"/></svg>
   </button>
 <button class="tab" type="button" data-action="settings" aria-label="Settings">
     <svg viewBox="0 0 24 24"><g transform="translate(12 12) scale(.88) translate(-12 -12)"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></g></svg>
@@ -202,7 +199,8 @@
 <div class="sheet" id="widgetSheet" role="dialog" aria-modal="true" aria-labelledby="wsTitle">
   <div class="grab"></div>
   <h2 id="wsTitle">Widgets</h2>
-  <p class="hint">Choose what shows under Quick access.</p>
+  <p class="hint">Choose what shows on Home. To move widgets around, touch and hold one.</p>
+  <button class="btn" type="button" id="wsArrange" style="margin-top:12px;width:100%">Rearrange Home</button>
   <div id="wsList"></div>
   <div class="actions"><button class="btn solid" type="button" id="wsDone">Done</button></div>
 </div>
@@ -267,5 +265,6 @@
 <script src="/systemmap.js"></script>
 <script src="/mascot.js"></script>
 <script src="/livefeed.js"></script>
+<script src="/homeedit.js"></script>
 </body>
 </html>

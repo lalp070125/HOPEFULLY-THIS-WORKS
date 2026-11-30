@@ -1636,7 +1636,51 @@
     return list;
   }
 
-  function renderQuick() {
+  /* ---- Layout: where each widget sits. The top row of chips keeps its own order; the three grids
+     (Favorites, Lights, More) can swap widgets freely. Saved in this browser. Rearranged on screen by homeedit.js. ---- */
+  var LAYOUT_KEY = 'claude-usage-layout';
+  var GRID_ZONES = ['fav', 'lights', 'more'];
+  var layout = {};
+  try { layout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { layout = {}; }
+  function saveLayout() { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {} }
+  function placed(ws) { // visible widgets in default order -> { chip, fav, lights, more } with the saved order applied
+    var out = { chip: [], fav: [], lights: [], more: [] }, at = {}, grid = [];
+    GRID_ZONES.forEach(function (z) { (layout[z] || []).forEach(function (id, i) { if (!at[id]) at[id] = { z: z, i: i }; }); });
+    ws.forEach(function (w, n) {
+      if (w.zone === 'chip') { out.chip.push(w); return; }
+      var p = at[w.id];
+      grid.push({ w: w, z: p ? p.z : w.zone, k: p ? p.i : 1000 + n }); // widgets without a saved place go last in their own section
+    });
+    grid.sort(function (x, y) { return x.k - y.k; });
+    grid.forEach(function (g) { out[g.z].push(g.w); });
+    out.chip = sortChips(out.chip);
+    return out;
+  }
+  var editing = false;
+  function saveFromScreen(o) { // o: { chip, fav, lights, more } = widget ids in the order they are on screen
+    var seen = {};
+    GRID_ZONES.forEach(function (z) { (o[z] || []).forEach(function (id) { seen[id] = 1; }); });
+    GRID_ZONES.forEach(function (z) { layout[z] = (o[z] || []).concat((layout[z] || []).filter(function (id) { return !seen[id]; })); }); // hidden widgets keep a spot
+    saveLayout();
+    if (o.chip) {
+      var s = {}; o.chip.forEach(function (id) { s[id] = 1; });
+      chipOrder = o.chip.concat(chipOrder.filter(function (id) { return !s[id]; }));
+      try { localStorage.setItem(CHIP_KEY, JSON.stringify(chipOrder)); } catch (e) {}
+    }
+  }
+  window.dashEdit = {
+    on: function () { return editing; },
+    start: function () { editing = true; document.documentElement.classList.add('home-edit'); },
+    end: function () { editing = false; document.documentElement.classList.remove('home-edit'); drawQuick(); },
+    redraw: function () { drawQuick(); },
+    save: saveFromScreen,
+    hide: function (id) { hiddenW[id] = true; saveHidden(); },
+    reset: function () { layout = {}; saveLayout(); chipOrder = []; try { localStorage.removeItem(CHIP_KEY); } catch (e) {} drawQuick(); },
+    openWidgets: function () { openWidgets(); }
+  };
+
+  function renderQuick() { if (editing) return; drawQuick(); } // while rearranging, the screen is left alone
+  function drawQuick() {
     quickTiles.textContent = '';
     if (!lights.length) {
       var n = el('div', 'tiles');
@@ -1648,47 +1692,45 @@
       return;
     }
     var ws = widgetList().filter(function (w) { return !hiddenW[w.id]; });
-    var zone = function (z) { return ws.filter(function (w) { return w.zone === z; }); };
-    var grid = function (items) {
+    var P = placed(ws);
+    var mark = function (w) { var t = w.build(); t.dataset.wid = w.id; return t; };
+    var grid = function (z) {
       var g = el('div', 'tiles');
-      items.forEach(function (w) { g.appendChild(w.build()); });
+      g.dataset.zone = z;
+      P[z].forEach(function (w) { g.appendChild(mark(w)); });
       return g;
     };
-    var chips = sortChips(zone('chip'));
-    if (chips.length) {
+    // Every section is always there; empty ones stay hidden until you rearrange, so a widget can be dropped into them.
+    if (P.chip.length) {
       var cr = el('div', 'chips');
-      chips.forEach(function (w) { cr.appendChild(w.build()); });
+      cr.dataset.zone = 'chip';
+      P.chip.forEach(function (w) { cr.appendChild(mark(w)); });
       quickTiles.appendChild(cr);
     }
-    var fav = zone('fav');
-    if (fav.length) { quickTiles.appendChild(el('h2', 'h2', 'Favorites')); quickTiles.appendChild(grid(fav)); }
-    var lt = zone('lights');
-    if (lt.length) {
-      var sec = el('div', 'sec');
-      sec.appendChild(el('h2', 'h2', 'Lights'));
-      var onNow = lights.some(function (l) { return l.on && l.available; });
-      var all = el('button', 'sec-pill', onNow ? 'All off' : 'All on');
-      all.type = 'button';
-      all.addEventListener('click', function () { setAll(!onNow); });
-      sec.appendChild(all);
-      quickTiles.appendChild(sec);
-      quickTiles.appendChild(grid(lt));
-    }
+    quickTiles.appendChild(el('h2', 'h2' + (P.fav.length ? '' : ' zempty'), 'Favorites'));
+    quickTiles.appendChild(grid('fav'));
+    var sec = el('div', 'sec' + (P.lights.length ? '' : ' zempty'));
+    sec.appendChild(el('h2', 'h2', 'Lights'));
+    var onNow = lights.some(function (l) { return l.on && l.available; });
+    var all = el('button', 'sec-pill', onNow ? 'All off' : 'All on');
+    all.type = 'button';
+    all.addEventListener('click', function () { setAll(!onNow); });
+    sec.appendChild(all);
+    quickTiles.appendChild(sec);
+    quickTiles.appendChild(grid('lights'));
     var add = tile('addw', openWidgets);
+    add.dataset.fixed = '1';
     add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
     add.appendChild(el('span', '', 'Edit widgets'));
-    var more = zone('more');
-    if (more.length) {
-      quickTiles.appendChild(el('h2', 'h2', 'More'));
-      var mg = grid(more);
-      mg.appendChild(add); // sits in the next free cell, right after the last More tile
-      quickTiles.appendChild(mg);
-    } else {
-      var addg = el('div', 'tiles');
-      addg.style.marginTop = '12px';
-      addg.appendChild(add);
-      quickTiles.appendChild(addg);
-    }
+    quickTiles.appendChild(el('h2', 'h2' + (P.more.length ? '' : ' zempty'), 'More'));
+    var mg = grid('more');
+    mg.appendChild(add); // sits in the next free cell, right after the last More tile
+    if (!P.more.length) mg.classList.add('add-only');
+    quickTiles.appendChild(mg);
+    quickTiles.querySelectorAll('.tiles').forEach(function (g) { // drop target text, shown only while rearranging an empty section
+      if (!g.querySelector('[data-wid]')) g.insertBefore(el('div', 'drop-hint', 'Drop widgets here'), g.firstChild);
+    });
+    if (editing && window.dashEditDecorate) window.dashEditDecorate();
   }
 
   function openWidgets() {
@@ -1731,6 +1773,7 @@
   function closeWidgets() {
     $('scrim').classList.remove('open');
     $('widgetSheet').classList.remove('open');
+    if (editing) drawQuick(); // widgets switched on or off in the sheet
   }
   $('wsDone').addEventListener('click', closeWidgets);
 

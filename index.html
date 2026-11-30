@@ -21,8 +21,10 @@
 <link rel="stylesheet" href="/terminal-demo.css">
 <link rel="stylesheet" href="/systemmap.css">
 <link rel="stylesheet" href="/mascot.css">
+<link rel="stylesheet" href="/livefeed.css">
 </head>
 <body>
+<div id="boot" aria-live="polite"><div class="bt-in"><div class="bt-title">JARVIS</div><div class="term"><div class="term-bar"><i></i><i></i><i></i><b>boot</b></div><div class="bt-body" id="btBody"></div></div><div class="bt-skip">tap to skip</div></div></div>
 <div id="welcome" aria-hidden="true" hidden><div class="wl-board" id="wlBoard"></div></div>
 <div id="lock" hidden>
   <div class="lk-in">
@@ -95,7 +97,7 @@
     <div id="quickTiles"></div>
 
     <h2 class="h2">Terminal</h2>
-    <div class="term-wrap"><div id="termDemo"></div></div>
+    <div class="term-wrap"><div id="liveTerm"></div></div>
   </main>
 
   <section id="view-weather" class="view">
@@ -264,5 +266,6 @@
 <script src="/terminal-demo.js"></script>
 <script src="/systemmap.js"></script>
 <script src="/mascot.js"></script>
+<script src="/livefeed.js"></script>
 </body>
 </html>

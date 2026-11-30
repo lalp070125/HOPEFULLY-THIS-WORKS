@@ -53,6 +53,7 @@ class Alerts {
   /* send once per key; if the phone did not accept it, allow another try next minute */
   notify(key, payload) {
     if (!this.push.once(key)) return;
+    if (this.ctx.activity) this.ctx.activity.log('alert', payload && payload.title ? payload.title : key);
     this.push.send(payload).then((ok) => { if (!ok) this.push.forget(key); }).catch(() => this.push.forget(key));
   }
 

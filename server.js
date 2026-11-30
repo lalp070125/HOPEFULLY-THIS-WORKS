@@ -35,6 +35,8 @@ const FILES = {
   '/systemmap.css': ['systemmap.css', 'text/css; charset=utf-8'],
   '/mascot.js': ['mascot.js', 'text/javascript; charset=utf-8'],
   '/mascot.css': ['mascot.css', 'text/css; charset=utf-8'],
+  '/livefeed.js': ['livefeed.js', 'text/javascript; charset=utf-8'],
+  '/livefeed.css': ['livefeed.css', 'text/css; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'],
@@ -58,6 +60,8 @@ const schedules = new Schedules({
 });
 schedules.start();
 
+const { Activity } = require('./activity');
+const activity = new Activity();
 const metrics = new Metrics({
   file: process.env.METRICS_FILE || path.join(path.dirname(sessionFile), 'metrics.json'),
   tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
@@ -78,6 +82,13 @@ const claudeLog = new ClaudeLog({ file: path.join(path.dirname(sessionFile), 'cl
 const agents = new AgentStore({ file: path.join(path.dirname(sessionFile), 'agents.json') });
 const cars = new CarStore({ file: path.join(path.dirname(sessionFile), 'cars.json') });
 cars.start();
+const rawRate = cars.refreshRate.bind(cars);
+cars.refreshRate = async (force) => { // log it only when a new rate really came in
+  const before = cars.rate.at;
+  const r = await rawRate(force);
+  if (cars.rate.at !== before) activity.log('bg', 'exchange rate: 1 USD = ' + Number(cars.rate.mxnPerUsd).toFixed(2) + ' MXN');
+  return r;
+};
 const passkeys = new Passkeys({ file: path.join(path.dirname(sessionFile), 'passkeys.json') });
 
 const backups = new Backups({
@@ -91,6 +102,8 @@ const backups = new Backups({
     'cars.json': () => cars.reload(),
   },
 });
+const rawSnap = backups.snapshot.bind(backups);
+backups.snapshot = () => { const r = rawSnap(); activity.log(r ? 'bg' : 'error', r ? 'backup saved \u00b7 ' + r.date : 'backup failed'); return r; };
 backups.start();
 
 // Weather defaults to Mexicali. Change with WEATHER_LAT, WEATHER_LON, WEATHER_NAME, AVIATION_STATIONS and AVIATION_BACKUP (comma-separated ICAO codes).
@@ -123,8 +136,8 @@ let pollWarned = false;
 const live = { hubspaceDownSince: null }; // when the background light check started failing (the alerts use this)
 const poll = setInterval(async () => {
   if (!hs.configured) return;
-  try { await hs.lights(true); pollWarned = false; live.hubspaceDownSince = null; }
-  catch (e) { if (!live.hubspaceDownSince) live.hubspaceDownSince = Date.now(); if (!pollWarned) { console.error('Background light check failed:', e && (e.code || e.message)); pollWarned = true; } }
+  try { await hs.lights(true); pollWarned = false; if (live.hubspaceDownSince) activity.log('bg', 'hubspace is back'); live.hubspaceDownSince = null; }
+  catch (e) { if (!live.hubspaceDownSince) { live.hubspaceDownSince = Date.now(); activity.log('error', 'hubspace check failing: ' + ((e && (e.code || e.message)) || 'unknown')); } if (!pollWarned) { console.error('Background light check failed:', e && (e.code || e.message)); pollWarned = true; } }
 }, 60000);
 if (poll.unref) poll.unref();
 const rawSet = hs.setLight.bind(hs);
@@ -169,10 +182,10 @@ const push = new WebPush({
   file: path.join(path.dirname(sessionFile), 'push.json'),
   subject: process.env.VAPID_SUBJECT || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'mailto:owner@localhost'),
 });
-const ctx = { push, hs, live, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, cars, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { push, hs, live, activity, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, cars, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 
@@ -220,7 +233,8 @@ const server = http.createServer((req, res) => {
   }
 
   if (urlPath.startsWith('/api/')) {
-    if (urlPath !== '/api/server') res.on('finish', () => metrics.request(res.statusCode));
+    if (urlPath !== '/api/server' && urlPath !== '/api/activity') res.on('finish', () => metrics.request(res.statusCode));
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
     return handleApi(req, res, urlPath, parsed.searchParams);
   }
 
@@ -245,5 +259,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Dashboard running on port ${PORT}`);
+  activity.log('boot', 'server started \u00b7 ' + ctx.version);
   new Alerts(ctx, push).start();
 });

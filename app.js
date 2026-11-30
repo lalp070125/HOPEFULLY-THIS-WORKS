@@ -5,11 +5,13 @@
   var ALERT_AT = 80; // bell dot shows when any limit reaches this %
 
   /* ---------- welcome screen: split-flap board ---------- */
+  var BOOT_KEY = 'claude-usage-boot'; // '0' = boot screen off. On by default.
+  function bootOn() { try { return localStorage.getItem(BOOT_KEY) !== '0'; } catch (e) { return true; } }
   var WELCOME_KEY = 'claude-usage-welcome'; // '1' = on. Off by default.
   function welcomeOn() { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch (e) { return false; } }
   function startWelcome() { // runs once per app launch, right after a successful login (only if switched on in Settings)
     var root = $('welcome'), board = $('wlBoard');
-    if (!root || !board || !welcomeOn()) return;
+    if (!root || !board || !welcomeOn() || window.dashBooting) return; // the boot screen goes first
     var COLS = 11; // odd, so 7, 9 and 5 tiles all sit exactly in the middle
     var SLOW = 1.2; // timing multiplier
     var ROWS = ['', 'WELCOME', 'TO JARVIS', ''];
@@ -445,14 +447,14 @@
     if (opts.body) headers['content-type'] = 'application/json';
     try {
       var r = await fetch(path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
-      if (window.dashActivity) { try { window.dashActivity(path, opts.method || 'GET', r.status); } catch (e2) {} } // System map pulse
+      if (window.dashActivity && !opts.quiet) { try { window.dashActivity(path, opts.method || 'GET', r.status); } catch (e2) {} } // System map pulse
       var data = {};
       try { data = await r.json(); } catch (e) {}
       if (r.status === 401 && faceOn() && memPin) { showLock(); } // session ended (for example the server restarted)
-      if (r.status === 200 && getPin()) startWelcome(); // first successful login this launch
+      if (r.status === 200 && getPin() && !opts.quiet) startWelcome(); // first successful login this launch
       return { status: r.status, data: data };
     } catch (e) {
-      if (window.dashActivity) { try { window.dashActivity(path, opts.method || 'GET', 0); } catch (e2) {} }
+      if (window.dashActivity && !opts.quiet) { try { window.dashActivity(path, opts.method || 'GET', 0); } catch (e2) {} }
       return { status: 0, data: { error: 'No connection. Check your internet and try again.' } };
     }
   }
@@ -2186,6 +2188,17 @@
     });
     wr.appendChild(wsw);
     a.appendChild(wr);
+    var br = el('div', 'wrow');
+    br.appendChild(el('span', 'wn', 'Boot screen'));
+    var bsw = el('button', 'wsw'); bsw.type = 'button'; bsw.setAttribute('role', 'switch'); bsw.setAttribute('aria-label', 'Boot screen');
+    bsw.setAttribute('aria-checked', bootOn() ? 'true' : 'false');
+    bsw.addEventListener('click', function () {
+      var on = !bootOn();
+      try { localStorage.setItem(BOOT_KEY, on ? '1' : '0'); } catch (e) {}
+      bsw.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    br.appendChild(bsw);
+    a.appendChild(br);
     var ab = el('div', 'setbtns');
     setBtn(ab, 'Show all widgets', function () { hiddenW = {}; saveHidden(); chipOrder = []; try { localStorage.removeItem(CHIP_KEY); } catch (e) {} renderQuick(); toast('Widgets reset'); });
     a.appendChild(ab);
@@ -2516,6 +2529,12 @@
       logTotal: lastLog ? lastLog.total : null,
       push: pushOn()
     };
+  };
+  window.dashApi = function (path, opts) { return api(path, Object.assign({ quiet: true }, opts || {})); }; // for livefeed.js: no System map pulse for its own polling
+  window.dashIsland = island;
+  window.dashPull = function () { // something changed on the server (for example Claude updated a car): reload what Home shows
+    if (!getPin() || (faceOn() && !memPin)) return;
+    loadCars(true); loadAgents(); refreshQuick();
   };
   window.dashRefresh = function () { // asks the app to reload what the System page shows
     if (!getPin() || (faceOn() && !memPin)) return;

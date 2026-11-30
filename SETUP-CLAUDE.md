@@ -25,3 +25,14 @@ Tools: `log_conversation`, `get_dashboard`, `set_light`, `update_car`, `list_car
 Optional "session started" ping: add an earlier "Obtener contenido de URL" with the same URL and header and JSON `kind` = `start`.
 
 Not verified yet: that the Ask Claude action returns its reply to the Shortcut. Test it first.
+
+## Send dashboard tasks straight to Claude (System page)
+
+Tasks you add on the System page can start a Claude session by themselves, and Claude's answer shows up under the task. It uses a Claude Code routine with an API trigger (runs on your plan; limit 30 runs per hour).
+
+1. Open claude.ai/code/routines and create a routine. Turn on the dashboard connector for it.
+2. Paste this as its instructions: "You work for Luis through his dashboard. Each run starts with one dashboard task. Use the dashboard connector tools: do the task, then call update_task with the task id, status done and a short note with the answer or what you did. If you need something from Luis, call update_task with status open and put your question in the note."
+3. Edit the routine, add an **API** trigger, and tap **Generate token**. Copy the URL and the token (the token is shown once).
+4. In Railway, add two variables: `ROUTINE_FIRE_URL` (the URL) and `ROUTINE_FIRE_TOKEN` (the token). Railway redeploys by itself.
+
+The System page then says "Tasks go straight to Claude". If a send fails, the task shows the reason and a Retry button. A new token replaces the old one, so update `ROUTINE_FIRE_TOKEN` if you regenerate it.

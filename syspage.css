@@ -31,3 +31,8 @@
   .sp-note { background: #ececf1; color: #5b3fa6; }
   .sp-ico.armed { background: #ff3b30; color: #fff; }
 }
+
+.sp-link { color: #a7d9f3; text-decoration: none; }
+.sp-err { margin: 6px 0 0 20px; font-size: 14px; color: #ff6b5e; }
+.sp-retry { font: inherit; font-size: 14px; font-weight: 600; margin-left: 4px; padding: 4px 12px; border: 0; border-radius: 12px; background: #2a2a2d; color: #f5f5f7; }
+@media (prefers-color-scheme: light) { .sp-link { color: #0a6fb0; } .sp-retry { background: #e9e9ee; color: #151515; } }

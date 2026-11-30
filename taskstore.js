@@ -39,7 +39,7 @@ class TaskStore {
     this._prune();
     if (this.tasks.length >= MAX) throw bad('Too many tasks. Clear some done ones first.');
     const now = Date.now();
-    const t = { id: Math.random().toString(16).slice(2, 10), text, status: 'open', note: '', from: from === 'claude' ? 'claude' : 'phone', createdAt: now, updatedAt: now, doneAt: null };
+    const t = { id: Math.random().toString(16).slice(2, 10), text, status: 'open', note: '', from: from === 'claude' ? 'claude' : 'phone', session: '', sendError: '', createdAt: now, updatedAt: now, doneAt: null };
     this.tasks.push(t);
     this._save();
     return t;
@@ -71,6 +71,21 @@ class TaskStore {
     this._save();
     return t;
   }
+
+  /* Result of sending a task to Claude: a session link on success, or an error to show with a Retry button. */
+  setSent(id, r) {
+    const t = this.tasks.find((x) => x.id === id);
+    if (!t) return null;
+    r = r || {};
+    t.session = clip(r.url || '', 200);
+    t.sendError = clip(r.error || '', 200);
+    if (!r.error && t.status === 'open') t.status = 'working';
+    t.updatedAt = Date.now();
+    this._save();
+    return t;
+  }
+
+  get(id) { return this.tasks.find((t) => t.id === id) || null; }
 
   remove(id) {
     const n = this.tasks.length;

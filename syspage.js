@@ -3,7 +3,7 @@
   'use strict';
   var root = document.getElementById('view-system');
   if (!root) return;
-  var tasks = [], timer = null, busy = {};
+  var tasks = [], timer = null, busy = {}, connected = false;
   var tz = 'America/Tijuana';
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -25,7 +25,9 @@
   var input = el('input'); input.type = 'text'; input.placeholder = 'Something for Claude to do…'; input.maxLength = 400; input.setAttribute('aria-label', 'New task'); input.enterKeyHint = 'send'; input.autocomplete = 'off';
   var addBtn = el('button', 'sp-btn pri', 'Add'); addBtn.type = 'submit';
   form.appendChild(input); form.appendChild(addBtn);
-  var hint = el('div', 'ag-hint', 'Then tell Claude: "check my dashboard tasks".');
+  var hint = el('div', 'ag-hint', '');
+  function setHint() { hint.textContent = connected ? 'Tasks go straight to Claude. Its answer shows up under the task.' : 'Not connected to Claude yet. Set it up (see SETUP-CLAUDE.md), or tell Claude in a chat: "check my dashboard tasks".'; }
+  setHint();
   tasksBox.appendChild(h1); tasksBox.appendChild(form); tasksBox.appendChild(msgEl); tasksBox.appendChild(listEl); tasksBox.appendChild(hint);
 
   var srv = el('div', 'sp-srv');
@@ -90,8 +92,16 @@
       api('/api/tasks?id=' + encodeURIComponent(t.id), { method: 'DELETE' }).then(load);
     });
     top.appendChild(ok); top.appendChild(del); c.appendChild(top);
-    var meta = t.status === 'working' ? 'Claude is on it' : t.status === 'done' ? 'Done ' + ago(t.updatedAt) : 'Added ' + ago(t.createdAt);
-    c.appendChild(el('div', 'sp-meta', meta));
+    var meta = t.status === 'working' ? (t.session ? 'Sent to Claude ' + ago(t.updatedAt) : 'Claude is on it') : t.status === 'done' ? 'Done ' + ago(t.updatedAt) : 'Added ' + ago(t.createdAt);
+    var mr = el('div', 'sp-meta', meta);
+    if (t.session && /^https:\/\/claude\.ai\//.test(t.session)) { var a = el('a', 'sp-link', 'Open chat'); a.href = t.session; a.target = '_blank'; a.rel = 'noopener'; mr.appendChild(document.createTextNode(' \u00b7 ')); mr.appendChild(a); }
+    c.appendChild(mr);
+    if (t.sendError) {
+      var er = el('div', 'sp-err', t.sendError + ' ');
+      var rt = el('button', 'sp-retry', 'Retry'); rt.type = 'button';
+      rt.addEventListener('click', function () { rt.disabled = true; er.firstChild.textContent = 'Sending… '; send({ id: t.id, send: true }); });
+      er.appendChild(rt); c.appendChild(er);
+    }
     if (t.note) c.appendChild(el('div', 'sp-note', t.note));
     return c;
   }
@@ -114,7 +124,7 @@
 
   function load() {
     return api('/api/tasks').then(function (r) {
-      if (r.status === 200 && Array.isArray(r.data.tasks)) { tasks = r.data.tasks; draw(); }
+      if (r.status === 200 && Array.isArray(r.data.tasks)) { tasks = r.data.tasks; connected = !!r.data.connected; setHint(); draw(); }
       else if (r.status && r.status !== 401) note(r.data.error || 'Could not load tasks', true);
     });
   }
@@ -127,7 +137,7 @@
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var v = input.value.trim(); if (!v) return;
-    addBtn.disabled = true;
+    addBtn.disabled = true; if (connected) note('Sending to Claude…');
     send({ text: v }).then(function () { addBtn.disabled = false; if (!msgEl.classList.contains('bad')) input.value = ''; });
   });
 

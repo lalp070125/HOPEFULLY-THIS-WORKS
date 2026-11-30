@@ -193,97 +193,6 @@
      a request from this app (phone > server > service, then back), or new data
      arriving from Claude, the watch, the Shortcut or the agents. */
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var pulsesNow = 0, lastTrip = {}, prevSnap = null;
-  var C_OK = '#a8ee8c', C_BAD = '#ff3b30';
-  function edgeBetween(a, b) {
-    for (var i = 0; i < EDGES.length; i++) {
-      var e = EDGES[i];
-      if (e.from === a && e.to === b) return { e: e, rev: false };
-      if (e.from === b && e.to === a) return { e: e, rev: true };
-    }
-    return null;
-  }
-  function flash(id) {
-    var n = byId[id];
-    if (!n || !n.el) return;
-    n.el.classList.remove('hit');
-    void n.el.offsetWidth;
-    n.el.classList.add('hit');
-    clearTimeout(n.hitT);
-    n.hitT = setTimeout(function () { n.el.classList.remove('hit'); }, 700);
-  }
-  function runPulse(link, color, done) {
-    var path = link.e.base, len = 0;
-    try { len = path.getTotalLength(); } catch (x) {}
-    if (!len) { done(); return; }
-    var dots = [1, 0.55, 0.25].map(function (o, i) {
-      var c = svgEl('circle', { r: 4.6 - i * 1.1, class: 'sm-pulse-dot', fill: color, opacity: o });
-      c.style.filter = 'drop-shadow(0 0 6px ' + color + ')';
-      svg.appendChild(c);
-      return c;
-    });
-    var t0 = performance.now(), D = 600;
-    function step(now) {
-      var k = Math.min(1, (now - t0) / D);
-      var ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      dots.forEach(function (c, i) {
-        var q = Math.max(0, ease - i * 0.05);
-        var pt = path.getPointAtLength((link.rev ? 1 - q : q) * len);
-        c.setAttribute('cx', pt.x);
-        c.setAttribute('cy', pt.y);
-      });
-      if (k < 1) requestAnimationFrame(step);
-      else { dots.forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); }); done(); }
-    }
-    requestAnimationFrame(step);
-  }
-  function trip(ids, color, back) {
-    if (reduceMotion || document.hidden || !view.classList.contains('active') || pulsesNow >= 8) return;
-    var seq = ids.slice();
-    if (back) seq = seq.concat(ids.slice(0, -1).reverse());
-    var hop = 0;
-    pulsesNow++;
-    function next() {
-      if (hop >= seq.length - 1) { pulsesNow--; return; }
-      var link = edgeBetween(seq[hop], seq[hop + 1]);
-      var arrive = seq[hop + 1];
-      hop++;
-      if (!link) { next(); return; }
-      runPulse(link, color, function () { flash(arrive); next(); });
-    }
-    next();
-  }
-  window.dashActivity = function (path, method, status) {
-    if (!view.classList.contains('active')) return;
-    var p = String(path || ''), ids = ['phone', 'server'];
-    if (p.indexOf('/api/lights') === 0) ids.push('hubspace');
-    else if (p.indexOf('/api/weather') === 0) ids.push('weather');
-    else if (p.indexOf('/api/server') === 0) ids.push('railway');
-    else if (p.indexOf('/api/push') === 0) ids.push('push');
-    var key = ids.join('>') + method;
-    var now = Date.now();
-    if (lastTrip[key] && now - lastTrip[key] < 400) return; // a burst of the same request is one pulse
-    lastTrip[key] = now;
-    trip(ids, status >= 200 && status < 400 ? C_OK : C_BAD, true);
-  };
-  // data that arrives from outside: compare with the last look and pulse from the source into the server
-  function watchChanges(s) {
-    if (!s || !s.pin || !s.usage) { prevSnap = null; return; }
-    var cur = {
-      u: s.usage.session + ':' + s.usage.week,
-      w: s.health ? s.health.steps : null,
-      l: s.logTotal,
-      a: s.agents.working + ':' + s.agents.waiting + ':' + s.agents.total
-    };
-    if (prevSnap) {
-      if (cur.u !== prevSnap.u) trip(['claude', 'server'], C_OK);
-      if (cur.w != null && cur.w !== prevSnap.w) trip(['watch', 'server'], C_OK);
-      if (cur.l != null && cur.l !== prevSnap.l) trip(['shortcut', 'server'], C_OK);
-      if (cur.a !== prevSnap.a) trip(['agents', 'server'], C_OK);
-    }
-    prevSnap = cur;
-  }
-
   /* ---------- live status ---------- */
   function update() {
     var s = window.dashSnapshot ? window.dashSnapshot() : null;
@@ -305,7 +214,6 @@
       e.flow.setAttribute('class', 'sm-flow ' + (ok ? 'f-' + kind : 'none'));
     });
     stamp.textContent = 'Updated ' + new Date().toLocaleTimeString('en-US', { timeZone: 'America/Tijuana', hour: 'numeric', minute: '2-digit', second: '2-digit' }) + ' Pacific';
-    watchChanges(s);
   }
 
   function open() {

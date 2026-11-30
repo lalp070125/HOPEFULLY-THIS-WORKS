@@ -440,14 +440,12 @@
     if (opts.body) headers['content-type'] = 'application/json';
     try {
       var r = await fetch(path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
-      if (window.dashActivity && !opts.quiet) { try { window.dashActivity(path, opts.method || 'GET', r.status); } catch (e2) {} } // System map pulse
       var data = {};
       try { data = await r.json(); } catch (e) {}
       if (r.status === 401 && faceOn() && memPin) { showLock(); } // session ended (for example the server restarted)
       if (r.status === 200 && getPin() && !opts.quiet) startWelcome(); // first successful login this launch
       return { status: r.status, data: data };
     } catch (e) {
-      if (window.dashActivity && !opts.quiet) { try { window.dashActivity(path, opts.method || 'GET', 0); } catch (e2) {} }
       return { status: 0, data: { error: 'No connection. Check your internet and try again.' } };
     }
   }
@@ -2591,8 +2589,7 @@
       var r = await fetch('/healthz', { cache: 'no-store', signal: ac ? ac.signal : undefined });
       ms = Date.now() - t0;
       st = r.ok ? (ms > 1500 ? 'lag' : 'ok') : 'off';
-      if (window.dashActivity) { try { window.dashActivity('/healthz', 'GET', r.status); } catch (e2) {} }
-    } catch (e) { st = 'off'; if (window.dashActivity) { try { window.dashActivity('/healthz', 'GET', 0); } catch (e2) {} } }
+    } catch (e) { st = 'off'; }
     if (to) clearTimeout(to);
     var changed = !srvPing || srvPing.state !== st;
     srvPing = { state: st, ms: ms };

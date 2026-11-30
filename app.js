@@ -214,13 +214,6 @@
   }
   placeInd(false);
   requestAnimationFrame(function () { placeInd(false); });
-  (function () {
-    var sc = $('tabScroll'), dots = document.querySelectorAll('.tabdots i');
-    sc.addEventListener('scroll', function () {
-      var p = sc.scrollLeft > sc.clientWidth / 2 ? 1 : 0;
-      dots.forEach(function (d, i) { d.classList.toggle('on', i === p); });
-    }, { passive: true });
-  })();
   window.addEventListener('resize', function () { placeInd(false); render(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeInd(false); });
 

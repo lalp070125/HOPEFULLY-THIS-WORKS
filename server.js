@@ -19,6 +19,7 @@ const { Routine } = require('./routine');
 const { WebPush } = require('./webpush');
 const { Alerts } = require('./alerts');
 const { Backups } = require('./backups');
+const { HistoryStore } = require('./history');
 const { Weather } = require('./weather');
 const { Passkeys } = require('./passkeys');
 
@@ -106,6 +107,7 @@ const backups = new Backups({
     'claude-usage.json': () => usageStore.reload(),
     'health.json': () => healthStore.reload(),
     'cars.json': () => cars.reload(), 'tasks.json': () => tasks.reload(),
+    'history.json': () => history.reload(),
   },
 });
 const rawSnap = backups.snapshot.bind(backups);
@@ -188,7 +190,29 @@ const push = new WebPush({
   file: path.join(path.dirname(sessionFile), 'push.json'),
   subject: process.env.VAPID_SUBJECT || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'mailto:owner@localhost'),
 });
-const ctx = { push, hs, live, activity, metrics, schedules, railway, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const historyTz = process.env.SCHEDULE_TZ || 'America/Tijuana';
+const history = new HistoryStore({ file: path.join(path.dirname(sessionFile), 'history.json'), tz: historyTz });
+history.start(() => {
+  const m = metrics.snapshot();
+  const onSec = m.onSec || {};
+  const rw = railway.snapshot();
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: historyTz });
+  const today = history.today();
+  const doneToday = tasks.tasks.filter((t) => t.status === 'done' && t.doneAt && day.format(new Date(t.doneAt)) === today).length;
+  const cs = cars.summary();
+  return {
+    lightsOnSec: Object.keys(onSec).reduce((a, k) => a + onSec[k], 0),
+    lightsOn: onSec,
+    requests: m.requests, errors: m.errors, latencyP95: m.overall,
+    memoryMB: process.memoryUsage().rss / 1048576,
+    railwayUsed: rw.source === 'railway' ? rw.used : null,
+    railwayPeriodStart: rw.source === 'railway' ? rw.periodStart : null,
+    railwayEstimate: rw.source === 'estimate' ? rw.used : null,
+    tasksOpen: tasks.openCount(), tasksDone: doneToday,
+    carsActive: cs.active, carsSold: cs.counts.sold, carsTiedUsd: cs.tiedUsd, carsRealizedUsd: cs.realizedUsd,
+  };
+});
+const ctx = { push, hs, live, activity, metrics, schedules, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
 const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));

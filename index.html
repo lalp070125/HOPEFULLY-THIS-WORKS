@@ -113,6 +113,11 @@
   </section>
   <section id="view-stats" class="view">
     <h1 class="title">Stats</h1>
+    <div class="st-seg" id="stSeg" role="tablist" aria-label="Stats sections">
+      <button type="button" class="on" data-st="overview" role="tab">Overview</button>
+      <button type="button" data-st="trends" role="tab">Trends</button>
+    </div>
+    <div class="tiles st-hide" id="trendsWrap"></div>
     <div class="tiles" id="statTiles" style="margin-top:24px"></div>
     <div class="srv-wrap" id="srvWrap"></div>
     <div class="tiles" id="setTiles" style="margin-top:12px;margin-bottom:24px"></div>

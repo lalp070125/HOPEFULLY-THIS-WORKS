@@ -2,7 +2,14 @@
 /* Server health, Railway spend and lights-on hours for the Stats tab. */
 const { sendJson } = require('./common');
 
-module.exports = (ctx) => async (req, res, urlPath) => {
+module.exports = (ctx) => async (req, res, urlPath, query) => {
+  if (req.method === 'GET' && urlPath === '/api/history') {
+    const n = Math.max(1, Math.min(400, parseInt(query && query.get('days'), 10) || 30));
+    const days = ctx.history.list(n);
+    const health = ctx.healthStore.list(Math.min(90, n)).reverse(); // oldest first
+    sendJson(res, 200, { tz: ctx.metrics.tz, days, health, first: days.length ? days[0].date : null });
+    return true;
+  }
   if (req.method === 'GET' && urlPath === '/api/server') {
     const { hs, metrics, schedules, railway } = ctx;
     const snap = metrics.snapshot();

@@ -235,7 +235,7 @@
       if (Math.abs(scr.scrollLeft - pg) > 4) scr.scrollTo({ left: pg, behavior: 'smooth' });
       window.scrollTo(0, 0);
       if (name === 'home') { render(); refreshQuick(); }
-      if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); }
+      if (name === 'stats') { renderStats(lastServer || (getPin() ? undefined : null)); loadServer(); if (statsMode === 'trends') loadTrends(); }
       if (name === 'lights') loadLights({ silent: lights.length > 0 });
       if (name === 'projects') { agRender(); loadAgents(); }
     });
@@ -2037,6 +2037,233 @@
     c1.appendChild(el('div', 'ts', 'Pacific time · orange = slower than 2.5 s'));
     c1.lastChild.style.cssText = 'margin-top:14px;font-size:12px;padding-bottom:6px';
     srvWrap.appendChild(d.latency.overall == null ? c1 : gradFrame(c1, stateByLimits(d.latency.overall, 1500, 2500), false)); // good under 1.5 s, warn 1.5-2.5 s, bad 2.5 s+
+  }
+
+  // ---------- Stats > Trends (daily history charts) ----------
+  var statsMode = 'overview', trendDays = 30, trendData = null, trendSeq = 0;
+  var trendsWrap = $('trendsWrap');
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function setStatsMode(m) {
+    statsMode = m;
+    Array.prototype.forEach.call(document.querySelectorAll('#stSeg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-st') === m); });
+    var tr = m === 'trends';
+    statTiles.classList.toggle('st-hide', tr);
+    srvWrap.classList.toggle('st-hide', tr);
+    $('setTiles').classList.toggle('st-hide', tr);
+    trendsWrap.classList.toggle('st-hide', !tr);
+    if (tr) loadTrends();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#stSeg button'), function (b) {
+    b.addEventListener('click', function () { setStatsMode(b.getAttribute('data-st')); });
+  });
+
+  function dayKeys(n, tz) {
+    var today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date()).split('-');
+    var base = Date.UTC(+today[0], +today[1] - 1, +today[2]), out = [];
+    for (var i = n - 1; i >= 0; i--) out.push(new Date(base - i * 86400000).toISOString().slice(0, 10));
+    return out;
+  }
+  function shortDay(key) { return new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }); }
+  function niceMax(v) {
+    if (!(v > 0)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10)), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+  function vals(series) { return series.filter(function (x) { return x.v != null; }).map(function (x) { return x.v; }); }
+  function avgOf(series) { var v = vals(series); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+  function sumOf(series) { return vals(series).reduce(function (a, b) { return a + b; }, 0); }
+  function hm(hours) { var m = Math.round(hours * 60); return Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; }
+  function num0(v) { return Math.round(v).toLocaleString('en-US'); }
+
+  /* One series as bars or a line. Tap or drag on the chart to read any day. o: { type, color, fmt, goal, goalLabel, tickFmt } */
+  function trendChart(series, o) {
+    var W = 300, H = 112, L = 30, T = 8, B = 4, pw = W - L - 2, ph = H - T - B, n = series.length;
+    var wrap = el('div');
+    var read = el('div', 'tr-read');
+    var rl = el('span'), rr = el('span');
+    read.appendChild(rl); read.appendChild(rr);
+    wrap.appendChild(read);
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, 'class': 'tr-chart', role: 'img', 'aria-label': o.label || 'chart' });
+    var v = vals(series), mx = v.length ? Math.max.apply(null, v) : 0, mn = v.length ? Math.min.apply(null, v) : 0;
+    var top, bot;
+    if (o.type === 'line') {
+      var pad = Math.max(2, (mx - mn) * 0.25);
+      bot = Math.floor(mn - pad); top = Math.ceil(mx + pad);
+    } else { bot = 0; top = niceMax(Math.max(mx, o.goal || 0)); }
+    var yOf = function (x) { return T + ph - (x - bot) / (top - bot) * ph; };
+    var xOf = function (i) { return L + (i + 0.5) * pw / n; };
+    var tf = o.tickFmt || function (x) { return String(Math.round(x * 10) / 10); };
+    [[top, T], [bot, T + ph]].forEach(function (g) {
+      svg.appendChild(svgEl('line', { x1: L, x2: W - 2, y1: g[1] + 0.5, y2: g[1] + 0.5, 'class': 'tr-grid' }));
+      var t = svgEl('text', { x: L - 5, y: g[1] + 3, 'text-anchor': 'end' });
+      t.textContent = tf(g[0]);
+      svg.appendChild(t);
+    });
+    if (o.goal != null && o.goal > bot && o.goal < top) {
+      svg.appendChild(svgEl('line', { x1: L, x2: W - 2, y1: yOf(o.goal) + 0.5, y2: yOf(o.goal) + 0.5, 'class': 'tr-goal' }));
+      var gt = svgEl('text', { x: W - 3, y: yOf(o.goal) - 3, 'text-anchor': 'end' });
+      gt.textContent = o.goalLabel || 'goal';
+      svg.appendChild(gt);
+    }
+    var marks = [];
+    if (o.type === 'line') {
+      var pts = [];
+      series.forEach(function (x, i) { if (x.v != null) pts.push(xOf(i).toFixed(1) + ',' + yOf(x.v).toFixed(1)); });
+      if (pts.length > 1) svg.appendChild(svgEl('polyline', { points: pts.join(' '), fill: 'none', stroke: o.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    } else {
+      var bw = Math.min(24, Math.max(1.5, pw / n * 0.7));
+      series.forEach(function (x, i) {
+        if (x.v == null || x.v <= 0) { marks.push(null); return; }
+        var h = Math.max(1, (x.v - bot) / (top - bot) * ph), y = T + ph - h, bx = xOf(i) - bw / 2, r = Math.min(4, bw / 2, h);
+        var d = 'M' + bx + ',' + (y + h) + 'V' + (y + r) + 'Q' + bx + ',' + y + ' ' + (bx + r) + ',' + y + 'H' + (bx + bw - r) + 'Q' + (bx + bw) + ',' + y + ' ' + (bx + bw) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+        var p = svgEl('path', { d: d, fill: o.color });
+        svg.appendChild(p);
+        marks.push(p);
+      });
+    }
+    var dot = null;
+    if (o.type === 'line') { dot = svgEl('circle', { r: 4, fill: o.color, stroke: '#1b1b1d', 'stroke-width': 2, visibility: 'hidden' }); svg.appendChild(dot); }
+    var sel = -1;
+    function select(i) {
+      if (i < 0 || i >= n) return;
+      sel = i;
+      var x = series[i];
+      rl.textContent = shortDay(x.key);
+      rr.textContent = '';
+      var b = el('b', '', x.v == null ? 'no data' : o.fmt(x.v));
+      rr.appendChild(b);
+      marks.forEach(function (m, j) { if (m) m.setAttribute('opacity', j === i ? '1' : '0.7'); });
+      if (dot) {
+        if (x.v == null) dot.setAttribute('visibility', 'hidden');
+        else { dot.setAttribute('cx', xOf(i)); dot.setAttribute('cy', yOf(x.v)); dot.setAttribute('visibility', 'visible'); }
+      }
+    }
+    function fromEvent(e) {
+      var r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+      return Math.max(0, Math.min(n - 1, Math.floor((px - L) / pw * n)));
+    }
+    var down = false;
+    svg.addEventListener('pointerdown', function (e) { down = true; select(fromEvent(e)); });
+    svg.addEventListener('pointermove', function (e) { if (down || e.pointerType === 'mouse') select(fromEvent(e)); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { svg.addEventListener(ev, function () { down = false; }); });
+    var last = -1;
+    series.forEach(function (x, i) { if (x.v != null) last = i; });
+    select(last >= 0 ? last : n - 1);
+    wrap.appendChild(svg);
+    var xs = el('div', 'tr-x');
+    xs.appendChild(el('span', '', shortDay(series[0].key)));
+    xs.appendChild(el('span', '', 'today'));
+    wrap.appendChild(xs);
+    return wrap;
+  }
+
+  function trendCard(title, big, sub, chart) {
+    var t = tile('wide tr-card');
+    t.appendChild(el('div', 'tl', title));
+    t.appendChild(el('div', 'tt', big));
+    if (sub) t.appendChild(el('div', 'ts', sub));
+    if (chart) t.appendChild(chart);
+    return t;
+  }
+  function noDataCard(title, why) { return trendCard(title, 'No data yet', why, null); }
+
+  function renderTrends() {
+    trendsWrap.textContent = '';
+    var rng = el('div', 'tr-range');
+    [7, 30, 90].forEach(function (n) {
+      var b = el('button', n === trendDays ? 'on' : '', n + 'D');
+      b.type = 'button';
+      b.addEventListener('click', function () { if (trendDays !== n) { trendDays = n; trendData = null; loadTrends(); } });
+      rng.appendChild(b);
+    });
+    trendsWrap.appendChild(rng);
+    var d = trendData;
+    if (d === undefined || d === null) { trendsWrap.appendChild(d === null ? loadingNote('Loading trends…') : tile('wide tile-note', null)); return; }
+    if (d === false) { var bad = tile('wide tile-note'); bad.textContent = 'Could not load trends.'; trendsWrap.appendChild(bad); return; }
+    var keys = dayKeys(trendDays, d.tz || 'America/Tijuana');
+    var hist = {}, hlth = {};
+    d.days.forEach(function (x) { hist[x.date] = x; });
+    d.health.forEach(function (x) { hlth[x.date] = x; });
+    var build = function (map, f) { return keys.map(function (k) { var r = map[k]; return { key: k, v: r ? f(r) : null }; }); };
+    var num = function (x) { return typeof x === 'number' ? x : null; };
+
+    // Lights on
+    var lights = build(hist, function (r) { return num(r.lightsOnSec) == null ? null : r.lightsOnSec / 3600; });
+    if (vals(lights).length) {
+      var lavg = avgOf(lights), lbest = lights.slice().sort(function (a, b) { return (b.v || 0) - (a.v || 0); })[0];
+      trendsWrap.appendChild(trendCard('Lights on per day', hm(lavg) + ' a day', 'busiest: ' + shortDay(lbest.key) + ' · ' + hm(lbest.v),
+        trendChart(lights, { type: 'bar', color: '#f5c26b', fmt: hm, label: 'Lights on per day', tickFmt: function (x) { return Math.round(x) + 'h'; } })));
+    } else trendsWrap.appendChild(noDataCard('Lights on per day', 'The server logs it daily. It fills in from today.'));
+
+    // Steps, sleep, heart rate (Apple Watch)
+    var steps = build(hlth, function (r) { return num(r.steps); });
+    var sleep = build(hlth, function (r) { return num(r.sleepHours); });
+    var rhr = build(hlth, function (r) { return num(r.restingHR); });
+    if (vals(steps).length) trendsWrap.appendChild(trendCard('Steps', num0(avgOf(steps)) + ' a day', 'goal 10,000 · hit it ' + vals(steps).filter(function (x) { return x >= 10000; }).length + ' of ' + vals(steps).length + ' days',
+      trendChart(steps, { type: 'bar', color: '#7bd88f', fmt: num0, goal: 10000, goalLabel: '10K', label: 'Steps per day', tickFmt: function (x) { return x >= 1000 ? Math.round(x / 1000) + 'K' : String(Math.round(x)); } })));
+    else trendsWrap.appendChild(noDataCard('Steps', 'Send health numbers from the Apple Watch Shortcut to see them here.'));
+    if (vals(sleep).length) trendsWrap.appendChild(trendCard('Sleep', hm(avgOf(sleep)) + ' a night', 'shortest: ' + hm(Math.min.apply(null, vals(sleep))),
+      trendChart(sleep, { type: 'bar', color: '#9aa7ff', fmt: hm, label: 'Sleep per night', tickFmt: function (x) { return Math.round(x) + 'h'; } })));
+    if (vals(rhr).length) trendsWrap.appendChild(trendCard('Resting heart rate', Math.round(avgOf(rhr)) + ' bpm average', 'lowest ' + Math.min.apply(null, vals(rhr)) + ' · highest ' + Math.max.apply(null, vals(rhr)),
+      trendChart(rhr, { type: 'line', color: '#ff7a8a', fmt: function (x) { return Math.round(x) + ' bpm'; }, label: 'Resting heart rate', tickFmt: function (x) { return String(Math.round(x)); } })));
+
+    // Railway spend per day: difference between two days of the same billing period
+    var spend = keys.map(function (k, i) {
+      var a = hist[k], b = i ? hist[keys[i - 1]] : null;
+      if (!a || !b || num(a.railwayUsed) == null || num(b.railwayUsed) == null || a.railwayPeriodStart !== b.railwayPeriodStart) return { key: k, v: null };
+      return { key: k, v: Math.max(0, a.railwayUsed - b.railwayUsed) };
+    });
+    if (vals(spend).length) {
+      var sm = function (x) { return '$' + x.toFixed(3); };
+      trendsWrap.appendChild(trendCard('Railway spend per day', '$' + sumOf(spend).toFixed(2) + ' in ' + vals(spend).length + ' days', 'average ' + sm(avgOf(spend)) + ' a day',
+        trendChart(spend, { type: 'bar', color: '#4fd1c5', fmt: sm, label: 'Railway spend per day', tickFmt: function (x) { return '$' + (Math.round(x * 100) / 100); } })));
+    } else trendsWrap.appendChild(noDataCard('Railway spend per day', 'Needs two days of real Railway numbers. It fills in tomorrow.'));
+
+    // Server traffic
+    var reqs = build(hist, function (r) { return num(r.requests); });
+    if (vals(reqs).length) {
+      var errs = sumOf(build(hist, function (r) { return num(r.errors); }));
+      var lat = avgOf(build(hist, function (r) { return num(r.latencyP95); }));
+      trendsWrap.appendChild(trendCard('Server requests per day', num0(avgOf(reqs)) + ' a day', errs + (errs === 1 ? ' error' : ' errors') + ' in this range' + (lat != null ? ' · typical slow call ' + (lat / 1000).toFixed(2) + ' s' : ''),
+        trendChart(reqs, { type: 'bar', color: '#8ab4f8', fmt: num0, label: 'Requests per day', tickFmt: function (x) { return x >= 1000 ? (Math.round(x / 100) / 10) + 'K' : String(Math.round(x)); } })));
+    }
+
+    // Tasks
+    var done = build(hist, function (r) { return num(r.tasksDone); });
+    var lastRec = d.days.length ? d.days[d.days.length - 1] : null;
+    if (vals(done).length && sumOf(done) > 0) trendsWrap.appendChild(trendCard('Tasks done per day', sumOf(done) + ' done', lastRec && lastRec.tasksOpen != null ? lastRec.tasksOpen + ' open now' : null,
+      trendChart(done, { type: 'bar', color: '#c792ea', fmt: num0, label: 'Tasks done per day', tickFmt: function (x) { return String(Math.round(x)); } })));
+
+    // BajaMotors snapshot
+    if (lastRec && (lastRec.carsActive || lastRec.carsSold)) {
+      var fig = el('div', 'tr-fig');
+      [['In progress', String(lastRec.carsActive || 0) + ' cars'], ['Sold', String(lastRec.carsSold || 0)], ['Money in cars', '$' + num0(lastRec.carsTiedUsd || 0)], ['Realized profit', '$' + num0(lastRec.carsRealizedUsd || 0)]].forEach(function (f) {
+        var c = el('div'); c.appendChild(el('div', 'ts', f[0])); c.appendChild(el('div', 'tv', f[1])); fig.appendChild(c);
+      });
+      var bt = trendCard('BajaMotors now', 'Car pipeline', null, fig);
+      trendsWrap.appendChild(bt);
+    }
+
+    var foot = tile('wide tile-note');
+    foot.textContent = d.first ? 'Tracking since ' + shortDay(d.first) + '. The server saves one record a day, so charts get richer over time.' : 'Tracking starts now.';
+    trendsWrap.appendChild(foot);
+  }
+
+  async function loadTrends() {
+    if (!getPin()) { trendData = false; renderTrends(); return; }
+    var seq = ++trendSeq;
+    if (!trendData) { trendData = null; }
+    renderTrends();
+    var r = await api('/api/history?days=' + trendDays);
+    if (seq !== trendSeq) return;
+    if (r.status === 401) { setPin(''); trendData = false; renderTrends(); return; }
+    trendData = r.status === 200 ? r.data : false;
+    renderTrends();
   }
 
   async function loadServer() {

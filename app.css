@@ -614,3 +614,23 @@ html.set-open #settingsSheet { bottom: calc(var(--bar-b) + 70px + 12px); max-hei
 .bm-card { width: 100%; text-align: left; display: block; padding: 14px 16px; margin-bottom: 8px; border-radius: 24px; background: #1b1b1d; color: #f5f5f7; -webkit-tap-highlight-color: transparent; }
 .bm-line { margin-top: 6px; font-size: 14px; color: #c7c7cc; line-height: 1.35; }
 .bm-profit { margin-top: 4px; font-size: 15px; font-weight: 700; }
+
+/* ---------- Stats > Trends ---------- */
+.st-hide { display: none !important; }
+.st-seg { margin: 16px 22px 0; padding: 4px; display: flex; gap: 4px; border-radius: 999px; background: var(--pill); }
+.st-seg button { flex: 1; border: 0; border-radius: 999px; padding: 10px 0; font: inherit; font-size: 15px; color: var(--muted); background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.st-seg button.on { background: var(--text); color: var(--page); }
+#trendsWrap { margin-top: 16px; margin-bottom: 24px; }
+.tr-range { grid-column: 1 / -1; display: flex; gap: 8px; }
+.tr-range button { border: 0; border-radius: 999px; padding: 8px 18px; font: inherit; font-size: 14px; color: var(--muted); background: var(--pill); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tr-range button.on { background: var(--text); color: var(--page); }
+.tr-card { gap: 6px; }
+.tr-read { margin-top: 10px; min-height: 20px; display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: #9a9aa0; }
+.tr-read b { font-weight: 600; color: #f5f5f7; }
+.tr-chart { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tr-chart text { font-size: 9px; fill: #8e8e93; font-family: inherit; }
+.tr-chart .tr-grid { stroke: rgba(255,255,255,0.10); stroke-width: 1; }
+.tr-chart .tr-goal { stroke: rgba(255,255,255,0.38); stroke-width: 1; }
+.tr-x { display: flex; justify-content: space-between; font-size: 12px; color: #8e8e93; margin-top: 2px; }
+.tr-fig { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin-top: 12px; }
+.tr-fig .tv { font-size: 22px; }

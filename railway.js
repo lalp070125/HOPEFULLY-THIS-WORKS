@@ -83,8 +83,19 @@ class RailwayUsage {
       let id = this.workspaceId;
       let name = null;
       if (!id) {
-        const me = await gql(this.token, 'query { me { workspaces { id name } } }');
-        const ws = me.me && me.me.workspaces || [];
+        // Account tokens answer `me`; workspace tokens are refused there and answer `apiToken` instead.
+        let ws = [];
+        try {
+          const me = await gql(this.token, 'query { me { workspaces { id name } } }');
+          ws = me.me && me.me.workspaces || [];
+        } catch (e1) {
+          try {
+            const at = await gql(this.token, 'query { apiToken { workspaces { id name } } }');
+            ws = at.apiToken && at.apiToken.workspaces || [];
+          } catch (e2) {
+            throw new Error(e1.message + ' (workspace-token lookup also failed: ' + e2.message + ')');
+          }
+        }
         if (!ws.length) throw new Error('No workspace found for this token');
         id = ws[0].id; name = ws[0].name;
       }

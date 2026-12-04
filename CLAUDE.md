@@ -1,0 +1,34 @@
+# Instructions for Claude (read this first)
+
+This repo is Luis's personal mobile dashboard ("a little of everything" app): lights (Hubspace), Claude usage/log, Railway spend, Apple Watch health, weather, BajaMotors cars, tasks, and a Stats tab with daily Trends charts. Hosted on Railway: https://hopefully-this-works-production.up.railway.app
+
+## How to work with Luis
+- He works only from his iPhone and does not write code. He describes what he wants; you build it. Never ask him to edit files or run terminal commands.
+- Push changes straight to `main`. No pull requests. Railway redeploys on every push.
+- Keep explanations short and direct. Give copy-paste-ready text when he has to do something himself (e.g. a Railway variable).
+- His design ideas are suggestions: say whether each one is a good idea before adding it.
+- Dates and times: Pacific (America/Tijuana), never UTC.
+- Test before pushing: run `node --check` on edited files, start the server locally (see below), hit the API, and screenshot UI changes with headless Playwright at 390x844.
+
+## Architecture
+- Zero-dependency Node server (`server.js`), vanilla JS front end (`app.js`, `app.css`, `index.html`), installable PWA (`sw.js`, `manifest.webmanifest`). No npm packages; do not add any.
+- API routes live in `routes/<name>.js`, listed in `routeModules` in `server.js`. All `/api/*` calls need the PIN (header `X-Pin`).
+- Data stores are JSON files next to `SESSION_FILE` (default `data/`): schedules, claude-log, claude-usage, health, cars, tasks, metrics, railway, history, passkeys. `backups.js` snapshots them daily; new data files must be added to its `FILES` (and `RESTORABLE`) lists and to the `reload` map in `server.js`.
+- `history.js` + `/api/history`: one record per day, sampled every 5 min; Stats > Trends draws charts from it in `app.js` (`trendChart`).
+- `railway.js`: real Railway spend via `RAILWAY_API_TOKEN` (account or workspace token); falls back to an estimate if the token is missing or rejected.
+- `mcp.js` / `routes/mcp.js`: the `/mcp` endpoint that Claude connects to as a custom connector (see `SETUP-CLAUDE.md`). Tools include get_dashboard, get_health, list_cars, list_tasks, set_light, and others.
+- Roadmap: `PLAN.txt`. Feature docs: `README.md`, `SETUP-HEALTH.md`, `SETUP-CLAUDE.md`.
+
+## Railway variables (set in Railway, never commit values)
+`APP_PIN`, `HUBSPACE_USERNAME`, `HUBSPACE_PASSWORD`, `RAILWAY_API_TOKEN`, optional `RAILWAY_WORKSPACE_ID`, `ROUTINE_FIRE_URL`, `ROUTINE_FIRE_TOKEN`, `VAPID_SUBJECT`. History and other data only survive redeploys if a Railway volume is mounted at `/app/data`.
+
+## Run it locally for testing
+```
+mkdir -p /tmp/td && SESSION_FILE=/tmp/td/session.json APP_PIN=1234 PORT=3999 node server.js
+curl --noproxy '*' -H 'X-Pin: 1234' http://localhost:3999/api/history?days=7
+```
+The browser stores the PIN in localStorage under `claude-usage-pin`.
+
+## Do not
+- Commit secrets, tokens, or the Hubspace session file.
+- Break the zero-dependency rule or the PIN gate on `/api/*`.

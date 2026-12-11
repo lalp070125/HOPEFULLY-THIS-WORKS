@@ -3022,6 +3022,12 @@
 
   if (faceOn()) { showLock(); unlockFace(true); }
 
+  /* ---------- Lights-only app (for now) ----------
+     Luis wants the app to be just the Lights page for now: it opens on Lights and has no tab bar.
+     Every other page is still here, only hidden. Set LIGHTS_ONLY to false to bring the full app back. */
+  var LIGHTS_ONLY = true;
+  if (LIGHTS_ONLY) { document.documentElement.classList.add('lights-only'); goTab('lights'); }
+
   /* ---------- offline support ---------- */
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });

@@ -123,6 +123,9 @@
   <section id="view-lights" class="view lv">
     <div class="lv-bg" aria-hidden="true"></div>
     <div class="lv-top">
+      <button class="lv-circle" id="lvHomeBtn" type="button" aria-label="Back to Home">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
       <button class="lv-circle" id="refreshBtn" type="button" aria-label="Refresh lights">
         <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5"/></svg>
       </button>
@@ -164,6 +167,13 @@
       <p class="lv-lbl">Schedule</p>
       <section class="lv-card" id="lvSchedule"></section>
     </div>
+  </section>
+  <section id="view-main" class="view mn" aria-label="Home">
+    <div class="mn-bg" aria-hidden="true"></div>
+    <p class="mn-app">HOME</p>
+    <h1 class="mn-hi" id="mnHi">Hello, Luis</h1>
+    <p class="mn-date" id="mnDate"></p>
+    <div class="mn-grid" id="mnGrid"></div>
   </section>
   <section id="view-lstats" class="view ls" aria-label="Light stats">
     <div class="ls-top">

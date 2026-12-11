@@ -325,6 +325,33 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 24
 .lv.lv-off .msg { background: rgba(255,255,255,0.08); color: #f5f5f7; }
 .lv.lv-off .msg .btn.solid { background: #f5f5f7; color: #0a0a0a; }
 .lv-circle, .lv-pill, .lv-hero, .lv-sub, .lv-kt button { transition: background 400ms, color 400ms; }
+/* ---- Main page (HOME): purple-black, a greeting, and a 2x2 grid of glassy cards ---- */
+html:has(#view-main.active), html:has(#view-main.active) body { background: #0b0816; }
+html:not(.lights-only) #lvHomeBtn { display: none; }
+.mn { position: relative; min-height: 100vh; padding: 6px 16px 40px; color: #f5f3ff; }
+.mn-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(120% 55% at 50% -8%, rgba(139,92,246,0.5), transparent 62%),
+    radial-gradient(80% 45% at 100% 100%, rgba(168,85,247,0.24), transparent 70%),
+    radial-gradient(70% 40% at 0% 68%, rgba(99,102,241,0.2), transparent 70%), #0b0816; }
+.mn > *:not(.mn-bg) { position: relative; z-index: 1; }
+.mn-app { margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: 0.26em; color: #b9a8ff; }
+.mn-hi { margin: 34px 8px 0; text-align: center; font-size: 36px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
+.mn-date { margin: 10px 0 32px; text-align: center; font-size: 15px; color: rgba(221,214,254,0.62); }
+.mn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mn-card { position: relative; min-height: 178px; padding: 16px; border-radius: 30px; text-align: left; color: #fff; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(160deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03) 62%), rgba(30,22,52,0.42);
+  border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 14px 34px rgba(0,0,0,0.35);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); transition: transform 150ms; }
+.mn-card:active { transform: scale(0.97); }
+.mn-ctop { display: flex; align-items: flex-start; justify-content: space-between; }
+.mn-card .lv-ic { width: 46px; height: 46px; background: rgba(185,168,255,0.16); border: 1px solid rgba(185,168,255,0.22); color: #ddd3ff; }
+.mn-card .lv-ic svg { width: 22px; height: 22px; }
+.mn-dot { display: inline-block; vertical-align: 1px; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--dc); box-shadow: 0 0 10px var(--dc); }
+.mn-ct b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.mn-ct small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; color: rgba(221,214,254,0.66); }
+.mn-chev { flex: none; margin-top: 9px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
+.mn-chev svg { width: 15px; height: 15px; stroke-width: 2.4; }
+
 /* ---- Lights > Stats: dark page, grouped cards, bar charts in the light's own colour ---- */
 .ls { min-height: 100vh; padding-bottom: 40px; color: #f5f5f7; }
 .ls-top { display: flex; align-items: center; gap: 12px; padding: 8px 16px 4px; }

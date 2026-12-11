@@ -463,7 +463,7 @@
     lockEl.hidden = true; setLockMsg('');
     refreshQuick(); pullUsage(); loadWeather(false);
     if ($('view-stats').classList.contains('active')) loadServer();
-    if ($('view-lights').classList.contains('active')) loadLights({ silent: true });
+    if ($('view-lights').classList.contains('active') || $('view-main').classList.contains('active')) loadLights({ silent: true });
   }
   async function faceLogin() { // asks Face ID, returns a session token
     var o = await (await fetch('/api/passkey/options', { method: 'POST' })).json();
@@ -648,7 +648,10 @@
     focus: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
     film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
-    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    bolt: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
+    spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'
   };
   function ico(k) { var s = el('span', 'lv-ic'); s.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>'; return s; }
 
@@ -960,18 +963,23 @@
     if (unit) b.appendChild(el('small', '', unit));
     return b;
   }
+  // kWh per day for one light: logged share of rated power x the bulb's wattage (or the one set on the stats page)
+  function lsEnergy(d) {
+    var own = Number(localStorage.getItem('ls-watts-' + d.id));
+    var W = own > 0 ? own : d.assume.watts;
+    var kwh = d.days.map(function (x) { return x.onSec == null ? null : x.onSec / 3600 * (x.pw == null ? 100 : x.pw) / 100 * W / 1000; });
+    return { own: own, W: W, kwh: kwh, total: kwh.reduce(function (a, v) { return a + (v || 0); }, 0) };
+  }
   function renderLightStats(d) {
     var l = lights.filter(function (x) { return x.id === d.id; })[0] || {};
     var ac = css(l.mode === 'color' && l.color ? l.color : glowTone(l.canTemp ? (l.temp || 3000) : 2700));
-    var own = Number(localStorage.getItem('ls-watts-' + d.id)); // wattage set on this page, if any
-    var W = own > 0 ? own : d.assume.watts, n = d.days.length, last = n - 1;
-    var wFrom = own > 0 ? 'set by you' : d.assume.from === 'model' ? 'rated, from the model' : 'typical LED; model not known';
+    var en = lsEnergy(d), own = en.own, W = en.W, n = d.days.length, last = n - 1;
+    var wFrom = own > 0 ? 'set by you' : d.assume.from === 'model' ? 'rated, from the model' : d.assume.from === 'match' ? 'rated · best match, Hubspace gives no model' : 'typical LED; model not known';
     var body = $('lsBody');
     body.textContent = '';
 
     // Energy consumption: kWh per day (estimate)
-    var kwh = d.days.map(function (x) { return x.onSec == null ? null : x.onSec / 3600 * (x.pw == null ? 100 : x.pw) / 100 * W / 1000; });
-    var total = kwh.reduce(function (a, v) { return a + (v || 0); }, 0);
+    var kwh = en.kwh, total = en.total;
     var emax = lsNiceMax(Math.max.apply(null, kwh.map(function (v) { return v || 0; })));
     var c1 = el('section', 'ls-card');
     c1.appendChild(lsHead('Energy consumption', 'Last ' + n + ' days'));
@@ -986,7 +994,7 @@
       labels: [[0.5 / n, dayName(d.days[0].date)], [(mid + 0.5) / n, dayName(d.days[mid].date)], [(last + 0.5) / n, 'Today']]
     }));
     // the bulb and its wattage: tap to change it
-    var bulb = d.light && (d.light.model || d.light.product) ? [d.light.maker, d.light.model || d.light.product].filter(Boolean).join(' ') : 'Your bulb';
+    var bulb = d.assume.bulb || (d.light && (d.light.model || d.light.product) ? [d.light.maker, d.light.model || d.light.product].filter(Boolean).join(' ') : 'Your bulb');
     var wb = el('button', 'ls-watts');
     wb.type = 'button';
     var wt = el('div');
@@ -1001,6 +1009,7 @@
       if (w > 0 && w <= 500) localStorage.setItem('ls-watts-' + d.id, String(Math.round(w * 10) / 10));
       else localStorage.removeItem('ls-watts-' + d.id);
       renderLightStats(d);
+      mainEnergyAt = 0;
     });
     c1.appendChild(wb);
     var older = d.days.some(function (x) { return x.onSec > 0 && x.pw == null; });
@@ -1047,6 +1056,84 @@
     c3.appendChild(el('p', 'ls-foot', 'Hubspace doesn’t report bulb health. Connection and response time are real; life used is an estimate from hours on.'));
     body.appendChild(c3);
   }
+
+  /* ---------- Main page (HOME): greeting and four cards: Room, Automations, Energy, Scenes ---------- */
+  var OWNER = 'Luis';
+  var mainEnergy = null, mainEnergyAt = 0;
+  function greeting() {
+    var h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Tijuana', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
+  }
+  function hmTiny(hm) { var p = String(hm || '').split(':'), h = Number(p[0]); return ((h % 12) || 12) + (p[1] && p[1] !== '00' ? ':' + p[1] : '') + ' ' + (h >= 12 ? 'PM' : 'AM'); }
+  function showMain() {
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-main'); });
+    document.documentElement.classList.remove('lights-active');
+    clearInterval(lsTimer); lsTimer = null;
+    window.scrollTo(0, 0);
+    renderMain();
+    if (getPin() && !lights.length) loadLights({ silent: true });
+    loadMainEnergy();
+  }
+  function goLightsAt(id) {
+    goTab('lights');
+    if (id) setTimeout(function () { var t = $(id); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350);
+  }
+  function mainCard(icon, title, sub, onTap, dot) {
+    var b = el('button', 'mn-card');
+    b.type = 'button';
+    b.setAttribute('aria-label', title + ', ' + sub);
+    var top = el('div', 'mn-ctop');
+    top.appendChild(ico(icon));
+    var chev = el('span', 'mn-chev');
+    chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+    top.appendChild(chev);
+    b.appendChild(top);
+    var t = el('div', 'mn-ct');
+    t.appendChild(el('b', '', title));
+    var s = el('small', '', sub);
+    if (dot) { var d = el('i', 'mn-dot'); d.style.setProperty('--dc', dot); s.insertBefore(d, s.firstChild); }
+    t.appendChild(s);
+    b.appendChild(t);
+    b.addEventListener('click', onTap);
+    return b;
+  }
+  function renderMain() {
+    if (!$('view-main').classList.contains('active')) return;
+    $('mnHi').textContent = greeting() + ', ' + OWNER;
+    $('mnDate').textContent = new Date().toLocaleDateString('en-US', { timeZone: 'America/Tijuana', weekday: 'long', month: 'long', day: 'numeric' });
+    var g = $('mnGrid');
+    g.textContent = '';
+    var n = lights.length;
+    var on = lights.filter(function (l) { return l.on && l.available; });
+    var waiting = getPin() ? 'Loading…' : 'Tap to sign in';
+    // 1. Room: the lights
+    var roomSub = !n ? waiting : n + (n === 1 ? ' Device' : ' Devices') + ' · ' + (on.length ? (n === 1 ? 'On' : on.length + ' on') : 'Off');
+    var dot = on.length ? css(on[0].mode === 'color' && on[0].color ? on[0].color : glowTone(on[0].canTemp ? (on[0].temp || 3000) : 2700)) : null;
+    g.appendChild(mainCard('sofa', 'Room', roomSub, function () { goLightsAt(null); }, dot));
+    // 2. Automations: the daily light schedule
+    var sch = lights.map(function (l) { return schedules[l.id]; }).filter(function (s) { return s && s.enabled; });
+    var autoSub = !n ? waiting : sch.length ? 'Daily ' + hmTiny(sch[0].from) + '–' + hmTiny(sch[0].to) : 'None on';
+    g.appendChild(mainCard('clock', 'Automations', autoSub, function () { goLightsAt('lvSchedule'); }));
+    // 3. Energy: opens Stats
+    var enSub = mainEnergy != null ? fmtKwh(mainEnergy) + ' kWh · 30 days' : n ? 'Last 30 days' : waiting;
+    g.appendChild(mainCard('bolt', 'Energy', enSub, function () { if (lights.length) openLightStats(); else goLightsAt(null); }));
+    // 4. Scenes
+    g.appendChild(mainCard('spark', 'Scenes', SCENES.length + ' Scenes', function () { goLightsAt('lvScenesLbl'); }));
+  }
+  async function loadMainEnergy() {
+    if (!lights.length || Date.now() - mainEnergyAt < 60000) return;
+    mainEnergyAt = Date.now();
+    var total = 0;
+    for (var i = 0; i < lights.length; i++) {
+      var r = await api('/api/lightstats?id=' + encodeURIComponent(lights[i].id) + '&days=30', { quiet: true });
+      if (r.status !== 200 || !r.data || !Array.isArray(r.data.days) || !r.data.assume) { mainEnergyAt = 0; return; }
+      total += lsEnergy(r.data).total;
+    }
+    mainEnergy = total;
+    renderMain();
+  }
+  $('lvHomeBtn').addEventListener('click', showMain);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { renderMain(); if ($('view-main').classList.contains('active')) loadMainEnergy(); } });
 
   // Scenes: one tap sets brightness and white (or color) together
   var SCENES = [
@@ -1159,6 +1246,8 @@
 
   function renderLights() {
     renderLightsPage();
+    renderMain();
+    loadMainEnergy();
     renderQuick();
     if ($('view-stats').classList.contains('active') && lastServer) renderStats(lastServer);
   }
@@ -1309,7 +1398,7 @@
 
   // Keep the list fresh while the Lights tab is open
   setInterval(function () {
-    var open = $('view-lights').classList.contains('active');
+    var open = $('view-lights').classList.contains('active') || $('view-main').classList.contains('active');
     var dragging = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (open && !document.hidden && !dragging && getPin() && lights.length) loadLights({ silent: true });
   }, 30000);
@@ -3252,11 +3341,11 @@
 
   if (faceOn()) { showLock(); unlockFace(true); }
 
-  /* ---------- Lights-only app (for now) ----------
-     Luis wants the app to be just the Lights page for now: it opens on Lights and has no tab bar.
-     Every other page is still here, only hidden. Set LIGHTS_ONLY to false to bring the full app back. */
+  /* ---------- Slim HOME app (for now) ----------
+     Luis wants the app to be just the main page (Room, Automations, Energy, Scenes) and the Lights pages,
+     with no tab bar. Every other page is still here, only hidden. Set LIGHTS_ONLY to false to bring the full app back. */
   var LIGHTS_ONLY = true;
-  if (LIGHTS_ONLY) { document.documentElement.classList.add('lights-only'); goTab('lights'); }
+  if (LIGHTS_ONLY) { document.documentElement.classList.add('lights-only'); showMain(); }
 
   /* ---------- offline support ---------- */
   if ('serviceWorker' in navigator) {

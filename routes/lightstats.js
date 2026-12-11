@@ -9,17 +9,28 @@
 const { sendJson } = require('./common');
 const { COLOR_SHARE } = require('../metrics');
 
-// Rated wattage by product model (from the maker's spec sheet), matched on the model Hubspace reports.
-// Add a model here when a new bulb shows up; unknown models fall back to DEFAULT_WATTS and the app lets you change it.
-const WATTS_BY_MODEL = {
-};
+// Rated wattage of known bulbs, from the maker's product listing. Hubspace often leaves the model empty
+// (Luis's EcoSmart bulb reports only maker "Ecosmart" and "LED Light Bulb"), so a bulb can also be matched on
+// its maker and what it can do. Unknown bulbs fall back to DEFAULT_WATTS, and the app lets you change it.
+const KNOWN_BULBS = [
+  { // EcoSmart 60 W-equivalent smart A19 color bulb, Hubspace (12A19060WRGBWH1 / 11A19060WRGBWH1): 8.5 W, 800 lm, 2200-6500 K
+    model: /^1[12]A19060WRGBWH/i,
+    match: (l) => /ecosmart/i.test(l.maker || '') && l.canColor && l.tempMin === 2200 && l.tempMax === 6500,
+    watts: 8.5, name: 'EcoSmart A19 color bulb (60 W equivalent)', ratedHours: 25000,
+  },
+];
 const DEFAULT_WATTS = 9;    // a typical 60 W-equivalent LED bulb
 const RATED_HOURS = 25000;  // a typical LED rated life
 
 function ratedWatts(light) {
-  const m = light && light.model ? String(light.model).trim().toUpperCase() : '';
-  if (m && WATTS_BY_MODEL[m]) return { watts: WATTS_BY_MODEL[m], from: 'model' };
-  return { watts: DEFAULT_WATTS, from: 'default' };
+  if (light) {
+    const m = light.model ? String(light.model).trim() : '';
+    const byModel = m && KNOWN_BULBS.find((b) => b.model && b.model.test(m));
+    if (byModel) return { watts: byModel.watts, from: 'model', bulb: byModel.name, ratedHours: byModel.ratedHours };
+    const byLook = KNOWN_BULBS.find((b) => b.match && b.match(light));
+    if (byLook) return { watts: byLook.watts, from: 'match', bulb: byLook.name, ratedHours: byLook.ratedHours };
+  }
+  return { watts: DEFAULT_WATTS, from: 'default', bulb: null, ratedHours: RATED_HOURS };
 }
 
 function addDays(day, n) {
@@ -70,7 +81,7 @@ module.exports = (ctx) => async (req, res, urlPath, query) => {
     totalOnSec: Math.round(totalOnSec), since,
     light: light ? { name: light.name, on: light.on, available: light.available, brightness: light.brightness, maker: light.maker || null, model: light.model || null, product: light.product || null } : null,
     hubspaceP95: snap.overall, lastCommand: cmd,
-    assume: Object.assign(ratedWatts(light), { ratedHours: RATED_HOURS, colorShare: COLOR_SHARE }),
+    assume: Object.assign(ratedWatts(light), { colorShare: COLOR_SHARE }),
   });
   return true;
 };

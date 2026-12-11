@@ -569,6 +569,11 @@
   }
 
   /* ---------- the lights page ---------- */
+  function bigSub(l) {
+    if (!l.available) return 'Offline';
+    var s = l.mode === 'color' && l.canColor && l.color ? 'Color ' + hex(l.color) : l.canTemp && l.temp ? l.temp + ' K white' : 'White';
+    return l.on ? s : 'Off · ' + s;
+  }
   var SEL_KEY = 'claude-usage-light';
   var selId = '';
   try { selId = localStorage.getItem(SEL_KEY) || ''; } catch (e) {}
@@ -605,15 +610,46 @@
 
   // What the lamp picture shows for a light's state
   function lampState(l) {
-    if (!l || !l.available || !l.on) return { rgb: '84,84,90', glow: 0 };
+    if (!l || !l.available || !l.on) return { rgb: '84,84,90', glow: 0, g: 'rgb(172,172,174)' };
     var c = l.mode === 'color' && l.color ? l.color : (l.canTemp ? kelvinToRgb(l.temp || 3000) : { r: 255, g: 214, b: 150 });
     var b = l.canDim && l.brightness != null ? l.brightness : 100;
-    return { rgb: c.r + ',' + c.g + ',' + c.b, glow: Math.round((0.3 + 0.7 * b / 100) * 100) / 100 };
+    // the page glow uses a richer tint than the real light, so warm-to-cool white still reads on a white page
+    var t = l.mode === 'color' && l.color ? l.color : glowTone(l.canTemp ? (l.temp || 3000) : 2700);
+    var k = 0.3 + 0.7 * b / 100;
+    var g = [172 + (t.r - 172) * k, 172 + (t.g - 172) * k, 170 + (t.b - 170) * k].map(Math.round);
+    return { rgb: c.r + ',' + c.g + ',' + c.b, glow: Math.round((0.3 + 0.7 * b / 100) * 100) / 100, g: 'rgb(' + g.join(',') + ')' };
+  }
+  var GLOW = [[2200, [255, 138, 61]], [3000, [255, 197, 61]], [4100, [223, 240, 58]], [5000, [159, 227, 201]], [6500, [127, 178, 255]]];
+  function glowTone(k) {
+    if (k <= GLOW[0][0]) return { r: GLOW[0][1][0], g: GLOW[0][1][1], b: GLOW[0][1][2] };
+    for (var i = 1; i < GLOW.length; i++) {
+      if (k <= GLOW[i][0]) {
+        var a = GLOW[i - 1], z = GLOW[i], f = (k - a[0]) / (z[0] - a[0]);
+        return { r: Math.round(a[1][0] + (z[1][0] - a[1][0]) * f), g: Math.round(a[1][1] + (z[1][1] - a[1][1]) * f), b: Math.round(a[1][2] + (z[1][2] - a[1][2]) * f) };
+      }
+    }
+    var e = GLOW[GLOW.length - 1][1];
+    return { r: e[0], g: e[1], b: e[2] };
   }
   function paintLamp(st) {
     viewEl.style.setProperty('--lamp-rgb', st.rgb);
     viewEl.style.setProperty('--glow', st.glow);
+    if (st.g) viewEl.style.setProperty('--gc', st.g);
   }
+
+  var ICO = {
+    power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    therm: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+    palette: '<path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10" cy="7.3" r="1.1"/><circle cx="14.5" cy="7.3" r="1.1"/>',
+    book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5H4zM20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5H20z"/>',
+    sofa: '<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 18v2M19 18v2"/>',
+    focus: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
+    film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+  };
+  function ico(k) { var s = el('span', 'lv-ic'); s.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>'; return s; }
 
   // A labelled slider. onLive runs on every move (preview), onSet when you let go (sends it).
   function slider(o) {
@@ -640,12 +676,22 @@
     wrap.appendChild(r);
     return wrap;
   }
+  // One dark glass row: round icon on the left, the control on the right
+  function ctlRow(icon, body) {
+    var r = el('div', 'lv-card lv-rowc');
+    r.appendChild(ico(icon));
+    var b = el('div', 'lv-body');
+    body.forEach(function (n) { b.appendChild(n); });
+    r.appendChild(b);
+    return r;
+  }
+
+  var SWATCHES = [{ r: 255, g: 0, b: 64 }, { r: 255, g: 149, b: 0 }, { r: 255, g: 214, b: 10 }, { r: 52, g: 199, b: 89 }, { r: 10, g: 132, b: 255 }, { r: 175, g: 82, b: 222 }];
+  function sameColor(a, b) { return !!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b; }
 
   function buildControls(l) {
     var box = $('lvControls');
     box.textContent = '';
-    var head = el('div', 'lv-row');
-    head.appendChild(el('div', 'lv-h', 'Power'));
     var sw = el('button', 'lv-switch');
     sw.type = 'button';
     sw.disabled = !l.available;
@@ -653,42 +699,170 @@
     sw.setAttribute('aria-checked', l.on && l.available ? 'true' : 'false');
     sw.setAttribute('aria-label', l.name + ' power');
     sw.addEventListener('click', function () { setLight(l.id, { on: !l.on }); });
+    var head = el('div', 'lv-row');
+    head.appendChild(el('div', 'lv-h', 'Power'));
     head.appendChild(sw);
-    box.appendChild(head);
-    if (!l.available) { box.appendChild(el('p', 'lv-note', 'This light is offline.')); return; }
+    var pr = ctlRow('power', [head]);
+    box.appendChild(pr);
+    if (!l.available) { pr.querySelector('.lv-body').appendChild(el('p', 'lv-note', 'This light is offline.')); return; }
 
     // Live preview: remembers every slider you've touched so they combine (color + brightness together)
     var pv = { on: true };
-    function preview(patch) { Object.assign(pv, patch); paintLamp(lampState(Object.assign({}, l, pv))); }
+    function preview(patch) { Object.assign(pv, patch); var s = Object.assign({}, l, pv); paintLamp(lampState(s)); paintBig(s); }
 
     if (l.canDim) {
-      box.appendChild(slider({
-        label: 'Light brightness', cls: 'bri', min: 1, max: 100, value: l.brightness || 100, fmt: function (v) { return v + '%'; },
+      box.appendChild(ctlRow('sun', [slider({
+        label: 'Brightness', cls: 'bri', min: 1, max: 100, value: l.brightness || 100, fmt: function (v) { return v + '%'; },
         onLive: function (v) { preview({ brightness: v }); },
         onSet: function (v) { setLight(l.id, { on: true, brightness: v }); }
-      }));
+      })]));
     }
     if (l.canTemp) {
       var tmin = l.tempMin || 2000, tmax = l.tempMax || 6500;
-      box.appendChild(slider({
+      box.appendChild(ctlRow('therm', [slider({
         label: 'White temperature', cls: 'temp', min: tmin, max: tmax, step: (tmax - tmin) >= 1000 ? 100 : 50,
         value: clamp(l.temp || Math.round((tmin + tmax) / 2 / 100) * 100, tmin, tmax),
         fmt: function (v) { return v + ' K'; },
         thumb: function (v) { return css(kelvinToRgb(v)); },
         onLive: function (v) { preview({ mode: 'white', temp: v }); },
         onSet: function (v) { setLight(l.id, { on: true, temperature: v }); }
-      }));
+      })]));
     }
     if (l.canColor) {
+      var sws = el('div', 'lv-sws');
+      SWATCHES.forEach(function (c) {
+        var b = el('button', 'lv-sw');
+        b.type = 'button';
+        b.style.background = css(c);
+        b.setAttribute('aria-label', 'Color ' + hex(c));
+        b.setAttribute('aria-pressed', l.mode === 'color' && sameColor(l.color, c) ? 'true' : 'false');
+        b.addEventListener('click', function () { setLight(l.id, { on: true, color: c }); });
+        sws.appendChild(b);
+      });
       var hue = l.color ? rgbToHsv(l.color.r, l.color.g, l.color.b).h : 30;
-      box.appendChild(slider({
+      box.appendChild(ctlRow('palette', [slider({
         label: 'Color', cls: 'hue', min: 0, max: 360, value: hue,
-        fmt: function (v) { return hex(hsvToRgb(v, 100, 100)); },
+        fmt: function (v) { return l.mode === 'color' || pv.mode === 'color' ? hex(hsvToRgb(v, 100, 100)) : 'White'; },
         thumb: function (v) { return css(hsvToRgb(v, 100, 100)); },
         onLive: function (v) { preview({ mode: 'color', color: hsvToRgb(v, 100, 100) }); },
         onSet: function (v) { setLight(l.id, { on: true, color: hsvToRgb(v, 100, 100) }); }
-      }));
+      }), sws]));
     }
+  }
+
+  // The big brightness number. Drag sideways on it (or use the arrow keys) to dim; it sends when you let go.
+  function paintBig(l) {
+    var b = $('lvBig');
+    var show = l && l.available && l.on;
+    b.textContent = !l || !l.available ? 'Offline' : show ? (l.canDim && l.brightness != null ? l.brightness + '%' : 'On') : 'Off';
+    b.classList.toggle('long', !l || !l.available);
+    b.setAttribute('aria-valuenow', l && l.brightness != null ? l.brightness : 0);
+    b.setAttribute('aria-valuetext', b.textContent);
+  }
+  (function () {
+    var big = $('lvBig'), drag = null;
+    function cur() { return lights.filter(function (x) { return x.id === selId; })[0]; }
+    big.addEventListener('pointerdown', function (e) {
+      var l = cur();
+      if (!l || !l.available || !l.canDim) return;
+      drag = { x: e.clientX, b: l.on ? (l.brightness || 100) : 1, v: null };
+      big.setPointerCapture(e.pointerId);
+    });
+    big.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      if (Math.abs(dx) < 5 && drag.v == null) return;
+      drag.v = clamp(Math.round(drag.b + dx / 3), 1, 100);
+      var s = Object.assign({}, cur(), { on: true, brightness: drag.v });
+      paintBig(s); paintLamp(lampState(s));
+    });
+    function end() {
+      if (!drag) return;
+      var d = drag, l = cur();
+      drag = null;
+      if (d.v != null && l) setLight(l.id, { on: true, brightness: d.v });
+    }
+    big.addEventListener('pointerup', end);
+    big.addEventListener('pointercancel', end);
+    big.addEventListener('keydown', function (e) {
+      var l = cur();
+      if (!l || !l.available) return;
+      var step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+      if (step && l.canDim) { e.preventDefault(); setLight(l.id, { on: true, brightness: clamp((l.on ? l.brightness || 100 : 0) + step, 1, 100) }); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLight(l.id, { on: !l.on }); }
+    });
+  })();
+
+  // White temperature presets as a row of circles (only the ones this light supports)
+  var TEMPS = [[2200, 'Ember'], [2700, 'Warm'], [3000, 'Soft'], [3500, 'Calm'], [4100, 'Clear'], [5000, 'Day'], [6500, 'Cool']];
+  function buildTemps(l) {
+    var box = $('lvTemps');
+    box.textContent = '';
+    box.hidden = !l.canTemp || !l.available;
+    if (box.hidden) return;
+    var tmin = l.tempMin || 2000, tmax = l.tempMax || 6500;
+    var list = TEMPS.filter(function (t) { return t[0] >= tmin - 100 && t[0] <= tmax + 100; });
+    var near = null;
+    if (l.mode !== 'color' && l.temp) list.forEach(function (t) { if (Math.abs(t[0] - l.temp) <= 300 && (!near || Math.abs(t[0] - l.temp) < Math.abs(near - l.temp))) near = t[0]; });
+    box.style.setProperty('--n', list.length);
+    list.forEach(function (t) {
+      var b = el('button', 'lv-tc');
+      b.type = 'button';
+      b.style.setProperty('--c', css(glowTone(t[0])));
+      b.setAttribute('aria-pressed', t[0] === near ? 'true' : 'false');
+      b.setAttribute('aria-label', t[1] + ', ' + t[0] + ' K');
+      b.appendChild(el('small', '', t[1]));
+      b.appendChild(el('i', 'num', String(t[0])));
+      b.addEventListener('click', function () { setLight(l.id, { on: true, temperature: t[0] }); });
+      box.appendChild(b);
+    });
+  }
+
+  // Scenes: one tap sets brightness and white (or color) together
+  var SCENES = [
+    { n: 'Reading', i: 'book', b: 100, k: 4100 },
+    { n: 'Relax', i: 'sofa', b: 45, k: 2700 },
+    { n: 'Focus', i: 'focus', b: 100, k: 5000 },
+    { n: 'Movie night', i: 'film', b: 18, c: { r: 94, g: 92, b: 230 }, k: 2200 },
+    { n: 'Night light', i: 'moon', b: 8, k: 2200 }
+  ];
+  function scenePatch(l, s) {
+    var p = { on: true };
+    if (l.canDim) p.brightness = s.b;
+    if (s.c && l.canColor) p.color = s.c;
+    else if (l.canTemp) p.temperature = s.k;
+    return p;
+  }
+  function sceneOn(l, s) {
+    if (!l.on) return false;
+    var p = scenePatch(l, s);
+    if (p.brightness != null && l.brightness !== p.brightness) return false;
+    if (p.color) return l.mode === 'color' && sameColor(l.color, p.color);
+    if (p.temperature != null) return l.mode !== 'color' && Math.abs((l.temp || 0) - p.temperature) <= 300;
+    return true;
+  }
+  function buildScenes(l) {
+    var box = $('lvScenes');
+    box.textContent = '';
+    var show = l.available && (l.canDim || l.canTemp);
+    box.hidden = !show; $('lvScenesLbl').hidden = !show;
+    if (!show) return;
+    SCENES.forEach(function (s) {
+      var p = scenePatch(l, s);
+      var b = el('button', 'lv-card lv-rowc lv-scene');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', sceneOn(l, s) ? 'true' : 'false');
+      b.appendChild(ico(s.i));
+      var t = el('span', 'lv-body');
+      t.appendChild(el('b', '', s.n));
+      t.appendChild(el('span', 'lv-meta', (p.brightness != null ? p.brightness + '%' : 'On') + (p.color ? ' · Color' : p.temperature ? ' · ' + p.temperature + ' K' : '')));
+      b.appendChild(t);
+      var ck = el('span', 'lv-ck');
+      ck.innerHTML = '<svg viewBox="0 0 24 24">' + ICO.check + '</svg>';
+      b.appendChild(ck);
+      b.addEventListener('click', function () { setLight(l.id, p); });
+      box.appendChild(b);
+    });
   }
 
   var DEFAULT_SCHEDULE = { enabled: false, from: '20:00', to: '23:50' };
@@ -700,7 +874,7 @@
     var s = schedules[l.id] || DEFAULT_SCHEDULE;
     box.classList.toggle('dim', !s.enabled);
     var head = el('div', 'lv-row');
-    head.appendChild(el('div', 'lv-h', 'Schedule'));
+    head.appendChild(el('div', 'lv-h', 'Every day'));
     var sw = el('button', 'lv-switch');
     sw.type = 'button';
     sw.setAttribute('role', 'switch');
@@ -789,9 +963,12 @@
     pen.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg>';
     t.appendChild(pen);
     t.onclick = function () { renameLight(l); };
-    $('lvSub').textContent = subText(l);
+    $('lvSub').textContent = bigSub(l);
     paintLamp(lampState(l));
+    paintBig(l);
+    buildTemps(l);
     buildControls(l);
+    buildScenes(l);
     buildSchedule(l);
   }
 

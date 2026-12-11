@@ -1,0 +1,148 @@
+/* Apple look: grouped grey page, white rounded cards (black page with dark cards at night), system font,
+   frosted tab bar with a blue selected tab. Loaded last, so it only restyles; every widget keeps working as before.
+   Feature widgets with their own art (weather, steps, agents, BajaMotors, world map) stay dark, like Apple's weather widget. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
+  --page: #f2f2f7;
+  --text: #000;
+  --muted: #6e6e73;
+  --pill: #e5e5ea;
+  --outline: rgba(60,60,67,0.29);
+  --a-card: #fff;
+  --a-fill: rgba(118,118,128,0.12);
+  --a-line: rgba(60,60,67,0.16);
+  --a-blue: #007aff;
+  --a-green: #34c759;
+  --a-sheet: #f2f2f7;
+  --a-bar: rgba(250,250,252,0.82);
+  --glass-ink: #3c3c43;
+  --glass-ind: rgba(118,118,128,0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #000;
+    --text: #fff;
+    --muted: #98989d;
+    --pill: #2c2c2e;
+    --outline: rgba(235,235,245,0.3);
+    --a-card: #1c1c1e;
+    --a-fill: rgba(118,118,128,0.24);
+    --a-line: rgba(84,84,88,0.65);
+    --a-blue: #0a84ff;
+    --a-green: #30d158;
+    --a-sheet: #1c1c1e;
+    --a-bar: rgba(28,28,30,0.78);
+    --glass-ink: #ebebf5;
+    --glass-ind: rgba(118,118,128,0.3);
+  }
+}
+html.lights-active { --a-bar: rgba(28,28,30,0.78); --glass-ink: #ebebf5; --glass-ind: rgba(118,118,128,0.3); --a-blue: #0a84ff; }
+
+body { font-family: var(--font); letter-spacing: -0.01em; }
+
+/* Large title and section headers */
+.title { margin-top: 20px; font-size: 34px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
+.h2 { margin-top: 26px; margin-bottom: 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.header .bell { background: var(--a-card); }
+.sec-pill { background: var(--a-card); color: var(--a-blue); font-weight: 600; }
+
+/* Card colours as tokens: light cards by default, dark tokens on the art widgets */
+.tile, .chip, .ag-card, .bm-card, .bm-stats {
+  --tbg: var(--a-card); --tink: var(--text); --tsub: var(--muted); --tfill: var(--a-fill); --tline: var(--a-line);
+}
+.tile.dg, .tile.fv, .tile.wxd, .tile.wmap, #view-weather .tile {
+  --tbg: #1c1c1e; --tink: #f5f5f7; --tsub: #a1a1a6; --tfill: rgba(255,255,255,0.12); --tline: rgba(255,255,255,0.1);
+}
+.tile.fv { --tsub: rgba(255,255,255,0.78); }
+.tile, .chip, .ag-card, .bm-card, .bm-stats { background: var(--tbg); color: var(--tink); }
+#view-weather .tile { background: #1c1c1e; }
+
+/* Apple widget shape */
+.tile { border-radius: 22px; }
+.tile.ag-pill { border-radius: 999px; }
+.tile.wmap { border-radius: 22px; }
+.chip { border-radius: 20px; }
+.bgg { border-radius: 25px; }
+.ag-card, .bm-card { border-radius: 18px; }
+.bm-stats { border-radius: 18px; }
+.tiles { gap: 12px; }
+
+/* Text and tracks inside cards follow the card's tokens */
+.tl, .ts, .lgrow .lgm, .lgd b, .tile-note, .tr-read, .tr-x, .ag-when, .ag-note, .bm-stat .bm-sl, .bm-line, .bar .row { color: var(--tsub); }
+.tile.fv .tl, .tile.fv .ts { color: var(--tsub); }
+.lgrow .lgt, .tr-read b { color: var(--tink); }
+.lgd, .ag-task { color: var(--tink); opacity: 0.85; }
+.lgdel { background: var(--tfill); color: var(--tink); }
+.bar .trk { background: var(--tfill); }
+.bar .trk i { background: var(--tink); }
+.bar .trk i.hot { background: #ff9500; }
+.tv.slow { color: #ff9500; }
+.chip .ci { background: var(--tfill); }
+.chip .ci.act:active { background: var(--a-line); }
+.chip .cq { color: var(--tsub); opacity: 1; }
+.ring-wrap .rt { stroke: var(--tfill); }
+.bm-stat + .bm-stat { border-top-color: var(--tline); }
+.bm-stats .bm-flip { background: var(--tfill); color: var(--tink); }
+.tr-chart .tr-grid { stroke: var(--tline); }
+.tr-chart .tr-goal { stroke: var(--tsub); }
+
+/* Light widgets on Home */
+.lt-pw { background: var(--tfill); color: var(--tink); }
+.lt-pw.on { background: #ffd60a; color: #1c1c1e; }
+.lt-sl { background: var(--tfill); }
+.lt-fill { background: var(--a-blue); }
+.lt-pill { background: rgba(255,255,255,0.9); color: #0b1b44; }
+.lt-sl.off .lt-sun { stroke: var(--tsub); }
+
+/* Empty widget slots and the add tile */
+.tile.tba { background: transparent; box-shadow: inset 0 0 0 1.5px var(--a-line); }
+.tile.tba .tl { color: var(--muted); }
+.tile.addw { background: var(--a-card); color: var(--a-blue); }
+.tile.addw span { color: var(--a-blue); font-weight: 600; }
+
+/* Segmented controls and range buttons, iOS style */
+.st-seg { background: var(--a-fill); padding: 2px; border-radius: 9px; }
+.st-seg button { border-radius: 7px; padding: 8px 0; color: var(--text); font-weight: 500; }
+.st-seg button.on { background: var(--a-card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+.tr-range button { background: var(--a-card); color: var(--text); }
+.tr-range button.on { background: var(--a-blue); color: #fff; }
+.wx-chip { background: var(--a-card); color: var(--a-blue); font-weight: 500; }
+.wx-units .wx-chip.on { background: var(--a-blue); color: #fff; }
+
+/* Sheets */
+.sheet { background: var(--a-sheet); border-radius: 14px 14px 0 0; }
+.sheet h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.field input { background: var(--a-card); border-radius: 12px; }
+.btn { border-radius: 14px; font-weight: 600; }
+.btn.solid { background: var(--a-blue); color: #fff; }
+.btn.ghost { border: 0; background: var(--a-card); color: var(--a-blue); }
+.setbtn, .wmv button { background: var(--a-card); }
+.wsw[aria-checked="true"] { background: var(--a-green); }
+.ag-hint { background: var(--a-card); }
+.bm-head .bm-cur { background: var(--a-fill); }
+.bm-head .bm-cur button.on { background: var(--a-card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+html.set-open #settingsSheet { border-radius: 22px; }
+
+/* Lock screen and toast */
+#lock { background: var(--page); }
+.toast { background: rgba(30,30,32,0.92); color: #fff; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* Tab bar: frosted capsule, grey icons, the selected one in system blue on a soft fill */
+.tabbar {
+  background: var(--a-bar);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 0 0 0.5px var(--a-line), 0 8px 28px rgba(0,0,0,0.14);
+}
+.ind { background: var(--glass-ind); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tab { color: var(--glass-ink); }
+.tab.active { color: var(--a-blue); }
+.tab svg { stroke-width: 1.8; }
+@media (prefers-color-scheme: dark) {
+  .tabbar { box-shadow: 0 0 0 0.5px var(--a-line), 0 8px 28px rgba(0,0,0,0.5); }
+  .ind { box-shadow: none; }
+}
+html.lights-active .tabbar { box-shadow: 0 0 0 0.5px rgba(84,84,88,0.65), 0 8px 28px rgba(0,0,0,0.5); }
+html.lights-active .ind { box-shadow: none; }
+
+/* Charts on white cards: no inherited outline on labels and bars */
+.tr-chart text, .tr-chart rect { stroke: none; }

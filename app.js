@@ -3026,4 +3026,29 @@
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
   }
+
+  /* ---------- pick up a new deploy ----------
+     A Home Screen app on iPhone resumes the old page when you switch back to it.
+     When the app comes back on screen, compare the server's version (the number in sw.js)
+     with the one this page started with, and reload if it changed. */
+  var pageVersion = null;
+  function serverVersion() {
+    return fetch('/sw.js', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) { var m = /usage-v(\d+)/.exec(t); return m ? m[1] : null; })
+      .catch(function () { return null; });
+  }
+  serverVersion().then(function (v) { pageVersion = v; });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    serverVersion().then(function (v) {
+      if (!v) return;
+      if (!pageVersion) { pageVersion = v; return; }
+      if (v === pageVersion) return;
+      var last = Number(sessionStorage.getItem('update-reload') || 0);
+      if (Date.now() - last < 60000) return; // never loop
+      sessionStorage.setItem('update-reload', String(Date.now()));
+      location.reload();
+    });
+  });
 })();

@@ -193,6 +193,7 @@ function toLight(d) {
       maker: dev.manufacturerName ? String(dev.manufacturerName).slice(0, 60) : null,
       model: dev.model ? String(dev.model).slice(0, 60) : null,
       product: dev.defaultName ? String(dev.defaultName).slice(0, 80) : null,
+      image: dev.defaultImage ? String(dev.defaultImage).slice(0, 80) : null, // Hubspace's picture name, usually the bulb shape
     },
     // Reuse each light's own functionInstance names when sending commands.
     power: power ? { functionClass: 'power', functionInstance: inst(power) } : null,

@@ -6,6 +6,15 @@ const path = require('path');
 const BLOCKS = 6;          // 6 blocks of 4 hours = one day
 const KEEP_SAMPLES = 300;  // per endpoint per block
 
+// Share of the bulb's rated power a light draws right now (0-1), for the energy estimate.
+// LED power falls roughly in line with brightness, with a small floor for the driver and radio;
+// in color mode only the RGB LEDs are lit, which typically draws about 60% of full white.
+const COLOR_SHARE = 0.6;
+function powerShare(l) {
+  const b = l.canDim && typeof l.brightness === 'number' ? Math.min(1, Math.max(0.01, l.brightness / 100)) : 1;
+  return (0.08 + 0.92 * b) * (l.mode === 'color' ? COLOR_SHARE : 1);
+}
+
 function p95(list) {
   if (!list.length) return null;
   const a = list.slice().sort((x, y) => x - y);
@@ -60,7 +69,7 @@ class Metrics {
   }
 
   // Called with every real light list from Hubspace: adds the time since the last list to each light that was on,
-  // to today's total, to the current hour (Lights > Stats), and weighted by brightness (for the energy estimate)
+  // to today's total, to the current hour (Lights > Stats), and weighted by its share of rated power (energy estimate)
   track(list) {
     const t = this.now().getTime();
     if (this.last) {
@@ -71,16 +80,16 @@ class Metrics {
         const mid = this.clock(new Date(t - dt * 500)); // the hour this stretch mostly fell in
         const hour = mid.day === c.day ? mid.hour : 0;
         d.onSec = d.onSec || {};
-        d.onBri = d.onBri || {};   // seconds on x brightness (0-1)
-        d.onBriSec = d.onBriSec || {}; // seconds on while brightness was being tracked
+        d.onPw = d.onPw || {};       // seconds on x share of rated power (0-1)
+        d.onPwSec = d.onPwSec || {}; // seconds on while that share was being tracked
         if (!d.onHr) { // per-hour tracking began part way through this day: the hours before it are unknown
           d.onHr = {};
           d.hrSince = Object.keys(d.onSec).length ? c.hour * 60 + c.minute : 0;
         }
         for (const id of Object.keys(this.last.on)) {
           d.onSec[id] = (d.onSec[id] || 0) + dt;
-          d.onBri[id] = (d.onBri[id] || 0) + dt * this.last.on[id];
-          d.onBriSec[id] = (d.onBriSec[id] || 0) + dt;
+          d.onPw[id] = (d.onPw[id] || 0) + dt * this.last.on[id];
+          d.onPwSec[id] = (d.onPwSec[id] || 0) + dt;
           const hr = d.onHr[id] || (d.onHr[id] = new Array(24).fill(0));
           hr[hour] += dt;
         }
@@ -89,7 +98,7 @@ class Metrics {
     }
     const on = {};
     for (const l of list) {
-      if (l.on && l.available) on[l.id] = l.canDim && typeof l.brightness === 'number' ? Math.min(1, Math.max(0.01, l.brightness / 100)) : 1;
+      if (l.on && l.available) on[l.id] = powerShare(l);
     }
     this.last = { t, on };
   }
@@ -106,11 +115,11 @@ class Metrics {
     const c = this.clock();
     const onSec = {};
     for (const id of Object.keys(d.onSec || {})) onSec[id] = Math.round(d.onSec[id]);
-    const briPct = {}; // average brightness while on, today
-    for (const id of Object.keys(d.onBriSec || {})) if (d.onBriSec[id] > 0) briPct[id] = Math.round(d.onBri[id] / d.onBriSec[id] * 100);
+    const pwPct = {}; // average share of rated power while on, today (%)
+    for (const id of Object.keys(d.onPwSec || {})) if (d.onPwSec[id] > 0) pwPct[id] = Math.round(d.onPw[id] / d.onPwSec[id] * 1000) / 10;
     const onHr = {};
     for (const id of Object.keys(d.onHr || {})) onHr[id] = d.onHr[id].map(Math.round);
-    return { onSec, briPct, onHr, hrSince: d.onHr ? (d.hrSince || 0) : null, day: c.day, elapsedSec: c.hour * 3600 + c.minute * 60, rows, overall: p95(all), samples: all.length, requests: d.req, errors: d.err, block: Math.floor(this.clock().hour / 4), lastCommand: this.data.lastCommand };
+    return { onSec, pwPct, onHr, hrSince: d.onHr ? (d.hrSince || 0) : null, day: c.day, elapsedSec: c.hour * 3600 + c.minute * 60, rows, overall: p95(all), samples: all.length, requests: d.req, errors: d.err, block: Math.floor(this.clock().hour / 4), lastCommand: this.data.lastCommand };
   }
 
   save() {
@@ -131,4 +140,4 @@ class Metrics {
   }
 }
 
-module.exports = { Metrics, p95 };
+module.exports = { Metrics, p95, powerShare, COLOR_SHARE };

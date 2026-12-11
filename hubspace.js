@@ -190,6 +190,9 @@ function toLight(d) {
       tempMax: support ? support.max : null,
       color: color,
       mode: mode,
+      maker: dev.manufacturerName ? String(dev.manufacturerName).slice(0, 60) : null,
+      model: dev.model ? String(dev.model).slice(0, 60) : null,
+      product: dev.defaultName ? String(dev.defaultName).slice(0, 80) : null,
     },
     // Reuse each light's own functionInstance names when sending commands.
     power: power ? { functionClass: 'power', functionInstance: inst(power) } : null,

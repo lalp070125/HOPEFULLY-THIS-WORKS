@@ -963,12 +963,14 @@
   function renderLightStats(d) {
     var l = lights.filter(function (x) { return x.id === d.id; })[0] || {};
     var ac = css(l.mode === 'color' && l.color ? l.color : glowTone(l.canTemp ? (l.temp || 3000) : 2700));
-    var W = d.assume.watts, n = d.days.length, last = n - 1;
+    var own = Number(localStorage.getItem('ls-watts-' + d.id)); // wattage set on this page, if any
+    var W = own > 0 ? own : d.assume.watts, n = d.days.length, last = n - 1;
+    var wFrom = own > 0 ? 'set by you' : d.assume.from === 'model' ? 'rated, from the model' : 'typical LED; model not known';
     var body = $('lsBody');
     body.textContent = '';
 
     // Energy consumption: kWh per day (estimate)
-    var kwh = d.days.map(function (x) { return x.onSec == null ? null : x.onSec / 3600 * (x.bri == null ? 100 : x.bri) / 100 * W / 1000; });
+    var kwh = d.days.map(function (x) { return x.onSec == null ? null : x.onSec / 3600 * (x.pw == null ? 100 : x.pw) / 100 * W / 1000; });
     var total = kwh.reduce(function (a, v) { return a + (v || 0); }, 0);
     var emax = lsNiceMax(Math.max.apply(null, kwh.map(function (v) { return v || 0; })));
     var c1 = el('section', 'ls-card');
@@ -983,9 +985,28 @@
       },
       labels: [[0.5 / n, dayName(d.days[0].date)], [(mid + 0.5) / n, dayName(d.days[mid].date)], [(last + 0.5) / n, 'Today']]
     }));
-    var fullBri = d.days.some(function (x) { return x.onSec > 0 && x.bri == null; });
-    c1.appendChild(el('p', 'ls-foot', 'Estimate: time on × brightness × a ' + W + ' W LED bulb. Hubspace doesn’t report power use.' +
-      (fullBri ? ' Days before brightness was tracked count as full brightness.' : '')));
+    // the bulb and its wattage: tap to change it
+    var bulb = d.light && (d.light.model || d.light.product) ? [d.light.maker, d.light.model || d.light.product].filter(Boolean).join(' ') : 'Your bulb';
+    var wb = el('button', 'ls-watts');
+    wb.type = 'button';
+    var wt = el('div');
+    wt.appendChild(el('b', '', bulb));
+    wt.appendChild(el('small', '', wFrom + ' · tap to change'));
+    wb.appendChild(wt);
+    wb.appendChild(el('span', '', W + ' W'));
+    wb.addEventListener('click', function () {
+      var v = prompt('Bulb wattage in watts (on the box or bulb). Leave empty to use ' + d.assume.watts + ' W.', own > 0 ? own : '');
+      if (v === null) return;
+      var w = parseFloat(String(v).replace(',', '.'));
+      if (w > 0 && w <= 500) localStorage.setItem('ls-watts-' + d.id, String(Math.round(w * 10) / 10));
+      else localStorage.removeItem('ls-watts-' + d.id);
+      renderLightStats(d);
+    });
+    c1.appendChild(wb);
+    var older = d.days.some(function (x) { return x.onSec > 0 && x.pw == null; });
+    c1.appendChild(el('p', 'ls-foot', 'Estimate: the bulb’s wattage × its brightness, logged every minute from the light’s real state. Color mode counts about ' +
+      Math.round(d.assume.colorShare * 100) + '% of full power. Hubspace doesn’t report power use, and standby power while off isn’t included.' +
+      (older ? ' Days before this tracking started count as full power.' : '')));
     body.appendChild(c1);
 
     // Active time today: minutes on per hour (real)

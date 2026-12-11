@@ -2,13 +2,25 @@
 /*
  * Lights > Stats for one light: GET /api/lightstats?id=<light id>&days=30
  * Real: time on per day (history), time on per hour today (metrics), connection, Hubspace response time.
- * Estimates (the app labels them): energy = time on x average brightness x an assumed bulb wattage,
- * and bulb life used = hours on / a typical LED rated life. Hubspace reports neither power nor bulb health.
+ * Estimates (the app labels them): energy = time on x share of rated power (brightness, white or color, logged
+ * every minute by metrics.js) x the bulb's rated wattage, and bulb life used = hours on / a typical LED rated life.
+ * Hubspace reports neither power nor bulb health.
  */
 const { sendJson } = require('./common');
+const { COLOR_SHARE } = require('../metrics');
 
-const WATTS = 9;            // a typical 60 W-equivalent LED bulb at full brightness
+// Rated wattage by product model (from the maker's spec sheet), matched on the model Hubspace reports.
+// Add a model here when a new bulb shows up; unknown models fall back to DEFAULT_WATTS and the app lets you change it.
+const WATTS_BY_MODEL = {
+};
+const DEFAULT_WATTS = 9;    // a typical 60 W-equivalent LED bulb
 const RATED_HOURS = 25000;  // a typical LED rated life
+
+function ratedWatts(light) {
+  const m = light && light.model ? String(light.model).trim().toUpperCase() : '';
+  if (m && WATTS_BY_MODEL[m]) return { watts: WATTS_BY_MODEL[m], from: 'model' };
+  return { watts: DEFAULT_WATTS, from: 'default' };
+}
 
 function addDays(day, n) {
   const d = new Date(day + 'T12:00:00Z');
@@ -31,10 +43,10 @@ module.exports = (ctx) => async (req, res, urlPath, query) => {
   const days = [];
   for (let i = n - 1; i >= 0; i--) {
     const date = addDays(today, -i);
-    if (date === today) { days.push({ date, onSec: snap.onSec[id] || 0, bri: pick(snap.briPct) }); continue; }
+    if (date === today) { days.push({ date, onSec: snap.onSec[id] || 0, pw: pick(snap.pwPct) }); continue; }
     const r = recs[date];
-    if (!r) { days.push({ date, onSec: null, bri: null }); continue; } // the server kept no record that day
-    days.push({ date, onSec: pick(r.lightsOn) || 0, bri: pick(r.lightsBri) });
+    if (!r) { days.push({ date, onSec: null, pw: null }); continue; } // the server kept no record that day
+    days.push({ date, onSec: pick(r.lightsOn) || 0, pw: pick(r.lightsPw) });
   }
 
   let totalOnSec = snap.onSec[id] || 0;
@@ -56,9 +68,9 @@ module.exports = (ctx) => async (req, res, urlPath, query) => {
     nowMin: Math.floor(snap.elapsedSec / 60),
     todayOnSec: snap.onSec[id] || 0,
     totalOnSec: Math.round(totalOnSec), since,
-    light: light ? { name: light.name, on: light.on, available: light.available, brightness: light.brightness } : null,
+    light: light ? { name: light.name, on: light.on, available: light.available, brightness: light.brightness, maker: light.maker || null, model: light.model || null, product: light.product || null } : null,
     hubspaceP95: snap.overall, lastCommand: cmd,
-    assume: { watts: WATTS, ratedHours: RATED_HOURS },
+    assume: Object.assign(ratedWatts(light), { ratedHours: RATED_HOURS, colorShare: COLOR_SHARE }),
   });
   return true;
 };

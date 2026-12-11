@@ -204,7 +204,7 @@ history.start(() => {
   return {
     lightsOnSec: Object.keys(onSec).reduce((a, k) => a + onSec[k], 0),
     lightsOn: onSec,
-    lightsBri: m.briPct,
+    lightsPw: m.pwPct,
     requests: m.requests, errors: m.errors, latencyP95: m.overall,
     memoryMB: process.memoryUsage().rss / 1048576,
     railwayUsed: rw.source === 'railway' ? rw.used : null,

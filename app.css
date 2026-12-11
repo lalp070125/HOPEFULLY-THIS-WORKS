@@ -358,6 +358,11 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 24
 .ls-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .ls-x span.l { transform: translateX(-4px); }
 .ls-x span.r { transform: translateX(calc(-100% + 4px)); }
+.ls-watts { width: 100%; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,0.06); color: inherit; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.ls-watts > div { min-width: 0; }
+.ls-watts b { display: block; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-watts small { display: block; margin-top: 2px; font-size: 12px; color: rgba(235,235,245,0.55); }
+.ls-watts > span { flex: none; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ls-rows { margin-top: 4px; }
 .ls-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
 .ls-r:last-child { border-bottom: 0; }

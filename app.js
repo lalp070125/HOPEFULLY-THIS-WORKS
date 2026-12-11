@@ -635,6 +635,7 @@
     viewEl.style.setProperty('--lamp-rgb', st.rgb);
     viewEl.style.setProperty('--glow', st.glow);
     if (st.g) viewEl.style.setProperty('--gc', st.g);
+    viewEl.classList.toggle('lv-off', !st.glow); // light off or offline: the page goes dark
   }
 
   var ICO = {

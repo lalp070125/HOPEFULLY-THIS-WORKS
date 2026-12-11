@@ -325,6 +325,50 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 24
 .lv.lv-off .msg { background: rgba(255,255,255,0.08); color: #f5f5f7; }
 .lv.lv-off .msg .btn.solid { background: #f5f5f7; color: #0a0a0a; }
 .lv-circle, .lv-pill, .lv-hero, .lv-sub, .lv-kt button { transition: background 400ms, color 400ms; }
+/* ---- Lights > Stats: dark page, grouped cards, bar charts in the light's own colour ---- */
+.ls { min-height: 100vh; padding-bottom: 40px; color: #f5f5f7; }
+.ls-top { display: flex; align-items: center; gap: 12px; padding: 8px 16px 4px; }
+.ls-back { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: #f5f5f7; }
+.ls-back svg { width: 22px; height: 22px; stroke-width: 2.2; }
+.ls-title { margin: 0; min-width: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-card { margin: 12px 16px 0; padding: 18px 18px 16px; border-radius: 26px; background: #1c1c1e; }
+.ls-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ls-h b { font-size: 17px; font-weight: 600; }
+.ls-h span { font-size: 13px; color: rgba(235,235,245,0.6); }
+.ls-big { margin-top: 10px; font-size: 34px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ls-big em { display: block; margin-bottom: 2px; font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0; color: rgba(235,235,245,0.6); }
+.ls-big small { margin-left: 5px; font-size: 17px; font-weight: 500; letter-spacing: 0; color: rgba(235,235,245,0.6); }
+.ls-chart { margin-top: 12px; }
+.ls-plot { position: relative; height: 170px; touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.ls-grid { position: absolute; left: 0; right: 0; top: 40px; bottom: 0; pointer-events: none; }
+.ls-grid::before, .ls-grid::after { content: ''; position: absolute; left: 0; right: 46px; }
+.ls-grid::before { top: 0; border-top: 1px dashed rgba(255,255,255,0.16); }
+.ls-grid::after { bottom: 0; border-top: 1px solid rgba(255,255,255,0.22); }
+.ls-grid span { position: absolute; right: 0; top: -7px; width: 42px; text-align: right; font-size: 11px; line-height: 14px; color: rgba(235,235,245,0.45); }
+.ls-grid span.z { top: auto; bottom: -7px; }
+.ls-bars { position: absolute; left: 0; right: 46px; top: 40px; bottom: 0; display: flex; align-items: flex-end; gap: 3px; }
+.ls-bars i { flex: 1; min-width: 0; border-radius: 3px 3px 1px 1px; background: var(--ac); transition: opacity 150ms; }
+.ls-bars.picked i { opacity: 0.38; }
+.ls-bars.picked i.on { opacity: 1; }
+.ls-bars i.none { height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.28) 0 2px, transparent 2px 4px); }
+.ls-bars i.fut { visibility: hidden; }
+.ls-tip { position: absolute; top: 0; padding: 5px 10px; border-radius: 10px; background: #f5f5f7; color: #000; font-size: 12px; line-height: 1.25; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
+.ls-tip b { display: block; font-weight: 600; }
+.ls-x { position: relative; height: 16px; margin: 6px 46px 0 0; font-size: 11px; color: rgba(235,235,245,0.5); }
+.ls-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.ls-x span.l { transform: translateX(-4px); }
+.ls-x span.r { transform: translateX(calc(-100% + 4px)); }
+.ls-rows { margin-top: 4px; }
+.ls-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.ls-r:last-child { border-bottom: 0; }
+.ls-r > div { min-width: 0; }
+.ls-r b { display: block; font-size: 16px; font-weight: 500; }
+.ls-r small { display: block; margin-top: 2px; font-size: 12px; color: rgba(235,235,245,0.55); }
+.ls-r > span { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ls-r .ok { color: #30d158; }
+.ls-r .bad { color: #ff453a; }
+.ls-foot { margin: 12px 0 0; font-size: 12px; line-height: 1.35; color: rgba(235,235,245,0.5); }
+.ls-note { margin: 18px 20px; color: rgba(235,235,245,0.6); }
 @media (prefers-reduced-motion: reduce) { .lv, .lv * { transition: none !important; } }
 
 /* Tab bar */

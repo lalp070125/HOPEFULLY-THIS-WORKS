@@ -854,6 +854,179 @@
     box.appendChild(tk);
   }
 
+  /* ---------- Lights > Stats for one light ----------
+     Real numbers: time on per day and per hour, connection, Hubspace response time.
+     Estimates, labelled on the page: energy use (Hubspace doesn't report power) and bulb life used. */
+  var lsTimer = null, lsId = null;
+  function openLightStats() {
+    var l = lights.filter(function (x) { return x.id === selId; })[0];
+    if (!l) return;
+    lsId = l.id;
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-lstats'); });
+    document.documentElement.classList.add('lights-active');
+    window.scrollTo(0, 0);
+    $('lsTitle').textContent = 'Stats for ' + l.name;
+    $('lsBody').textContent = '';
+    $('lsBody').appendChild(el('p', 'ls-note', 'Loading…'));
+    loadLightStats();
+    clearInterval(lsTimer);
+    lsTimer = setInterval(function () { if (!document.hidden && $('view-lstats').classList.contains('active')) loadLightStats(); }, 60000);
+  }
+  $('lvStatsBtn').addEventListener('click', openLightStats);
+  $('lsBack').addEventListener('click', function () { clearInterval(lsTimer); lsTimer = null; goTab('lights'); });
+  async function loadLightStats() {
+    var id = lsId;
+    var r = await api('/api/lightstats?id=' + encodeURIComponent(id) + '&days=30', { quiet: true });
+    if (id !== lsId || !$('view-lstats').classList.contains('active')) return;
+    if (r.status !== 200 || !r.data || !Array.isArray(r.data.days) || !r.data.assume) {
+      $('lsBody').textContent = '';
+      $('lsBody').appendChild(el('p', 'ls-note', (r.data && r.data.error) || 'Could not load the stats. Pull down to try again.'));
+      return;
+    }
+    renderLightStats(r.data);
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function hms(sec) { sec = Math.max(0, Math.round(sec || 0)); return pad2(Math.floor(sec / 3600)) + ':' + pad2(Math.floor(sec % 3600 / 60)) + ':' + pad2(sec % 60); }
+  function hmShort(sec) { var m = Math.round((sec || 0) / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
+  function fmtKwh(v) { return !v ? '0' : v < 0.1 ? v.toFixed(3) : v < 10 ? v.toFixed(2) : v.toFixed(1); }
+  function dayName(date, wd) { return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: wd ? 'short' : undefined, month: 'short', day: 'numeric' }); }
+  function hourRange(h) {
+    var a = (h % 12) || 12, b = ((h + 1) % 12) || 12, pa = h < 12 ? 'AM' : 'PM', pb = (h + 1) % 24 < 12 ? 'AM' : 'PM';
+    return pa === pb ? a + '–' + b + ' ' + pb : a + ' ' + pa + '–' + b + ' ' + pb;
+  }
+  function lsNiceMax(v) {
+    if (!(v > 0)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  }
+  // Bar chart with a tooltip. Touch a bar (or slide a finger across) to read it.
+  // values: number, null (no data that day/hour) or undefined (still to come)
+  function barChart(o) {
+    var wrap = el('div', 'ls-chart');
+    wrap.style.setProperty('--ac', o.color);
+    var plot = el('div', 'ls-plot');
+    var grid = el('div', 'ls-grid');
+    grid.appendChild(el('span', '', o.yTop));
+    grid.appendChild(el('span', 'z', '0'));
+    var bars = el('div', 'ls-bars');
+    var nodes = o.values.map(function (v) {
+      var b = el('i', v === undefined ? 'fut' : v === null ? 'none' : '');
+      if (typeof v === 'number') b.style.height = (v > 0 ? Math.max(3, Math.min(100, v / o.max * 100)) : 0) + '%';
+      bars.appendChild(b);
+      return b;
+    });
+    var tip = el('div', 'ls-tip');
+    tip.hidden = true;
+    plot.appendChild(grid); plot.appendChild(bars); plot.appendChild(tip);
+    function select(i, touched) {
+      var t = o.tip(i);
+      if (!t) return;
+      nodes.forEach(function (n, k) { n.classList.toggle('on', k === i); });
+      if (touched) bars.classList.add('picked'); // dim the other bars only once you touch the chart
+      tip.textContent = '';
+      tip.appendChild(el('b', '', t[0]));
+      tip.appendChild(el('span', '', t[1]));
+      tip.hidden = false;
+      var n = nodes[i], x = bars.offsetLeft + n.offsetLeft + n.offsetWidth / 2, w = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(bars.offsetLeft + bars.offsetWidth - w, x - w / 2)) + 'px';
+    }
+    function at(e) {
+      var r = bars.getBoundingClientRect();
+      return Math.max(0, Math.min(nodes.length - 1, Math.floor((e.clientX - r.left) / r.width * nodes.length)));
+    }
+    plot.addEventListener('pointerdown', function (e) { select(at(e), true); });
+    plot.addEventListener('pointermove', function (e) { if (e.pointerType === 'touch' || e.buttons) select(at(e), true); });
+    var xl = el('div', 'ls-x');
+    o.labels.forEach(function (L) {
+      var sp = el('span', L[0] < 0.08 ? 'l' : L[0] > 0.92 ? 'r' : '', L[1]);
+      sp.style.left = (L[0] * 100) + '%';
+      xl.appendChild(sp);
+    });
+    wrap.appendChild(plot);
+    wrap.appendChild(xl);
+    if (o.sel != null) requestAnimationFrame(function () { select(o.sel); });
+    return wrap;
+  }
+  function lsHead(title, sub) {
+    var h = el('div', 'ls-h');
+    h.appendChild(el('b', '', title));
+    if (sub) h.appendChild(el('span', '', sub));
+    return h;
+  }
+  function lsBig(value, unit, label) {
+    var b = el('div', 'ls-big');
+    if (label) b.appendChild(el('em', '', label));
+    b.appendChild(document.createTextNode(value));
+    if (unit) b.appendChild(el('small', '', unit));
+    return b;
+  }
+  function renderLightStats(d) {
+    var l = lights.filter(function (x) { return x.id === d.id; })[0] || {};
+    var ac = css(l.mode === 'color' && l.color ? l.color : glowTone(l.canTemp ? (l.temp || 3000) : 2700));
+    var W = d.assume.watts, n = d.days.length, last = n - 1;
+    var body = $('lsBody');
+    body.textContent = '';
+
+    // Energy consumption: kWh per day (estimate)
+    var kwh = d.days.map(function (x) { return x.onSec == null ? null : x.onSec / 3600 * (x.bri == null ? 100 : x.bri) / 100 * W / 1000; });
+    var total = kwh.reduce(function (a, v) { return a + (v || 0); }, 0);
+    var emax = lsNiceMax(Math.max.apply(null, kwh.map(function (v) { return v || 0; })));
+    var c1 = el('section', 'ls-card');
+    c1.appendChild(lsHead('Energy consumption', 'Last ' + n + ' days'));
+    c1.appendChild(lsBig(fmtKwh(total), 'kWh', 'Estimated total'));
+    var mid = Math.floor(n / 2);
+    c1.appendChild(barChart({
+      values: kwh, max: emax, color: ac, yTop: fmtKwh(emax), sel: last,
+      tip: function (i) {
+        var x = d.days[i], name = i === last ? 'Today' : dayName(x.date, true);
+        return x.onSec == null ? [name, 'No data'] : [name, fmtKwh(kwh[i]) + ' kWh · ' + hmShort(x.onSec) + ' on'];
+      },
+      labels: [[0.5 / n, dayName(d.days[0].date)], [(mid + 0.5) / n, dayName(d.days[mid].date)], [(last + 0.5) / n, 'Today']]
+    }));
+    var fullBri = d.days.some(function (x) { return x.onSec > 0 && x.bri == null; });
+    c1.appendChild(el('p', 'ls-foot', 'Estimate: time on × brightness × a ' + W + ' W LED bulb. Hubspace doesn’t report power use.' +
+      (fullBri ? ' Days before brightness was tracked count as full brightness.' : '')));
+    body.appendChild(c1);
+
+    // Active time today: minutes on per hour (real)
+    var nowH = Math.floor(d.nowMin / 60), sinceH = Math.floor(d.hourSince / 60);
+    var mins = d.hours.map(function (sec, h) { return h > nowH ? undefined : h < sinceH ? null : Math.min(60, sec / 60); });
+    var c2 = el('section', 'ls-card');
+    c2.appendChild(lsHead('Active time', 'Today'));
+    c2.appendChild(lsBig(hms(d.todayOnSec), '', 'Total active time'));
+    c2.appendChild(barChart({
+      values: mins, max: 60, color: ac, yTop: '60 min', sel: nowH,
+      tip: function (h) { var v = mins[h]; return v === undefined ? null : [hourRange(h), v === null ? 'Not recorded' : Math.round(v) + ' min']; },
+      labels: [[0.5 / 24, '12 AM'], [6.5 / 24, '6 AM'], [12.5 / 24, '12 PM'], [18.5 / 24, '6 PM']]
+    }));
+    if (d.hourSince > 0) c2.appendChild(el('p', 'ls-foot', 'Hour-by-hour times start at ' + fmt12(pad2(sinceH) + ':' + pad2(d.hourSince % 60)) + ' today, when tracking began. The total covers the whole day.'));
+    body.appendChild(c2);
+
+    // Bulb health: what Hubspace does tell us, plus a clearly marked estimate
+    var c3 = el('section', 'ls-card');
+    c3.appendChild(lsHead('Bulb health'));
+    var rows = el('div', 'ls-rows');
+    function row(name, sub, value, cls) {
+      var r = el('div', 'ls-r'), t = el('div');
+      t.appendChild(el('b', '', name));
+      if (sub) t.appendChild(el('small', '', sub));
+      r.appendChild(t);
+      r.appendChild(el('span', cls || '', value));
+      rows.appendChild(r);
+    }
+    var online = d.light ? d.light.available : l.available;
+    row('Connection', 'From Hubspace', online ? 'Online' : 'Offline', online ? 'ok' : 'bad');
+    row('Hubspace response', 'Slowest 5% today', d.hubspaceP95 != null ? d.hubspaceP95 + ' ms' : '—');
+    var hrs = d.totalOnSec / 3600;
+    row('Time on', 'Since ' + dayName(d.since), (hrs < 10 ? hrs.toFixed(1) : Math.round(hrs)) + ' h');
+    var used = hrs / d.assume.ratedHours * 100;
+    row('Rated life used', 'Estimate · ' + d.assume.ratedHours.toLocaleString('en-US') + ' h LED', (used < 1 ? used.toFixed(2) : used.toFixed(1)) + '%');
+    if (d.lastCommand) row('Last change', 'From this app or Claude', new Date(d.lastCommand).toLocaleTimeString('en-US', { timeZone: 'America/Tijuana', hour: 'numeric', minute: '2-digit' }));
+    c3.appendChild(rows);
+    c3.appendChild(el('p', 'ls-foot', 'Hubspace doesn’t report bulb health. Connection and response time are real; life used is an estimate from hours on.'));
+    body.appendChild(c3);
+  }
+
   // Scenes: one tap sets brightness and white (or color) together
   var SCENES = [
     { n: 'Reading', i: 'book', b: 100, k: 4100 },

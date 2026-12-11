@@ -25,10 +25,10 @@ class Metrics {
   }
 
   // day key + hour in the metrics time zone
-  clock() {
+  clock(at) {
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: this.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    }).formatToParts(this.now());
+    }).formatToParts(at || this.now());
     const g = (t) => parts.find((p) => p.type === t).value;
     return { day: g('year') + '-' + g('month') + '-' + g('day'), hour: Number(g('hour')), minute: Number(g('minute')) };
   }
@@ -59,20 +59,38 @@ class Metrics {
     this.dirty = true;
   }
 
-  // Called with every real light list from Hubspace: adds the time since the last list to each light that was on
+  // Called with every real light list from Hubspace: adds the time since the last list to each light that was on,
+  // to today's total, to the current hour (Lights > Stats), and weighted by brightness (for the energy estimate)
   track(list) {
     const t = this.now().getTime();
     if (this.last) {
       const dt = Math.min((t - this.last.t) / 1000, 150); // a long gap (server asleep) is not counted
       if (dt > 0) {
         const d = this.today();
+        const c = this.clock();
+        const mid = this.clock(new Date(t - dt * 500)); // the hour this stretch mostly fell in
+        const hour = mid.day === c.day ? mid.hour : 0;
         d.onSec = d.onSec || {};
-        for (const id of Object.keys(this.last.on)) d.onSec[id] = (d.onSec[id] || 0) + dt;
+        d.onBri = d.onBri || {};   // seconds on x brightness (0-1)
+        d.onBriSec = d.onBriSec || {}; // seconds on while brightness was being tracked
+        if (!d.onHr) { // per-hour tracking began part way through this day: the hours before it are unknown
+          d.onHr = {};
+          d.hrSince = Object.keys(d.onSec).length ? c.hour * 60 + c.minute : 0;
+        }
+        for (const id of Object.keys(this.last.on)) {
+          d.onSec[id] = (d.onSec[id] || 0) + dt;
+          d.onBri[id] = (d.onBri[id] || 0) + dt * this.last.on[id];
+          d.onBriSec[id] = (d.onBriSec[id] || 0) + dt;
+          const hr = d.onHr[id] || (d.onHr[id] = new Array(24).fill(0));
+          hr[hour] += dt;
+        }
         this.dirty = true;
       }
     }
     const on = {};
-    for (const l of list) if (l.on && l.available) on[l.id] = true;
+    for (const l of list) {
+      if (l.on && l.available) on[l.id] = l.canDim && typeof l.brightness === 'number' ? Math.min(1, Math.max(0.01, l.brightness / 100)) : 1;
+    }
     this.last = { t, on };
   }
 
@@ -88,7 +106,11 @@ class Metrics {
     const c = this.clock();
     const onSec = {};
     for (const id of Object.keys(d.onSec || {})) onSec[id] = Math.round(d.onSec[id]);
-    return { onSec, elapsedSec: c.hour * 3600 + c.minute * 60, rows, overall: p95(all), samples: all.length, requests: d.req, errors: d.err, block: Math.floor(this.clock().hour / 4), lastCommand: this.data.lastCommand };
+    const briPct = {}; // average brightness while on, today
+    for (const id of Object.keys(d.onBriSec || {})) if (d.onBriSec[id] > 0) briPct[id] = Math.round(d.onBri[id] / d.onBriSec[id] * 100);
+    const onHr = {};
+    for (const id of Object.keys(d.onHr || {})) onHr[id] = d.onHr[id].map(Math.round);
+    return { onSec, briPct, onHr, hrSince: d.onHr ? (d.hrSince || 0) : null, day: c.day, elapsedSec: c.hour * 3600 + c.minute * 60, rows, overall: p95(all), samples: all.length, requests: d.req, errors: d.err, block: Math.floor(this.clock().hour / 4), lastCommand: this.data.lastCommand };
   }
 
   save() {

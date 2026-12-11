@@ -126,6 +126,9 @@
       <button class="lv-circle" id="refreshBtn" type="button" aria-label="Refresh lights">
         <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5"/></svg>
       </button>
+      <button class="lv-circle" id="lvStatsBtn" type="button" aria-label="Stats for this light">
+        <svg viewBox="0 0 24 24"><path d="M6 20v-7M12 20V5M18 20v-10"/></svg>
+      </button>
       <div class="lv-pills" id="lvPills"></div>
       <button class="lv-hero" type="button" aria-label="Switch this light on or off">
         <svg class="lamp" viewBox="0 0 300 330" aria-hidden="true">
@@ -161,6 +164,15 @@
       <p class="lv-lbl">Schedule</p>
       <section class="lv-card" id="lvSchedule"></section>
     </div>
+  </section>
+  <section id="view-lstats" class="view ls" aria-label="Light stats">
+    <div class="ls-top">
+      <button class="ls-back" id="lsBack" type="button" aria-label="Back to Lights">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1 class="ls-title" id="lsTitle">Stats</h1>
+    </div>
+    <div id="lsBody"></div>
   </section>
   <section id="view-system" class="view"><h1 class="title">System</h1></section>
 </div>

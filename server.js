@@ -204,6 +204,7 @@ history.start(() => {
   return {
     lightsOnSec: Object.keys(onSec).reduce((a, k) => a + onSec[k], 0),
     lightsOn: onSec,
+    lightsBri: m.briPct,
     requests: m.requests, errors: m.errors, latencyP95: m.overall,
     memoryMB: process.memoryUsage().rss / 1048576,
     railwayUsed: rw.source === 'railway' ? rw.used : null,
@@ -216,7 +217,7 @@ history.start(() => {
 const ctx = { push, hs, live, activity, metrics, schedules, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 

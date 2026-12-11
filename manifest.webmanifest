@@ -1,6 +1,6 @@
 {
-  "name": "Claude usage",
-  "short_name": "Usage",
+  "name": "HOME",
+  "short_name": "HOME",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -793,29 +793,64 @@
     });
   })();
 
-  // White temperature presets as a row of circles (only the ones this light supports)
-  var TEMPS = [[2200, 'Ember'], [2700, 'Warm'], [3000, 'Soft'], [3500, 'Calm'], [4100, 'Clear'], [5000, 'Day'], [6500, 'Cool']];
+  // White temperature: one long pill slider, warm on the left to cool on the right,
+  // with small Kelvin numbers under it (tap a number to jump to it)
+  var TEMPS = [2200, 2700, 3000, 3500, 4100, 5000, 6500];
   function buildTemps(l) {
     var box = $('lvTemps');
     box.textContent = '';
     box.hidden = !l.canTemp || !l.available;
     if (box.hidden) return;
-    var tmin = l.tempMin || 2000, tmax = l.tempMax || 6500;
-    var list = TEMPS.filter(function (t) { return t[0] >= tmin - 100 && t[0] <= tmax + 100; });
-    var near = null;
-    if (l.mode !== 'color' && l.temp) list.forEach(function (t) { if (Math.abs(t[0] - l.temp) <= 300 && (!near || Math.abs(t[0] - l.temp) < Math.abs(near - l.temp))) near = t[0]; });
-    box.style.setProperty('--n', list.length);
-    list.forEach(function (t) {
-      var b = el('button', 'lv-tc');
-      b.type = 'button';
-      b.style.setProperty('--c', css(glowTone(t[0])));
-      b.setAttribute('aria-pressed', t[0] === near ? 'true' : 'false');
-      b.setAttribute('aria-label', t[1] + ', ' + t[0] + ' K');
-      b.appendChild(el('small', '', t[1]));
-      b.appendChild(el('i', 'num', String(t[0])));
-      b.addEventListener('click', function () { setLight(l.id, { on: true, temperature: t[0] }); });
-      box.appendChild(b);
+    var tmin = l.tempMin || 2000, tmax = l.tempMax || 6500, span = tmax - tmin;
+    var white = l.mode !== 'color';
+    var k0 = clamp(l.temp || Math.round((tmin + tmax) / 2 / 100) * 100, tmin, tmax);
+    var frac = function (k) { return (k - tmin) / span; };
+    // the bar's colours, sampled across this light's range
+    var stops = [];
+    for (var i = 0; i <= 10; i++) stops.push(css(glowTone(tmin + span * i / 10)) + ' ' + (i * 10) + '%');
+    box.style.setProperty('--ktrk', 'linear-gradient(90deg,' + stops.join(',') + ')');
+    box.classList.toggle('idle', !white);
+
+    var r = document.createElement('input');
+    r.type = 'range';
+    r.className = 'lv-kr';
+    r.min = tmin; r.max = tmax; r.step = span >= 1000 ? 100 : 50; r.value = k0;
+    r.setAttribute('aria-label', 'White temperature');
+
+    // the numbers: both ends plus the presets in between, skipping any that would crowd
+    var marks = [tmin].concat(TEMPS.filter(function (k) { return k > tmin + 50 && k < tmax - 50; }), [tmax]);
+    var shown = [];
+    marks.forEach(function (k, n) {
+      var prev = shown[shown.length - 1];
+      if (prev == null || frac(k) - frac(prev) >= 0.09) { shown.push(k); return; }
+      if (n === marks.length - 1 && shown.length > 1) { shown.pop(); shown.push(k); } // keep the right end
     });
+    var tk = el('div', 'lv-kt');
+    var btns = shown.map(function (k) {
+      var b = el('button', 'num', String(k));
+      b.type = 'button';
+      b.style.setProperty('--x', frac(k));
+      b.setAttribute('aria-label', 'Set ' + k + ' K');
+      b.addEventListener('click', function () { setLight(l.id, { on: true, temperature: k }); });
+      tk.appendChild(b);
+      return b;
+    });
+    function paint(k, on) {
+      box.style.setProperty('--kc', css(glowTone(k)));
+      var near = null;
+      if (on) shown.forEach(function (m) { if (Math.abs(m - k) <= 250 && (near == null || Math.abs(m - k) < Math.abs(near - k))) near = m; });
+      btns.forEach(function (b, n) { b.setAttribute('aria-pressed', shown[n] === near ? 'true' : 'false'); });
+    }
+    r.addEventListener('input', function () {
+      var k = Number(r.value), s = Object.assign({}, l, { mode: 'white', temp: k });
+      box.classList.remove('idle');
+      paint(k, true);
+      paintLamp(lampState(s)); paintBig(s); $('lvSub').textContent = bigSub(s);
+    });
+    r.addEventListener('change', function () { setLight(l.id, { on: true, temperature: Number(r.value) }); });
+    paint(k0, white);
+    box.appendChild(r);
+    box.appendChild(tk);
   }
 
   // Scenes: one tap sets brightness and white (or color) together

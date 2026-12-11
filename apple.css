@@ -146,3 +146,14 @@ html.lights-active .ind { box-shadow: none; }
 
 /* Charts on white cards: no inherited outline on labels and bars */
 .tr-chart text, .tr-chart rect { stroke: none; }
+
+/* ---- One tab for now: only Home shows in the bar, as a small round button.
+   The other tabs stay in the page (hidden) so the Home cards still open their pages
+   (Lights, Stats, Projects, Weather; Settings is at the bottom of Stats).
+   Delete this block to bring the full tab bar back. ---- */
+.tabbar { width: 70px; }
+.tab:not([data-view="home"]), .tabpage + .tabpage { display: none; }
+.tabscroll { overflow: hidden; }
+.tabrow { width: 100%; }
+.tabpage { flex-basis: 100%; justify-content: center; padding: 4px; }
+.tabbar:has(.tab[data-view="home"]:not(.active)) .ind { opacity: 0; }

@@ -65,6 +65,16 @@ const schedules = new Schedules({
   run: (id, patch) => hs.setLight(id, patch),
 });
 schedules.start();
+const { Routines } = require('./routines');
+const routines = new Routines({
+  file: path.join(path.dirname(sessionFile), 'routines.json'),
+  tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
+  run: async (patch) => { // every light that is reachable, one after another
+    const list = await hs.lights(true);
+    for (const l of list) if (l.available) await hs.setLight(l.id, patch);
+  },
+});
+routines.start();
 
 const { Activity } = require('./activity');
 const activity = new Activity();
@@ -104,6 +114,7 @@ const backups = new Backups({
   tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
   reload: {
     'schedules.json': () => schedules.reload(),
+    'routines.json': () => routines.reload(),
     'claude-log.json': () => claudeLog.reload(),
     'claude-usage.json': () => usageStore.reload(),
     'health.json': () => healthStore.reload(),
@@ -214,7 +225,7 @@ history.start(() => {
     carsActive: cs.active, carsSold: cs.counts.sold, carsTiedUsd: cs.tiedUsd, carsRealizedUsd: cs.realizedUsd,
   };
 });
-const ctx = { push, hs, live, activity, metrics, schedules, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
 const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));

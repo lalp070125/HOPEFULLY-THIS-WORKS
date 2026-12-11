@@ -3,7 +3,7 @@
 const { sendJson, readJson } = require('./common');
 
 module.exports = (ctx) => async (req, res, urlPath, query) => {
-  const { hs, schedules } = ctx;
+  const { hs, schedules, routines } = ctx;
 
   if (req.method === 'GET' && urlPath === '/api/lights') {
     const lights = await hs.lights(query.get('refresh') === '1');
@@ -39,6 +39,21 @@ module.exports = (ctx) => async (req, res, urlPath, query) => {
     if (!body || typeof body !== 'object') { sendJson(res, 400, { error: 'Bad request' }); return true; }
     const saved = schedules.set(decodeURIComponent(sm[1]), { enabled: body.enabled, from: body.from, to: body.to });
     sendJson(res, 200, { schedule: saved });
+    return true;
+  }
+
+  // Routines (Automations page): list, turn Good Morning / Good Night on or off or change their time, run one now
+  if (req.method === 'GET' && urlPath === '/api/routines') {
+    sendJson(res, 200, { routines: routines.all(), tz: routines.tz });
+    return true;
+  }
+  const rm = urlPath.match(/^\/api\/routines\/([a-z]+)(\/run)?$/);
+  if (req.method === 'POST' && rm) {
+    if (!routines.all()[rm[1]]) { sendJson(res, 404, { error: 'No such routine.' }); return true; }
+    if (rm[2]) { sendJson(res, 200, { routine: await routines.runNow(rm[1]) }); return true; }
+    const body = await readJson(req);
+    if (!body || typeof body !== 'object') { sendJson(res, 400, { error: 'Bad request' }); return true; }
+    sendJson(res, 200, { routine: routines.set(rm[1], { enabled: body.enabled, at: body.at }) });
     return true;
   }
 

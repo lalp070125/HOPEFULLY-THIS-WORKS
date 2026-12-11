@@ -463,7 +463,7 @@
     lockEl.hidden = true; setLockMsg('');
     refreshQuick(); pullUsage(); loadWeather(false);
     if ($('view-stats').classList.contains('active')) loadServer();
-    if ($('view-lights').classList.contains('active') || $('view-main').classList.contains('active')) loadLights({ silent: true });
+    if (['view-lights', 'view-main', 'view-auto'].some(function (v) { return $(v).classList.contains('active'); })) loadLights({ silent: true });
   }
   async function faceLogin() { // asks Face ID, returns a session token
     var o = await (await fetch('/api/passkey/options', { method: 'POST' })).json();
@@ -651,7 +651,12 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     bolt: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
-    spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'
+    spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 9.8V19h11V9.8"/><path d="M10.2 19v-5h3.6v5"/>',
+    leave: '<path d="M13.5 4.5H6.5v15h7"/><path d="M10.5 12h10"/><path d="M17.5 8.8 20.7 12l-3.2 3.2"/>',
+    play: '<path d="M8.5 6.2v11.6L18 12z" fill="currentColor"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
+    chart: '<path d="M5 20v-7M12 20V5M19 20v-11"/>'
   };
   function ico(k) { var s = el('span', 'lv-ic'); s.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>'; return s; }
 
@@ -1065,11 +1070,15 @@
     return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
   }
   function hmTiny(hm) { var p = String(hm || '').split(':'), h = Number(p[0]); return ((h % 12) || 12) + (p[1] && p[1] !== '00' ? ':' + p[1] : '') + ' ' + (h >= 12 ? 'PM' : 'AM'); }
-  function showMain() {
-    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-main'); });
+  // Show one of the HOME pages (main, Automations) and leave the Lights/Stats state behind
+  function homeView(id) {
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === id); });
     document.documentElement.classList.remove('lights-active');
     clearInterval(lsTimer); lsTimer = null;
     window.scrollTo(0, 0);
+  }
+  function showMain() {
+    homeView('view-main');
     renderMain();
     if (getPin() && !lights.length) loadLights({ silent: true });
     loadMainEnergy();
@@ -1078,24 +1087,50 @@
     goTab('lights');
     if (id) setTimeout(function () { var t = $(id); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350);
   }
-  function mainCard(icon, title, sub, onTap, dot) {
-    var b = el('button', 'mn-card');
+  // The bottom pill of a card: a small icon and a live value
+  function valuePill(icon, text) {
+    var p = el('div', 'mn-pill');
+    p.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[icon] + '</svg>';
+    p.appendChild(el('span', '', text));
+    return p;
+  }
+  // Wide power toggle: orange with the knob on the right when on, grey with the knob on the left when off
+  function powerToggle(on, disabled, label, handler) {
+    var b = el('button', 'mn-tg');
     b.type = 'button';
-    b.setAttribute('aria-label', title + ', ' + sub);
-    var top = el('div', 'mn-ctop');
-    top.appendChild(ico(icon));
-    var chev = el('span', 'mn-chev');
-    chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
-    top.appendChild(chev);
-    b.appendChild(top);
-    var t = el('div', 'mn-ct');
-    t.appendChild(el('b', '', title));
-    var s = el('small', '', sub);
-    if (dot) { var d = el('i', 'mn-dot'); d.style.setProperty('--dc', dot); s.insertBefore(d, s.firstChild); }
-    t.appendChild(s);
-    b.appendChild(t);
-    b.addEventListener('click', onTap);
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('aria-label', label);
+    b.disabled = !!disabled;
+    b.innerHTML = '<i><svg viewBox="0 0 24 24">' + ICO.power + '</svg></i>';
+    b.addEventListener('click', handler);
     return b;
+  }
+  // A card: icon top left, a toggle (or a chevron) top right, title and subtitle, a value pill at the bottom.
+  // The whole card is one button underneath; the toggle sits above it, so the two never nest.
+  function mainCard(o) {
+    var c = el('div', 'mn-card');
+    var hit = el('button', 'mn-hit');
+    hit.type = 'button';
+    hit.setAttribute('aria-label', o.title + ', ' + o.sub + (o.pill ? ', ' + o.pill : ''));
+    hit.addEventListener('click', o.onTap);
+    c.appendChild(hit);
+    var top = el('div', 'mn-ctop');
+    top.appendChild(ico(o.icon));
+    if (o.toggle) top.appendChild(o.toggle);
+    else { var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; top.appendChild(chev); }
+    c.appendChild(top);
+    var t = el('div', 'mn-ct');
+    t.appendChild(el('b', '', o.title));
+    var s = el('small', '', o.sub);
+    if (o.dot) { var d = el('i', 'mn-dot'); d.style.setProperty('--dc', o.dot); s.insertBefore(d, s.firstChild); }
+    t.appendChild(s);
+    c.appendChild(t);
+    c.appendChild(valuePill(o.pillIcon, o.pill));
+    return c;
+  }
+  function lightValue(l) {
+    return (l.canDim && l.brightness != null ? l.brightness + '%' : 'On') + (l.mode === 'color' ? ' · Color' : l.canTemp && l.temp ? ' · ' + l.temp + 'K' : '');
   }
   function renderMain() {
     if (!$('view-main').classList.contains('active')) return;
@@ -1104,21 +1139,29 @@
     var g = $('mnGrid');
     g.textContent = '';
     var n = lights.length;
-    var on = lights.filter(function (l) { return l.on && l.available; });
+    var avail = lights.filter(function (l) { return l.available; });
+    var on = avail.filter(function (l) { return l.on; });
     var waiting = getPin() ? 'Loading…' : 'Tap to sign in';
-    // 1. Room: the lights
-    var roomSub = !n ? waiting : n + (n === 1 ? ' Device' : ' Devices') + ' · ' + (on.length ? (n === 1 ? 'On' : on.length + ' on') : 'Off');
+    // 1. Room: the lights, with a power toggle for all of them
+    var roomSub = !n ? waiting : n + (n === 1 ? ' Device' : ' Devices') + ' · ' + (!avail.length ? 'Offline' : on.length ? (n === 1 ? 'On' : on.length + ' on') : 'Off');
     var dot = on.length ? css(on[0].mode === 'color' && on[0].color ? on[0].color : glowTone(on[0].canTemp ? (on[0].temp || 3000) : 2700)) : null;
-    g.appendChild(mainCard('sofa', 'Room', roomSub, function () { goLightsAt(null); }, dot));
-    // 2. Automations: the daily light schedule
-    var sch = lights.map(function (l) { return schedules[l.id]; }).filter(function (s) { return s && s.enabled; });
-    var autoSub = !n ? waiting : sch.length ? 'Daily ' + hmTiny(sch[0].from) + '–' + hmTiny(sch[0].to) : 'None on';
-    g.appendChild(mainCard('clock', 'Automations', autoSub, function () { goLightsAt('lvSchedule'); }));
+    var roomPill = !n ? '—' : !avail.length ? 'Offline' : !on.length ? 'Off' : lightValue(on[0]) + (on.length > 1 ? ' +' + (on.length - 1) : '');
+    g.appendChild(mainCard({ icon: 'sofa', title: 'Room', sub: roomSub, dot: dot, pillIcon: 'sun', pill: roomPill,
+      toggle: powerToggle(on.length > 0, n > 0 && !avail.length, 'All lights', toggleAllFromHome),
+      onTap: function () { goLightsAt(null); } }));
+    // 2. Automations: routines and the daily schedule
+    var list = autoList();
+    var nAct = autoCount();
+    var autoSub = !n && !routinesReady() ? waiting : list.length ? 'Next at ' + hmTiny(list[0].hm) : 'Routines & schedule';
+    g.appendChild(mainCard({ icon: 'clock', title: 'Automations', sub: autoSub, pillIcon: 'clock', pill: nAct ? nAct + ' active' : 'None active', onTap: showAuto }));
     // 3. Energy: opens Stats
-    var enSub = mainEnergy != null ? fmtKwh(mainEnergy) + ' kWh · 30 days' : n ? 'Last 30 days' : waiting;
-    g.appendChild(mainCard('bolt', 'Energy', enSub, function () { if (lights.length) openLightStats(); else goLightsAt(null); }));
-    // 4. Scenes
-    g.appendChild(mainCard('spark', 'Scenes', SCENES.length + ' Scenes', function () { goLightsAt('lvScenesLbl'); }));
+    g.appendChild(mainCard({ icon: 'bolt', title: 'Energy', sub: n ? 'Last 30 days' : waiting, pillIcon: 'chart',
+      pill: mainEnergy != null ? fmtKwh(mainEnergy) + ' kWh' : '—',
+      onTap: function () { if (lights.length) openLightStats(); else goLightsAt(null); } }));
+    // 4. Scenes: shows the one that is on
+    var scene = on.length ? SCENES.filter(function (s) { return sceneOn(on[0], s); })[0] : null;
+    g.appendChild(mainCard({ icon: 'spark', title: 'Scenes', sub: SCENES.length + ' scenes', pillIcon: scene ? 'check' : 'spark', pill: scene ? scene.n : 'None on',
+      onTap: function () { goLightsAt('lvScenesLbl'); } }));
   }
   async function loadMainEnergy() {
     if (!lights.length || Date.now() - mainEnergyAt < 60000) return;
@@ -1133,7 +1176,178 @@
     renderMain();
   }
   $('lvHomeBtn').addEventListener('click', showMain);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { renderMain(); if ($('view-main').classList.contains('active')) loadMainEnergy(); } });
+
+  /* ---------- Automations page: four routines (run on the server), what runs next, and the daily light schedule ---------- */
+  var routines = {}, routineBusy = {};
+  var ROUTINE_ORDER = ['home', 'leave', 'morning', 'night'];
+  var ROUTINE_UI = {
+    home: { name: 'Coming Home', icon: 'home', sub: 'Warm light at 70%' },
+    leave: { name: 'Leave Home', icon: 'leave', sub: 'Turns all lights off' },
+    morning: { name: 'Good Morning', icon: 'sun', sub: 'Bright cool light, 100%', at: '07:00' },
+    night: { name: 'Good Night', icon: 'moon', sub: 'Dim warm glow, 10%', at: '22:30' }
+  };
+  function routinesReady() { return Object.keys(routines).length > 0; }
+  function routineOf(key) {
+    var ui = ROUTINE_UI[key];
+    return routines[key] || { name: ui.name, timed: !!ui.at, enabled: false, at: ui.at };
+  }
+  function pacificMin() {
+    var p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Tijuana', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+    var g = function (t) { return Number((p.filter(function (x) { return x.type === t; })[0] || {}).value || 0); };
+    return g('hour') * 60 + g('minute');
+  }
+  function hmMin(hm) { var p = String(hm || '0:0').split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+  // Everything that runs by itself, soonest first
+  function autoList() {
+    var out = [];
+    ROUTINE_ORDER.forEach(function (k) {
+      var r = routines[k];
+      if (r && r.timed && r.enabled) out.push({ name: r.name, what: 'Routine · every day', icon: ROUTINE_UI[k].icon, hm: r.at });
+    });
+    lights.forEach(function (l) {
+      var s = schedules[l.id];
+      if (!s || !s.enabled) return;
+      out.push({ name: l.name + ' on', what: 'Schedule · every day', icon: 'bulb', hm: s.from });
+      out.push({ name: l.name + ' off', what: 'Schedule · every day', icon: 'power', hm: s.to });
+    });
+    var now = pacificMin();
+    out.forEach(function (a) { a.wait = (hmMin(a.hm) - now + 1440) % 1440; });
+    return out.sort(function (a, b) { return a.wait - b.wait; });
+  }
+  function autoCount() {
+    return ROUTINE_ORDER.filter(function (k) { return routines[k] && routines[k].timed && routines[k].enabled; }).length +
+      lights.filter(function (l) { return schedules[l.id] && schedules[l.id].enabled; }).length;
+  }
+  async function loadRoutines() {
+    var r = await api('/api/routines', { quiet: true });
+    if (r.status === 200 && r.data && r.data.routines) routines = r.data.routines;
+  }
+  function showAuto() {
+    homeView('view-auto');
+    renderAuto();
+    if (getPin() && !lights.length) loadLights({ silent: true });
+    else if (getPin()) loadRoutines().then(function () { renderAuto(); renderMain(); });
+  }
+  async function saveRoutine(key, patch) {
+    var cur = routines[key];
+    if (!cur) return;
+    routines[key] = Object.assign({}, cur, patch);
+    renderAuto(); renderMain();
+    var r = await api('/api/routines/' + key, { method: 'POST', body: patch });
+    if (r.status === 200 && r.data.routine) {
+      routines[key] = r.data.routine;
+      var nx = routines[key];
+      say(nx.name, nx.enabled ? 'Every day at ' + fmt12(nx.at) : 'Off');
+    } else {
+      routines[key] = cur;
+      say(r.data.error || 'Could not save the routine');
+    }
+    renderAuto(); renderMain();
+  }
+  async function runRoutine(key) {
+    if (routineBusy[key]) return;
+    if (!getPin()) { goLightsAt(null); return; }
+    var name = routineOf(key).name;
+    routineBusy[key] = true;
+    renderAuto();
+    var r = await api('/api/routines/' + key + '/run', { method: 'POST' });
+    routineBusy[key] = false;
+    if (r.status === 200 && r.data.routine) {
+      routines[key] = r.data.routine;
+      say(name, 'Done');
+      loadLights({ silent: true });
+    } else say(r.data.error || 'Could not run ' + name);
+    renderAuto();
+  }
+  function renderAuto() {
+    if (!$('view-auto').classList.contains('active')) return;
+    var ready = routinesReady();
+    // Routine cards: tap a card to run it now; Good Morning and Good Night also have a daily switch and time
+    var g = $('auGrid');
+    g.textContent = '';
+    ROUTINE_ORDER.forEach(function (key) {
+      var r = routineOf(key), ui = ROUTINE_UI[key], busy = !!routineBusy[key];
+      var c = el('div', 'mn-card au-card' + (r.timed && !r.enabled ? ' off' : '') + (busy ? ' busy' : ''));
+      var hit = el('button', 'mn-hit');
+      hit.type = 'button';
+      hit.setAttribute('aria-label', 'Run ' + r.name + ' now');
+      hit.addEventListener('click', function () { runRoutine(key); });
+      c.appendChild(hit);
+      var top = el('div', 'mn-ctop');
+      top.appendChild(ico(ui.icon));
+      if (r.timed) {
+        var sw = el('button', 'lv-switch');
+        sw.type = 'button';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', r.enabled ? 'true' : 'false');
+        sw.setAttribute('aria-label', r.name + ' every day');
+        sw.disabled = !ready;
+        sw.addEventListener('click', function () { saveRoutine(key, { enabled: !r.enabled }); });
+        top.appendChild(sw);
+      }
+      c.appendChild(top);
+      var t = el('div', 'mn-ct');
+      t.appendChild(el('b', '', r.name));
+      t.appendChild(el('small', '', ui.sub));
+      c.appendChild(t);
+      if (r.timed && !busy) {
+        var pill = el('label', 'mn-pill au-time');
+        pill.innerHTML = '<svg viewBox="0 0 24 24">' + ICO.clock + '</svg>';
+        var inp = document.createElement('input');
+        inp.type = 'time';
+        inp.value = r.at;
+        inp.disabled = !ready;
+        inp.setAttribute('aria-label', r.name + ' time');
+        inp.addEventListener('change', function () { var v = inp.value.slice(0, 5); if (v && v !== r.at) saveRoutine(key, { at: v }); });
+        pill.appendChild(inp);
+        c.appendChild(pill);
+      } else c.appendChild(valuePill('play', busy ? 'Running…' : 'Tap to run'));
+      g.appendChild(c);
+    });
+
+    // Coming up: what runs by itself, soonest first
+    var box = $('auActive');
+    box.textContent = '';
+    var list = autoList();
+    if (!list.length) {
+      box.appendChild(el('p', 'au-empty', !ready && !lights.length ? (getPin() ? 'Loading…' : 'Sign in to see your automations.')
+        : 'Nothing runs by itself yet. Turn on Good Morning, Good Night or the light schedule below.'));
+    }
+    list.forEach(function (a) {
+      var row = el('div', 'au-row');
+      row.appendChild(ico(a.icon));
+      var t = el('div', 'au-rt');
+      t.appendChild(el('b', '', a.name));
+      t.appendChild(el('small', '', a.what));
+      row.appendChild(t);
+      var w = el('div', 'au-rw');
+      w.appendChild(el('b', '', fmt12(a.hm)));
+      w.appendChild(el('small', '', a.wait ? 'in ' + inDur(a.wait) : 'now'));
+      row.appendChild(w);
+      box.appendChild(row);
+    });
+
+    // The daily on/off schedule, one card per light
+    var sc = $('auSched');
+    sc.textContent = '';
+    if (!lights.length) {
+      var e = el('button', 'au-box au-empty au-signin', getPin() ? 'Loading lights…' : 'Sign in to see your lights');
+      e.type = 'button';
+      e.addEventListener('click', function () { goLightsAt(null); });
+      sc.appendChild(e);
+    }
+    lights.forEach(function (l) {
+      var b = el('section', 'au-box au-sched');
+      sc.appendChild(b);
+      buildSchedule(l, b);
+    });
+  }
+  $('auBack').addEventListener('click', showMain);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    renderMain(); renderAuto();
+    if ($('view-main').classList.contains('active')) loadMainEnergy();
+  });
 
   // Scenes: one tap sets brightness and white (or color) together
   var SCENES = [
@@ -1185,13 +1399,14 @@
   var DEFAULT_SCHEDULE = { enabled: false, from: '20:00', to: '23:50' };
   function tzLabel() { return scheduleTz === 'America/Tijuana' || scheduleTz === 'America/Los_Angeles' ? 'Pacific time' : scheduleTz; }
 
-  function buildSchedule(l) {
-    var box = $('lvSchedule');
+  // The daily on/off schedule card, drawn into the Lights page or into the Automations page
+  function buildSchedule(l, box) {
+    box = box || $('lvSchedule');
     box.textContent = '';
     var s = schedules[l.id] || DEFAULT_SCHEDULE;
     box.classList.toggle('dim', !s.enabled);
     var head = el('div', 'lv-row');
-    head.appendChild(el('div', 'lv-h', 'Every day'));
+    head.appendChild(el('div', 'lv-h', box.id !== 'lvSchedule' && lights.length > 1 ? l.name + ' · every day' : 'Every day'));
     var sw = el('button', 'lv-switch');
     sw.type = 'button';
     sw.setAttribute('role', 'switch');
@@ -1222,20 +1437,21 @@
       : 'Turn this on to switch the light automatically every day.'));
   }
 
+  function scheduleChanged(l) { if (selId === l.id) buildSchedule(l); renderAuto(); renderMain(); }
   async function saveSchedule(l, patch) {
     var cur = schedules[l.id] || DEFAULT_SCHEDULE;
     var next = Object.assign({}, cur, patch);
     schedules[l.id] = next;
-    if (selId === l.id) buildSchedule(l);
+    scheduleChanged(l);
     var r = await api('/api/schedules/' + encodeURIComponent(l.id), { method: 'POST', body: next });
     if (r.status === 200 && r.data.schedule) {
       schedules[l.id] = r.data.schedule;
       if (typeof patch.enabled === 'boolean') say(l.name, patch.enabled ? 'Schedule on' : 'Schedule off', lightColor(l));
-      if (selId === l.id) buildSchedule(l);
+      scheduleChanged(l);
       return;
     }
     schedules[l.id] = cur;
-    if (selId === l.id) buildSchedule(l);
+    scheduleChanged(l);
     say(r.data.error || 'Could not save the schedule', '', '#ff3b30');
   }
 
@@ -1247,6 +1463,7 @@
   function renderLights() {
     renderLightsPage();
     renderMain();
+    renderAuto();
     loadMainEnergy();
     renderQuick();
     if ($('view-stats').classList.contains('active') && lastServer) renderStats(lastServer);
@@ -1350,7 +1567,7 @@
           setPin(pin);
         }
         var r = await api('/api/lights' + (opts.force ? '?refresh=1' : ''));
-        if (r.status === 200) { lights = (r.data.lights || []).map(applyName); await loadSchedules(); renderLights(); return; }
+        if (r.status === 200) { lights = (r.data.lights || []).map(applyName); await Promise.all([loadSchedules(), loadRoutines()]); renderLights(); return; }
         if (r.status === 401) { setPin(''); pinHint = 'Wrong PIN. Try again.'; continue; }
         if (r.status === 409 && r.data.status === 'otp_required') {
           var code = await askInput({
@@ -1398,7 +1615,7 @@
 
   // Keep the list fresh while the Lights tab is open
   setInterval(function () {
-    var open = $('view-lights').classList.contains('active') || $('view-main').classList.contains('active');
+    var open = ['view-lights', 'view-main', 'view-auto'].some(function (v) { return $(v).classList.contains('active'); });
     var dragging = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (open && !document.hidden && !dragging && getPin() && lights.length) loadLights({ silent: true });
   }, 30000);

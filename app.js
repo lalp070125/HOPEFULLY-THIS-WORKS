@@ -880,8 +880,8 @@
     clearInterval(lsTimer);
     lsTimer = setInterval(function () { if (!document.hidden && $('view-lstats').classList.contains('active')) loadLightStats(); }, 60000);
   }
-  $('lvStatsBtn').addEventListener('click', openLightStats);
-  $('lsBack').addEventListener('click', function () { clearInterval(lsTimer); lsTimer = null; goTab('lights'); });
+  $('lvStatsBtn').addEventListener('click', function () { navTo(openLightStats, 'fwd'); });
+  $('lsBack').addEventListener('click', function () { navTo(function () { clearInterval(lsTimer); lsTimer = null; goTab('lights'); }, 'back'); });
   async function loadLightStats() {
     var id = lsId;
     var r = await api('/api/lightstats?id=' + encodeURIComponent(id) + '&days=30', { quiet: true });
@@ -1084,8 +1084,29 @@
     loadMainEnergy();
   }
   function goLightsAt(id) {
-    goTab('lights');
-    if (id) setTimeout(function () { var t = $(id); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350);
+    navTo(function () { goTab('lights'); }, 'fwd');
+    if (id) setTimeout(function () { var t = $(id); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+  }
+  // Page changes move like iOS: forward pushes the new page in from the right while the old one slides
+  // a little left and dims; back does the reverse. Uses the View Transitions API (iOS 18+), with a simple
+  // slide-in of the new page elsewhere, and no motion when Reduce Motion is on.
+  function navTo(change, dir) {
+    var root = document.documentElement;
+    function done() { root.removeAttribute('data-nav'); }
+    if (document.hidden || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { change(); return; }
+    root.setAttribute('data-nav', dir);
+    if (document.startViewTransition) {
+      var t = document.startViewTransition(change);
+      t.finished.then(done, done);
+      return;
+    }
+    change();
+    var v = document.querySelector('.view.active');
+    if (!v) { done(); return; }
+    v.classList.remove('nav-in');
+    void v.offsetWidth;
+    v.classList.add('nav-in');
+    setTimeout(function () { v.classList.remove('nav-in'); done(); }, 420);
   }
   // The bottom pill of a card: a small icon and a live value
   function valuePill(icon, text) {
@@ -1153,11 +1174,11 @@
     var list = autoList();
     var nAct = autoCount();
     var autoSub = !n && !routinesReady() ? waiting : list.length ? 'Next at ' + hmTiny(list[0].hm) : 'Routines & schedule';
-    g.appendChild(mainCard({ icon: 'clock', title: 'Automations', sub: autoSub, pillIcon: 'clock', pill: nAct ? nAct + ' active' : 'None active', onTap: showAuto }));
+    g.appendChild(mainCard({ icon: 'clock', title: 'Automations', sub: autoSub, pillIcon: 'clock', pill: nAct ? nAct + ' active' : 'None active', onTap: function () { navTo(showAuto, 'fwd'); } }));
     // 3. Energy: opens Stats
     g.appendChild(mainCard({ icon: 'bolt', title: 'Energy', sub: n ? 'Last 30 days' : waiting, pillIcon: 'chart',
       pill: mainEnergy != null ? fmtKwh(mainEnergy) + ' kWh' : '—',
-      onTap: function () { if (lights.length) openLightStats(); else goLightsAt(null); } }));
+      onTap: function () { if (lights.length) navTo(openLightStats, 'fwd'); else goLightsAt(null); } }));
     // 4. Scenes: shows the one that is on
     var scene = on.length ? SCENES.filter(function (s) { return sceneOn(on[0], s); })[0] : null;
     g.appendChild(mainCard({ icon: 'spark', title: 'Scenes', sub: SCENES.length + ' scenes', pillIcon: scene ? 'check' : 'spark', pill: scene ? scene.n : 'None on',
@@ -1175,7 +1196,7 @@
     mainEnergy = total;
     renderMain();
   }
-  $('lvHomeBtn').addEventListener('click', showMain);
+  $('lvHomeBtn').addEventListener('click', function () { navTo(showMain, 'back'); });
 
   /* ---------- Automations page: four routines (run on the server), what runs next, and the daily light schedule ---------- */
   var routines = {}, routineBusy = {};
@@ -1342,7 +1363,7 @@
       buildSchedule(l, b);
     });
   }
-  $('auBack').addEventListener('click', showMain);
+  $('auBack').addEventListener('click', function () { navTo(showMain, 'back'); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     renderMain(); renderAuto();
@@ -1605,7 +1626,7 @@
   var homeToggling = false;
   async function toggleAllFromHome() {
     if (homeToggling) return;
-    if (!getPin() || !lights.length) { goTab('lights'); return; } // the Lights page asks for the PIN / loads the lights
+    if (!getPin() || !lights.length) { goLightsAt(null); return; } // the Lights page asks for the PIN / loads the lights
     var usable = lights.filter(function (l) { return l.available; });
     if (!usable.length) { toast('No light is reachable right now', '#ff3b30'); return; }
     homeToggling = true;

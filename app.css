@@ -801,3 +801,23 @@ html.set-open #settingsSheet { bottom: calc(var(--bar-b) + 70px + 12px); max-hei
 .tr-x { display: flex; justify-content: space-between; font-size: 12px; color: #8e8e93; margin-top: 2px; }
 .tr-fig { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin-top: 12px; }
 .tr-fig .tv { font-size: 22px; }
+
+/* ---- Page transitions (navTo in app.js): iOS-style push forward, pop back ---- */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); mix-blend-mode: normal; }
+html[data-nav="fwd"]::view-transition-old(root) { animation-name: nav-under-out; }
+html[data-nav="fwd"]::view-transition-new(root) { animation-name: nav-push-in; box-shadow: -10px 0 30px rgba(0,0,0,0.35); }
+html[data-nav="back"]::view-transition-old(root) { z-index: 2; animation-name: nav-pop-out; box-shadow: -10px 0 30px rgba(0,0,0,0.35); }
+html[data-nav="back"]::view-transition-new(root) { animation-name: nav-under-in; }
+@keyframes nav-push-in { from { transform: translateX(100%); } }
+@keyframes nav-pop-out { to { transform: translateX(100%); } }
+@keyframes nav-under-out { to { transform: translateX(-30%); filter: brightness(0.6); } }
+@keyframes nav-under-in { from { transform: translateX(-30%); filter: brightness(0.6); } }
+/* Browsers without View Transitions: the new page slides in a little and fades in */
+.view.nav-in { animation: nav-fade-r 380ms cubic-bezier(0.32, 0.72, 0, 1); }
+html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
+@keyframes nav-fade-r { from { transform: translateX(40px); opacity: 0; } }
+@keyframes nav-fade-l { from { transform: translateX(-40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .view.nav-in { animation: none; }
+}

@@ -656,7 +656,8 @@
     leave: '<path d="M13.5 4.5H6.5v15h7"/><path d="M10.5 12h10"/><path d="M17.5 8.8 20.7 12l-3.2 3.2"/>',
     play: '<path d="M8.5 6.2v11.6L18 12z" fill="currentColor"/>',
     bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
-    chart: '<path d="M5 20v-7M12 20V5M19 20v-11"/>'
+    chart: '<path d="M5 20v-7M12 20V5M19 20v-11"/>',
+    plane: '<path d="M12 2.8c.8 0 1.4.8 1.4 1.8v4.6l7.1 4.3v2l-7.1-2.2v4.4l2.3 1.7v1.8L12 20.1l-3.7 1.1v-1.8l2.3-1.7v-4.4l-7.1 2.2v-2l7.1-4.3V4.6c0-1 .6-1.8 1.4-1.8z"/>'
   };
   function ico(k) { var s = el('span', 'lv-ic'); s.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>'; return s; }
 
@@ -1082,6 +1083,7 @@
     renderMain();
     if (getPin() && !lights.length) loadLights({ silent: true });
     loadMainEnergy();
+    if (getPin() && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
   }
   function goLightsAt(id) {
     navTo(function () { goTab('lights'); }, 'fwd');
@@ -1183,6 +1185,8 @@
     var scene = on.length ? SCENES.filter(function (s) { return sceneOn(on[0], s); })[0] : null;
     g.appendChild(mainCard({ icon: 'spark', title: 'Scenes', sub: SCENES.length + ' scenes', pillIcon: scene ? 'check' : 'spark', pill: scene ? scene.n : 'None on',
       onTap: function () { goLightsAt('lvScenesLbl'); } }));
+    // 5. Pilot weather (full width)
+    g.appendChild(wxCard());
   }
   async function loadMainEnergy() {
     if (!lights.length || Date.now() - mainEnergyAt < 60000) return;
@@ -1366,9 +1370,297 @@
   $('auBack').addEventListener('click', function () { navTo(showMain, 'back'); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
-    renderMain(); renderAuto();
+    renderMain(); renderAuto(); renderWx();
     if ($('view-main').classList.contains('active')) loadMainEnergy();
+    if (($('view-main').classList.contains('active') || $('view-wx').classList.contains('active')) && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
   });
+
+  /* ---------- Pilot weather: a wide card on the main page and a full page (#view-wx) ----------
+     Data comes from /api/weather (NOAA Aviation Weather Center METAR/TAF, already decoded on the server).
+     Always aviation units: °C, knots, statute miles, inHg (hPa too), feet. Times in Pacific, with Zulu. */
+  var STATION_KEY = 'wx-station';
+  // Short names, runway headings (magnetic, tens of degrees) and magnetic variation (degrees east) for the default airports
+  var AIRPORTS = {
+    MMML: { name: 'Mexicali Intl', rwy: [10, 28], magVar: 10 },
+    KCXL: { name: 'Calexico Intl', rwy: [8, 26], magVar: 10 },
+    KIPL: { name: 'Imperial County', rwy: [14, 32, 8, 26], magVar: 10 },
+    KNYL: { name: 'Yuma Intl', rwy: [3, 21, 8, 26, 17, 35], magVar: 10 },
+    KSAN: { name: 'San Diego Intl', rwy: [9, 27], magVar: 11 }
+  };
+  var CAT_INFO = { VFR: 'Visual flight rules', MVFR: 'Marginal VFR', IFR: 'Instrument flight rules', LIFR: 'Low IFR' };
+  function wxStations() {
+    var d = lastWeather;
+    if (!d || !d.aviation) return [];
+    return d.aviation.concat(d.aviationSpare || []);
+  }
+  // The airport Luis picked on the page; if it has no report, the first one that does
+  function pickStation(strict) {
+    var list = wxStations();
+    var want = null;
+    try { want = localStorage.getItem(STATION_KEY); } catch (e) {}
+    var a = list.filter(function (x) { return x.id === want; })[0];
+    if (strict) return a || list[0] || null;
+    if (a && !a.missing) return a;
+    return list.filter(function (x) { return !x.missing && !x.old; })[0] || list.filter(function (x) { return !x.missing; })[0] || list[0] || null;
+  }
+  function apName(a) { return (AIRPORTS[a.id] && AIRPORTS[a.id].name) || (a.name ? String(a.name).split(',')[0] : a.id); }
+  function ft(n) { return Math.round(n).toLocaleString('en-US'); }
+  function fmtVis(v) {
+    if (v == null) return '–';
+    if (v >= 10) return '10+ SM';
+    var whole = Math.floor(v), frac = Math.round((v - whole) * 4) / 4;
+    var f = { 0.25: '1/4', 0.5: '1/2', 0.75: '3/4' }[frac] || '';
+    if (frac === 1) { whole++; f = ''; }
+    return (whole ? whole + (f ? ' ' : '') : '') + (f || (whole ? '' : '0')) + ' SM';
+  }
+  function ceilingOf(a) {
+    var c = null;
+    (a.clouds || []).forEach(function (x) {
+      if ((x.cover === 'BKN' || x.cover === 'OVC' || x.cover === 'OVX' || x.cover === 'VV') && x.baseFt != null && (!c || x.baseFt < c.baseFt)) c = x;
+    });
+    return c;
+  }
+  function coverName(c) { return c === 'OVX' ? 'VV' : c; }
+  function fmtCeiling(a) { var c = ceilingOf(a); return c ? coverName(c.cover) + ' ' + ft(c.baseFt) : 'None'; }
+  function fmtClouds(a) {
+    var l = (a.clouds || []).filter(function (x) { return x.cover && ['CLR', 'SKC', 'CAVOK', 'NCD', 'NSC'].indexOf(x.cover) < 0; });
+    return l.length ? l.map(function (x) { return coverName(x.cover) + (x.baseFt != null ? ' ' + ft(x.baseFt) : ''); }).join(' · ') : 'Clear';
+  }
+  function fmtWind(a, short) {
+    if (a.windKt == null) return '–';
+    if (a.windKt === 0 && !a.gustKt) return 'Calm';
+    var dir = a.windVar || a.windDir == null ? 'VRB' : String(Math.round(a.windDir)).padStart(3, '0') + '°';
+    return dir + ' ' + a.windKt + (a.gustKt ? 'G' + a.gustKt : '') + (short ? '' : ' kt');
+  }
+  function inHg(hpa) { return (hpa * 0.0295300).toFixed(2); }
+  function fmtTemp(c) { return c == null ? '–' : Math.round(c) + '°'; }
+  function zulu(ms) { var d = new Date(ms); return pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + 'Z'; }
+  function pacTime(ms) { return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/Tijuana', hour: 'numeric', minute: '2-digit' }); }
+  // Present weather codes in plain words, e.g. "-RA BR" -> "Light rain, mist"
+  var WX_WORDS = { MI: 'shallow', BC: 'patches of', PR: 'partial', DR: 'low drifting', BL: 'blowing', SH: 'showers of', TS: 'thunderstorm', FZ: 'freezing',
+    DZ: 'drizzle', RA: 'rain', SN: 'snow', SG: 'snow grains', IC: 'ice crystals', PL: 'ice pellets', GR: 'hail', GS: 'small hail', UP: 'unknown precipitation',
+    BR: 'mist', FG: 'fog', FU: 'smoke', VA: 'volcanic ash', DU: 'dust', SA: 'sand', HZ: 'haze', PY: 'spray',
+    PO: 'dust whirls', SQ: 'squalls', FC: 'funnel cloud', SS: 'sandstorm', DS: 'duststorm' };
+  function decodeWx(s) {
+    if (!s) return '';
+    return String(s).split(/\s+/).map(function (g) {
+      var out = [], m = g.match(/^([+-]?)(VC)?(.*)$/);
+      if (m[1] === '-') out.push('light'); else if (m[1] === '+') out.push('heavy');
+      var rest = m[3], words = [];
+      while (rest.length >= 2) { words.push(WX_WORDS[rest.slice(0, 2)] || rest.slice(0, 2)); rest = rest.slice(2); }
+      if (words[0] === 'thunderstorm' && words.length > 1) words.splice(1, 0, 'with');
+      out = out.concat(words);
+      if (m[2]) out.push(words.length ? 'nearby' : 'in the vicinity');
+      var t = out.join(' ').replace('showers of ', '') + (/SH/.test(g) ? ' showers' : '');
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    }).join(', ');
+  }
+  // Headwind and crosswind on each runway end, best (most headwind) first
+  function rwyWinds(a) {
+    var ap = AIRPORTS[a.id];
+    if (!ap || a.missing || a.windKt == null) return null;
+    if (a.windKt < 3 && !a.gustKt) return { calm: true };
+    if (a.windVar || a.windDir == null) return { variable: true };
+    var mag = a.windDir - ap.magVar;
+    var ends = ap.rwy.map(function (r) {
+      var diff = (mag - r * 10) * Math.PI / 180;
+      return { rwy: pad2(r), head: a.windKt * Math.cos(diff), cross: a.windKt * Math.sin(diff), gust: a.gustKt ? Math.abs(a.gustKt * Math.sin(diff)) : null };
+    });
+    ends.sort(function (x, y) { return y.head - x.head; });
+    return { ends: ends };
+  }
+  function catBadge(cat, big) {
+    var b = el('span', 'wx-badge fc-' + (cat || 'NA') + (big ? ' big' : ''), cat || 'N/A');
+    return b;
+  }
+  function wxStat(box, label, value, cls) {
+    var s = el('div', 'wxc-s' + (cls ? ' ' + cls : ''));
+    s.appendChild(el('small', '', label));
+    s.appendChild(el('b', '', value));
+    box.appendChild(s);
+  }
+
+  // Main page: the wide Pilot weather card
+  function wxCard() {
+    var a = pickStation();
+    var c = el('div', 'mn-card mn-wide wxc');
+    var hit = el('button', 'mn-hit');
+    hit.type = 'button';
+    hit.addEventListener('click', function () { navTo(showWx, 'fwd'); });
+    c.appendChild(hit);
+    var top = el('div', 'wxc-top');
+    top.appendChild(ico('plane'));
+    var t = el('div', 'mn-ct');
+    t.appendChild(el('b', '', 'Pilot weather'));
+    var sub = !getPin() ? 'Tap to sign in' : !lastWeather ? 'Loading…' : !a ? 'No airport reports right now'
+      : a.id + ' · ' + (a.missing ? 'no recent report' : (a.obsTime ? ago(new Date(a.obsTime).toISOString()) : '') + (a.old ? ' · old' : ''));
+    t.appendChild(el('small', '', sub));
+    top.appendChild(t);
+    if (a && !a.missing) top.appendChild(catBadge(a.cat));
+    else { var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; top.appendChild(chev); }
+    c.appendChild(top);
+    hit.setAttribute('aria-label', 'Pilot weather, ' + sub + (a && !a.missing ? ', ' + a.cat : ''));
+    if (a && !a.missing) {
+      var g = el('div', 'wxc-grid');
+      wxStat(g, 'Wind · kt', fmtWind(a, true));
+      wxStat(g, 'Visibility', fmtVis(a.visSm));
+      wxStat(g, 'Ceiling', fmtCeiling(a));
+      wxStat(g, 'Temp / dew', fmtTemp(a.tempC) + ' / ' + fmtTemp(a.dewC));
+      wxStat(g, 'Altimeter', a.altimHpa != null ? inHg(a.altimHpa) : '–');
+      wxStat(g, 'Density alt', a.alt ? ft(a.alt.densityAltFt) + ' ft' : '–');
+      c.appendChild(g);
+    }
+    return c;
+  }
+
+  // Full page
+  function showWx() {
+    homeView('view-wx');
+    renderWx();
+    if (getPin() && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
+  }
+  function wxTile(box, label, value, sub, opts) {
+    opts = opts || {};
+    var t = el('div', 'au-box wxp-t' + (opts.cls ? ' ' + opts.cls : ''));
+    var h = el('div', 'wxp-tl');
+    h.appendChild(el('small', '', label));
+    if (opts.arrow != null) {
+      var ar = el('span', 'wxp-arrow');
+      ar.innerHTML = '<svg viewBox="0 0 24 24" style="transform:rotate(' + Math.round(opts.arrow + 180) + 'deg)"><path d="M12 4v16M6.5 9.5 12 4l5.5 5.5"/></svg>';
+      ar.setAttribute('aria-hidden', 'true');
+      h.appendChild(ar);
+    }
+    t.appendChild(h);
+    t.appendChild(el('b', '', value));
+    if (sub) t.appendChild(el('span', opts.warn ? 'wxp-warn' : '', sub));
+    box.appendChild(t);
+    return t;
+  }
+  function tafLines(raw) {
+    var parts = String(raw).replace(/\s+/g, ' ').trim().split(/ (?=FM\d{6}|BECMG |TEMPO |PROB\d{2} )/);
+    var out = [];
+    parts.forEach(function (p) {
+      if (out.length && /^PROB\d{2}$/.test(out[out.length - 1].trim())) out[out.length - 1] += ' ' + p;
+      else out.push(p);
+    });
+    return out.map(function (p, i) { return (i ? '  ' : '') + p; }).join('\n');
+  }
+  function renderWx() {
+    if (!$('view-wx').classList.contains('active')) return;
+    var d = lastWeather, list = wxStations();
+    $('wxpSub').textContent = !getPin() ? 'Sign in to see the weather' : !d ? 'Loading…'
+      : 'Nearby airports · updated ' + ago(new Date(d.fetchedAt).toISOString()) + (d.stale ? ' · offline copy' : '');
+    var a = pickStation(true);
+    // Airport chips, coloured by flight category
+    var chips = $('wxpChips');
+    chips.textContent = '';
+    list.forEach(function (x) {
+      var b = el('button', 'wxp-chip fc-' + (x.missing ? 'NA' : x.cat));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', a && x.id === a.id ? 'true' : 'false');
+      b.appendChild(el('i'));
+      b.appendChild(document.createTextNode(x.id));
+      b.addEventListener('click', function () {
+        try { localStorage.setItem(STATION_KEY, x.id); } catch (e) {}
+        renderWx(); renderMain();
+      });
+      chips.appendChild(b);
+    });
+    var body = $('wxpBody');
+    body.textContent = '';
+    if (!a) {
+      body.appendChild(el('p', 'au-box au-empty', d ? 'Airport weather is unavailable' + (d.errors && d.errors.aviation ? ': ' + d.errors.aviation : '.') : getPin() ? 'Loading…' : 'Sign in on the Lights page first.'));
+      return;
+    }
+    // Header: airport, flight category, when it was observed
+    var hero = el('div', 'au-box wxp-hero');
+    var row = el('div', 'wxp-id');
+    var nm = el('div');
+    nm.appendChild(el('b', '', a.id));
+    nm.appendChild(el('small', '', apName(a)));
+    row.appendChild(nm);
+    if (!a.missing) row.appendChild(catBadge(a.cat, true));
+    hero.appendChild(row);
+    if (a.missing) hero.appendChild(el('p', 'wxp-obs', 'No recent METAR from this airport.'));
+    else {
+      hero.appendChild(el('p', 'wxp-obs', (CAT_INFO[a.cat] || '') + (a.obsTime ? ' · observed ' + pacTime(a.obsTime) + ' (' + zulu(a.obsTime) + ') · ' + ago(new Date(a.obsTime).toISOString()) : '')));
+      if (a.old) hero.appendChild(el('p', 'wxp-obs wxp-warn', 'This report is more than 3 hours old.'));
+    }
+    body.appendChild(hero);
+
+    if (!a.missing) {
+      var g = el('div', 'wxp-grid');
+      var windSub = a.windVar ? 'Variable direction' : a.gustKt ? 'Gusting ' + a.gustKt + ' kt' : a.windKt === 0 ? 'No wind' : 'Steady';
+      wxTile(g, 'Wind · kt', fmtWind(a, true), windSub, { arrow: !a.windVar && a.windDir != null && a.windKt ? a.windDir : null, warn: a.gustKt && a.gustKt >= 20 });
+      wxTile(g, 'Visibility', fmtVis(a.visSm), a.visSm != null && a.visSm < 3 ? 'Below VFR minimums in most airspace' : '', { warn: a.visSm != null && a.visSm < 3 });
+      var ce = ceilingOf(a);
+      wxTile(g, 'Ceiling', ce ? ft(ce.baseFt) + ' ft' : 'None', ce ? (ce.cover === 'BKN' ? 'Broken' : ce.cover === 'OVC' ? 'Overcast' : 'Sky obscured') : 'No broken or overcast layer');
+      wxTile(g, 'Clouds', fmtClouds(a), fmtClouds(a) === 'Clear' ? 'No clouds reported' : 'Bases in feet above the field', { cls: 'wxp-small' });
+      var spread = a.tempC != null && a.dewC != null ? Math.round(a.tempC - a.dewC) : null;
+      wxTile(g, 'Temp / dewpoint', fmtTemp(a.tempC) + ' / ' + fmtTemp(a.dewC) + 'C',
+        spread == null ? '' : 'Spread ' + spread + '°' + (spread <= 3 ? ' · fog or low clouds possible' : ''), { warn: spread != null && spread <= 3 });
+      wxTile(g, 'Altimeter', a.altimHpa != null ? inHg(a.altimHpa) + ' inHg' : '–', a.altimHpa != null ? Math.round(a.altimHpa) + ' hPa' : '');
+      if (a.alt) {
+        var high = a.alt.densityAltFt - a.alt.elevFt > 2000;
+        wxTile(g, 'Density altitude', ft(a.alt.densityAltFt) + ' ft', 'Pressure alt ' + ft(a.alt.pressureAltFt) + ' ft · field ' + ft(a.alt.elevFt) + ' ft' + (high ? ' · longer takeoff roll' : ''), { warn: high });
+      }
+      var wxText = decodeWx(a.wx);
+      wxTile(g, 'Weather', wxText || 'None', a.wx ? a.wx : 'No precipitation or obscuration', { cls: 'wxp-small' });
+      body.appendChild(g);
+
+      // Runway winds
+      var rw = rwyWinds(a);
+      if (rw) {
+        var rc = el('div', 'au-box wxp-rwy');
+        rc.appendChild(el('div', 'wxp-h', 'Runway winds'));
+        if (rw.calm) rc.appendChild(el('p', 'wxp-obs', 'Calm or light wind: any runway.'));
+        else if (rw.variable) rc.appendChild(el('p', 'wxp-obs', 'Variable wind at ' + a.windKt + ' kt: check the windsock.'));
+        else {
+          rw.ends.forEach(function (e, i) {
+            var r = el('div', 'wxp-rr' + (i === 0 ? ' best' : ''));
+            r.appendChild(el('b', '', 'Rwy ' + e.rwy));
+            var hw = Math.round(e.head), xw = Math.round(Math.abs(e.cross)), gx = e.gust ? Math.round(e.gust) : 0;
+            var txt = el('span');
+            txt.appendChild(el('strong', '', hw >= 0 ? hw + ' kt headwind' : -hw + ' kt tailwind'));
+            txt.appendChild(el('small', '', xw + ' kt crosswind' + (xw ? (e.cross > 0 ? ' from the right' : ' from the left') : '') + (gx > xw ? ' · ' + gx + ' in gusts' : '')));
+            r.appendChild(txt);
+            if (i === 0) r.appendChild(el('em', '', 'Best'));
+            rc.appendChild(r);
+          });
+          rc.appendChild(el('p', 'wxp-note', 'Approximate: METAR wind is true, runways are magnetic (variation ' + AIRPORTS[a.id].magVar + '° E applied).'));
+        }
+        body.appendChild(rc);
+      }
+    }
+
+    // Sun: sunrise, sunset, civil twilight (night for logging), and when night landings count
+    if (d && d.sun && d.sun.sunrise) {
+      var sc = el('div', 'au-box wxp-sun');
+      sc.appendChild(el('div', 'wxp-h', 'Sun · ' + (d.place || 'today')));
+      var sg = el('div', 'wxc-grid');
+      wxStat(sg, 'Sunrise', pacTime(d.sun.sunrise));
+      wxStat(sg, 'Sunset', pacTime(d.sun.sunset));
+      wxStat(sg, 'Civil dusk', d.sun.civilDusk ? pacTime(d.sun.civilDusk) : '–');
+      sc.appendChild(sg);
+      sc.appendChild(el('p', 'wxp-note', 'FAA: night flight time starts at civil dusk; night landings for currency count from 1 hour after sunset (' + pacTime(d.sun.sunset + 3600000) + ').'));
+      body.appendChild(sc);
+    }
+
+    // TAF and raw METAR
+    if (a.taf) {
+      var tc = el('div', 'au-box');
+      tc.appendChild(el('div', 'wxp-h', 'Forecast (TAF)'));
+      tc.appendChild(el('pre', 'wxp-raw', tafLines(a.taf)));
+      body.appendChild(tc);
+    }
+    if (a.raw) {
+      var mc = el('div', 'au-box');
+      mc.appendChild(el('div', 'wxp-h', 'METAR'));
+      mc.appendChild(el('pre', 'wxp-raw', a.raw));
+      body.appendChild(mc);
+    }
+  }
+  $('wxpBack').addEventListener('click', function () { navTo(showMain, 'back'); });
 
   // Scenes: one tap sets brightness and white (or color) together
   var SCENES = [
@@ -3294,6 +3586,7 @@
       lastWeather = r.data; lastWxAt = Date.now();
       if ($('view-weather').classList.contains('active')) renderWeather();
       renderQuick();
+      renderMain(); renderWx();
     } else if (r.status === 401) { setPin(''); }
     else if ($('view-weather').classList.contains('active') && !lastWeather) {
       $('wxBody').textContent = '';
@@ -3565,7 +3858,7 @@
       if ($('view-home').classList.contains('active')) { refreshQuick(); pingServer(); }
       if ($('view-stats').classList.contains('active')) loadServer();
       pullUsage();
-      if (Date.now() - lastWxAt > 5 * 60 * 1000 && ($('view-home').classList.contains('active') || $('view-weather').classList.contains('active'))) loadWeather(false);
+      if (Date.now() - lastWxAt > 5 * 60 * 1000 && ['view-home', 'view-weather', 'view-main', 'view-wx'].some(function (v) { return $(v).classList.contains('active'); })) loadWeather(false);
     }, 30000);
   }
   renderQuick();

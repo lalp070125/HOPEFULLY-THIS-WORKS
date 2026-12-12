@@ -54,6 +54,38 @@ function altitudes(tempC, altimHpa, elevM) {
   return { elevFt: Math.round(elevFt), pressureAltFt: Math.round(pa), densityAltFt: Math.round(da) };
 }
 
+/* Sunrise, sunset and civil twilight (sun 6 degrees below the horizon) for one calendar day, as ms timestamps.
+   ymd is 'YYYY-MM-DD' (the local day); lat/lon in degrees, east positive. Standard sunrise equation, good to about a minute. */
+function sunTimes(ymd, lat, lon) {
+  const rad = Math.PI / 180;
+  const noonUtc = Date.parse(ymd + 'T12:00:00Z');
+  if (!isFinite(noonUtc) || lat == null || lon == null) return null;
+  const n = Math.round(noonUtc / 86400000 + 2440587.5 - 2451545.0);
+  const jStar = n - lon / 360;
+  const M = (357.5291 + 0.98560028 * jStar) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const lam = (M + C + 180 + 102.9372) % 360;
+  const jTransit = 2451545.0 + jStar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lam * rad);
+  const sinD = Math.sin(lam * rad) * Math.sin(23.4397 * rad);
+  const cosD = Math.cos(Math.asin(sinD));
+  const toMs = (j) => Math.round((j - 2440587.5) * 86400000);
+  const at = (h0) => {
+    const cosW = (Math.sin(h0 * rad) - Math.sin(lat * rad) * sinD) / (Math.cos(lat * rad) * cosD);
+    if (cosW < -1 || cosW > 1) return [null, null]; // sun never gets that high or low today
+    const w = Math.acos(cosW) / rad;
+    return [toMs(jTransit - w / 360), toMs(jTransit + w / 360)];
+  };
+  const [sunrise, sunset] = at(-0.833);
+  const [civilDawn, civilDusk] = at(-6);
+  return { date: ymd, sunrise, sunset, civilDawn, civilDusk, solarNoon: toMs(jTransit) };
+}
+
+function localDay(tz, at) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at || new Date());
+  const g = (t) => p.find((x) => x.type === t).value;
+  return g('year') + '-' + g('month') + '-' + g('day');
+}
+
 class Weather {
   constructor(opts) {
     this.lat = opts.lat;
@@ -144,7 +176,7 @@ class Weather {
   }
 
   async _load() {
-    const out = { place: this.name, tz: this.tz, fetchedAt: Date.now(), errors: {} };
+    const out = { place: this.name, tz: this.tz, lat: this.lat, lon: this.lon, fetchedAt: Date.now(), errors: {} };
     const jobs = [['forecast', this._forecast()], ['air', this._air()], ['aviation', this._aviation()]];
     const res = await Promise.allSettled(jobs.map((j) => j[1]));
     res.forEach((r, i) => {
@@ -160,6 +192,11 @@ class Weather {
 
   /* Cached for 10 minutes; if a refresh fails entirely, the last good copy is served (marked stale). */
   async get(force) {
+    const d = await this._get(force);
+    return Object.assign({}, d, { sun: sunTimes(localDay(this.tz), this.lat, this.lon) });
+  }
+
+  async _get(force) {
     if (!force && this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.data;
     if (!this.busy) {
       this.busy = this._load().then((d) => {
@@ -173,4 +210,4 @@ class Weather {
   }
 }
 
-module.exports = { Weather, category, altitudes };
+module.exports = { Weather, category, altitudes, sunTimes };

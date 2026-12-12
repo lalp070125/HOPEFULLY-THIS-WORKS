@@ -850,6 +850,41 @@ html:has(#view-wx.active), html:has(#view-wx.active) body { background: #0b0816;
 .wxp-raw { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.55; color: #ece8ff; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wxp-foot { margin: 18px 6px 0; font-size: 12px; line-height: 1.4; color: rgba(221,214,254,0.5); }
 
+/* ---- HOME app fit: the main page is exactly one screen, like a native app (no page scroll) ----
+   Safe areas come from the notch / Dynamic Island and the home bar; --sat/--sab let tests fake them. */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+html.lights-only .app { padding-bottom: calc(var(--sab) + 8px); } /* no tab bar in HOME, so no room kept for it */
+html:has(#view-main.active) .app { padding-top: 0; padding-bottom: 0; }
+html:has(#view-main.active), html:has(#view-main.active) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+#view-main.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(var(--sat) + 6px) 16px calc(var(--sab) + 14px); }
+#view-main .mn-app { margin: 4px 0 0; }
+#view-main .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); }
+#view-main .mn-date { margin: 6px 0 clamp(14px, 2.6vh, 28px); }
+#view-main .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
+#view-main .mn-card { min-height: 0; }
+/* Shorter iPhones (mini, SE, or Safari with toolbars): tighter cards so everything still fits */
+@media (max-height: 829px) {
+  #view-main .mn-card { padding: 12px; border-radius: 26px; }
+  #view-main .mn-card .lv-ic { width: 40px; height: 40px; }
+  #view-main .mn-card .lv-ic svg { width: 20px; height: 20px; }
+  #view-main .mn-chev { margin-top: 6px; }
+  #view-main .mn-tg { width: 60px; height: 34px; }
+  #view-main .mn-tg i { width: 28px; height: 28px; }
+  #view-main .mn-tg[aria-checked="true"] i { transform: translateX(26px); }
+  #view-main .mn-ct { padding-top: 10px; }
+  #view-main .mn-ct b { font-size: 18px; }
+  #view-main .mn-pill { margin-top: 10px; height: 34px; font-size: 13px; }
+  #view-main .wxc-grid { margin-top: 10px; gap: 6px; }
+  #view-main .wxc-s { padding: 7px 10px; border-radius: 14px; }
+  #view-main .wxc-s b { font-size: 14px; }
+}
+@media (max-height: 700px) {
+  #view-main .mn-date { display: none; }
+  #view-main .mn-hi { margin-bottom: 14px; }
+  #view-main .wxc-s:nth-child(n+4) { display: none; } /* weather card keeps wind, visibility and ceiling */
+}
+
 /* ---- Page transitions (navTo in app.js): iOS-style push forward, pop back ---- */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); mix-blend-mode: normal; }
 html[data-nav="fwd"]::view-transition-old(root) { animation-name: nav-under-out; }

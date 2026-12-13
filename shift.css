@@ -3,10 +3,18 @@
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
   --ink: #f5f3ff; --mute: rgba(221,214,254,0.64); --faint: rgba(221,214,254,0.5); --line: rgba(255,255,255,0.09); --lav: #cbbcff;
   --glass: linear-gradient(160deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03) 62%), rgba(30,22,52,0.42);
+  /* the purple page: --page-bg is drawn by .mn-bg (and the full-screen Ask and pictures pages). Its bottom edge is one even
+     colour, --floor, and the page behind it (html) is --floor too, so wherever iOS leaves the bottom uncovered (under the
+     home bar, under Safari's toolbar, when the page bounces) it carries on purple instead of showing a black band */
+  --floor: #1d1435;
+  --page-bg: linear-gradient(to top, var(--floor), rgba(29,20,53,0) 30%),
+    radial-gradient(120% 55% at 50% -8%, rgba(139,92,246,0.5), transparent 62%),
+    radial-gradient(80% 45% at 100% 100%, rgba(168,85,247,0.24), transparent 70%),
+    radial-gradient(70% 40% at 0% 68%, rgba(99,102,241,0.2), transparent 70%), #0b0816;
   --l1: rgba(255,204,0,0.2); --l2: rgba(10,132,255,0.26); --l3: rgba(48,209,88,0.24); --warn: #ff9f8f; --warnbg: rgba(255,69,58,0.18); }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: #0b0816; }
-body { margin: 0; background: #0b0816; color: var(--ink); font: 16px/1.4 var(--font); letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
+html { -webkit-text-size-adjust: 100%; background: var(--floor); min-height: 100%; }
+body { margin: 0; background: transparent; color: var(--ink); font: 16px/1.4 var(--font); letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
@@ -19,10 +27,8 @@ button, a, input, select, textarea, label, summary, [role="button"] { touch-acti
 input, select { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 10px 12px; min-width: 0; font-size: 16px; color: #fff; color-scheme: dark; }
 input::placeholder { color: var(--faint); }
 select option { color: #000; }
-.mn-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: radial-gradient(120% 55% at 50% -8%, rgba(139,92,246,0.5), transparent 62%),
-    radial-gradient(80% 45% at 100% 100%, rgba(168,85,247,0.24), transparent 70%),
-    radial-gradient(70% 40% at 0% 68%, rgba(99,102,241,0.2), transparent 70%), #0b0816; }
+.mn-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: var(--page-bg); }
+.mn-bg::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 300px; background: var(--floor); } /* carries on below the screen's edge */
 #login, main { position: relative; z-index: 1; }
 .note { color: var(--mute); font-size: 14px; margin: 8px 2px; line-height: 1.4; }
 .note b { color: #fff; }
@@ -112,9 +118,15 @@ html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
   #v-home .sk-tile { padding: 8px 11px 9px; border-radius: 19px; }
   #v-home .sk-v { font-size: 15px; }
 }
-@media (max-height: 700px) {
+/* shorter screens (Safari's toolbars on any iPhone, small iPhones): no date line, then no grey second line, so the home
+   never scrolls, even with a board made (a taller right-now card); a scrolled home put its top row under the status bar */
+@media (max-height: 820px) {
   #v-home .mn-date { display: none; }
   #v-home .mn-hi { margin-top: 4px; margin-bottom: 14px; }
+  #v-home .mn-grid { gap: 10px; }
+  #v-home .mn-pill { margin-top: 8px; }
+}
+@media (max-height: 760px) {
   #v-home .mn-ct small { display: none; }
 }
 
@@ -324,9 +336,13 @@ html.dev-dirty #v-dev { padding-bottom: calc(var(--sab) + 96px); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 /* pictures */
-#pics { position: fixed; inset: 0; z-index: 10; background: #0b0816; overflow: auto; -webkit-overflow-scrolling: touch; }
+#pics { position: fixed; inset: 0; z-index: 10; background: var(--page-bg); overflow: auto; -webkit-overflow-scrolling: touch; }
 .pics-in { max-width: 600px; margin: 0 auto; padding: calc(var(--sat) + 4px) 14px calc(var(--sab) + 30px); }
-.pics-top { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 10px 2px; background: #0b0816; font-size: 17px; }
+/* the top bar of the Ask and pictures pages: clear at the top, frosted once the page scrolls under it (like iOS); it reaches up
+   through the status bar so nothing scrolls there unblurred, and its buttons stay under the safe area */
+.pics-top { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; margin: calc(-4px - var(--sat)) -14px 0;
+  padding: calc(var(--sat) + 14px) 16px 10px; font-size: 17px; transition: background-color 200ms, box-shadow 200ms; }
+.scrolled .pics-top { background: rgba(16,11,32,0.72); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); box-shadow: 0 1px 0 rgba(255,255,255,0.08); }
 .pics-top button { background: #f5f3ff; color: #140f24; font-weight: 700; border-radius: 999px; padding: 8px 18px; }
 .pic { margin: 12px 0 22px; }
 .pic img { width: 100%; border-radius: 16px; display: block; background: #fff; }
@@ -360,7 +376,7 @@ html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
 /* Ask Luis: the lead's button (top right of every page) and its sheet */
 .ask-btn { flex: none; width: 44px; height: 44px; margin-left: auto; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: #f5f5f7; padding: 0; }
 .ask-btn svg { width: 22px; height: 22px; stroke-width: 2; }
-#ask { position: fixed; inset: 0; z-index: 10; background: #0b0816; overflow: auto; -webkit-overflow-scrolling: touch; }
+#ask { position: fixed; inset: 0; z-index: 10; background: var(--page-bg); overflow: auto; -webkit-overflow-scrolling: touch; }
 #askText { display: block; width: 100%; min-height: 132px; margin-top: 10px; resize: vertical; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 12px 14px;
   font: inherit; font-size: 17px; line-height: 1.4; color: #fff; color-scheme: dark; }
 #askText::placeholder { color: var(--faint); }

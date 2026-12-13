@@ -1817,6 +1817,7 @@
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
   document.querySelector('#v-home .home-top').append(askButton('home-ask')); // in the top row, under the status bar
   $('askClose').onclick = closeAsk;
+  ['ask', 'pics'].forEach((id) => { const e = $(id); e.addEventListener('scroll', () => e.classList.toggle('scrolled', e.scrollTop > 4), { passive: true }); }); // frosted top bar once scrolled
   $('tpCancel').onclick = closePicker;
   $('tpDone').onclick = () => { if (tp) useTime(tp.s, tp.h); };
   $('tp').onclick = (e) => { if (e.target === $('tp')) closePicker(); };

@@ -133,6 +133,13 @@
     <div id="askList"></div>
   </div>
 </div>
+<!-- time picker: From / To, Recent and Favorites (the shift's hours, each person's time) -->
+<div id="tp" class="tp" hidden>
+  <div class="tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tpTitle">
+    <div class="tp-top"><button id="tpCancel" type="button">Cancel</button><b id="tpTitle"></b><button id="tpDone" class="tp-done" type="button">Done</button></div>
+    <div id="tpBody"></div>
+  </div>
+</div>
 <script src="/whatsnew.js"></script>
 <script src="/shift.js"></script>
 </body>

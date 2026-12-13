@@ -116,6 +116,9 @@
     s.people = Array.isArray(s.people) ? s.people : [];
     s.plans = s.plans && typeof s.plans === 'object' ? s.plans : {};
     s.settings = Object.assign({}, DEFAULTS, s.settings || {});
+    const okTime = (t) => Array.isArray(t) && t[0] >= 240 && t[0] <= 1260 && t[0] % 30 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 2 % 1 === 0;
+    s.settings.recentTimes = (Array.isArray(s.settings.recentTimes) ? s.settings.recentTimes : []).filter(okTime).slice(0, 6); // the time picker's Recent row
+    s.settings.favTimes = (Array.isArray(s.settings.favTimes) ? s.settings.favTimes : []).filter(okTime).slice(0, 12); // and its Favorites
     s.settings.lunchOk = Object.assign({}, DEFAULTS.lunchOk, s.settings.lunchOk || {});
     s.settings.critical = Object.assign({}, DEFAULTS.critical, s.settings.critical || {});
     s.settings.count = s.settings.count || {};
@@ -862,20 +865,58 @@
 
   function chip(text, on, fn, cls) { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: text }); b.setAttribute('aria-pressed', String(!!on)); b.onclick = fn; return b; }
   function toggle(list, v) { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); }
-  function timeSelect(value, label, fn) {
-    const s = el('select');
-    s.setAttribute('aria-label', label);
-    for (let m = 240; m <= 1260; m += 30) s.append(el('option', { value: m, textContent: clock(m) }));
-    s.value = String(value); s.onchange = () => fn(Number(s.value));
-    return s;
+  /* ---------- time picker (Luis asked): one sheet with From / To, Recent and Favorites ----------
+     Used for the shift's hours (Settings) and each person's time on the Tomorrow page and Copy a past day.
+     Half hours, 3 to 10 hours long (what the board works in). Recent (the last 6 picked) and Favorites
+     (starred) are [start minute, hours] in settings, so both phones see the same ones. */
+  const span = (s, h) => clock(s) + ' \u2013 ' + clock(s + h * 60);
+  const sameTime = (a, b) => a[0] === b[0] && a[1] === b[1];
+  let tp = null; // the open picker: { title, s, h, apply }
+  function timeButton(s, h, label, title, apply) {
+    const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
+    b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
+    b.onclick = () => { tp = { title, s, h, apply }; renderPicker(); $('tp').hidden = false; };
+    return b;
   }
-  function hoursSelect(value, label, fn) {
-    const s = el('select');
-    s.setAttribute('aria-label', label);
-    for (let n = 3; n <= 10; n += 0.5) s.append(el('option', { value: n, textContent: half(n) + ' h' }));
-    s.value = String(value); s.onchange = () => fn(Number(s.value));
-    return s;
+  function closePicker() { $('tp').hidden = true; tp = null; }
+  function useTime(s, h) { // apply it, keep it at the front of Recent, close
+    if (!tp) return;
+    const st = S(), t = [s, h], apply = tp.apply;
+    st.recentTimes = [t].concat(st.recentTimes.filter((x) => !sameTime(x, t))).slice(0, 6);
+    closePicker();
+    apply(s, h);
   }
+  function renderPicker() {
+    if (!tp) return;
+    const st = S(), cur = [tp.s, tp.h], fav = st.favTimes.some((x) => sameTime(x, cur));
+    $('tpTitle').textContent = tp.title;
+    const from = el('select');
+    from.setAttribute('aria-label', 'From');
+    for (let m = 240; m <= 1260; m += 30) from.append(el('option', { value: m, textContent: clock(m) }));
+    from.value = String(tp.s);
+    from.onchange = () => { tp.s = Number(from.value); renderPicker(); }; // the length stays, so To moves with it
+    const to = el('select');
+    to.setAttribute('aria-label', 'To');
+    for (let n = 3; n <= 10; n += 0.5) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
+    to.value = String(tp.h);
+    to.onchange = () => { tp.h = Number(to.value); renderPicker(); };
+    const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '\u2605 Favorite' : '\u2606 Add to favorites' });
+    star.setAttribute('aria-pressed', String(fav));
+    star.onclick = () => {
+      st.favTimes = fav ? st.favTimes.filter((x) => !sameTime(x, cur)) : st.favTimes.concat([cur]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 12);
+      save(); renderPicker();
+    };
+    const pick = (t, cls) => { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: (cls ? '\u2605 ' : '') + span(t[0], t[1]) }); b.setAttribute('aria-pressed', String(sameTime(t, cur))); b.onclick = () => useTime(t[0], t[1]); return b; };
+    const recent = st.recentTimes.filter((x) => !st.favTimes.some((f) => sameTime(f, x)));
+    $('tpBody').replaceChildren(
+      el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
+      el('div', { className: 'tp-len' }, el('span', { textContent: half(tp.h) + ' hours' }), star),
+      el('p', { className: 'au-lbl' }, 'Recent'),
+      recent.length ? el('div', { className: 'chips' }, ...recent.map((t) => pick(t))) : el('p', { className: 'note', textContent: 'Times you pick show up here.' }),
+      el('p', { className: 'au-lbl' }, 'Favorites'),
+      st.favTimes.length ? el('div', { className: 'chips' }, ...st.favTimes.map((t) => pick(t, 'fav'))) : el('p', { className: 'note', textContent: 'Tap \u2606 Add to favorites to keep a time here for one tap.' }));
+  }
+
   /* a person's usual times (blank = the shift's): used for any day where nobody set their time yet */
   function usualStartSelect(per, st, fn) {
     const s = el('select');
@@ -1003,18 +1044,15 @@
     const box = $('times');
     const crew = crewOf(p).map(person).sort((a, b) => timeOf(p, a.id).s - timeOf(p, b.id).s || a.name.localeCompare(b.name));
     if (!crew.length) { box.replaceChildren(el('p', { className: 'note', textContent: 'Pick who is working first.' })); return; }
-    let allS = p.start != null ? p.start : S().shiftStart, allH = S().shiftHours;
-    const setAll = el('div', { className: 'setall' }, 'Everyone',
-      timeSelect(allS, 'Everyone starts', (v) => { allS = v; }), hoursSelect(allH, 'Everyone works', (v) => { allH = v; }));
-    const apply = el('button', { type: 'button', textContent: 'Set all' });
-    apply.onclick = () => { const q = plan(); q.start = allS; crewOf(q).forEach((id) => { q.times[id] = { s: allS, h: allH }; }); changed(); };
-    setAll.append(apply);
+    const ts = crew.map((x) => timeOf(p, x.id)), same = ts.every((t) => t.s === ts[0].s && t.h === ts[0].h); // all the same: show that time
+    const allS = same ? ts[0].s : p.start != null ? p.start : S().shiftStart, allH = same ? ts[0].h : S().shiftHours, day = dayWord(date);
+    const setAll = el('div', { className: 'setall' }, el('span', { textContent: 'Everyone' }),
+      timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h }; }); changed(); }));
     const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
-      const name = el('span', { textContent: x.name }, el('small', { textContent: 'until ' + clock(t.e) + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
-      return el('div', { className: 'trow' }, name,
-        timeSelect(t.s, x.name + ' comes in', (v) => { const q = plan(); q.times[x.id] = Object.assign({}, q.times[x.id], { s: v, h: timeOf(q, x.id).h }); changed(); }),
-        hoursSelect(t.h, x.name + ' hours', (v) => { const q = plan(); q.times[x.id] = Object.assign({}, q.times[x.id], { s: timeOf(q, x.id).s, h: v }); changed(); }));
+      const name = el('span', { textContent: x.name }, el('small', { textContent: half(t.h) + ' h' + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
+      return el('div', { className: 'trow tp-row' }, name,
+        timeButton(t.s, t.h, x.name, x.name + ' \u00b7 ' + day, (s, h) => { const q = plan(); q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); changed(); }));
     }));
     const st = S();
     box.replaceChildren(el('p', { className: 'note small', textContent: 'Shift: ' + clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60) + ' (Settings). Each person\'s usual times are on their Team card; changes here are for this day only.' }), setAll, list);
@@ -1203,14 +1241,10 @@
     const keys = el('div', { className: 'chips' }, ...SKILLS.map(([k, name]) => chip(name, critical(k), () => { st.critical[k] = !critical(k); after(); }, 'small')));
     const out = el('button', { className: 'out', type: 'button', textContent: 'Log out' });
     out.onclick = () => { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE_KEY); } catch (e) {} ss('shift-pass', ''); code = ''; location.reload(); };
-    const shiftSub = () => clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60);
-    const shiftNote = el('small', { textContent: shiftSub() });
-    const shiftChanged = () => { shiftNote.textContent = shiftSub(); save(); renderShift(); };
     box.replaceChildren(
       lbl('Shift hours'), el('div', { className: 'au-box' },
-        setRow('Shift starts', null, timeSelect(st.shiftStart, 'Shift starts', (v) => { st.shiftStart = v; shiftChanged(); })),
-        setRow('Shift length', null, hoursSelect(st.shiftHours, 'Shift length', (v) => { st.shiftHours = v; shiftChanged(); })),
-        el('p', { className: 'note' }, el('b', { textContent: 'The shift runs ' }), shiftNote, el('br'), 'Anyone without usual times on their Team card comes in at the start and works the length. Boards already made keep their times.')),
+        setRow('From \u2013 to', half(st.shiftHours) + ' hours', timeButton(st.shiftStart, st.shiftHours, 'Shift hours', 'Shift hours', (s, h) => { st.shiftStart = s; st.shiftHours = h; save(); renderShift(); renderSettings(); })),
+        el('p', { className: 'note', textContent: 'Anyone without usual times on their Team card comes in at the start and works the length. Boards already made keep their times.' })),
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
       lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
       lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board.' }), counts),
@@ -1680,11 +1714,8 @@
       el('p', { className: 'count' }, el('b', { textContent: cp.rows.length + ' working' }), cp.gone ? ' \u00b7 ' + cp.gone + (cp.gone === 1 ? ' person' : ' people') + ' from that day ' + (cp.gone === 1 ? 'is' : 'are') + ' no longer on the team' : '')));
     const rows = cp.rows.slice().sort((a, b) => a.s - b.s || nameOf(a.id).localeCompare(nameOf(b.id)));
     out.push(el('p', { className: 'au-lbl', textContent: 'When they come in' }), el('div', { className: 'au-box' }, ...rows.map((r) => {
-      const until = el('small', { textContent: 'until ' + clock(r.s + r.h * 60) + (r.h > CFG.lunchOver ? '' : ' \u00b7 no lunch') });
-      const paint = () => { until.textContent = 'until ' + clock(r.s + r.h * 60) + (r.h > CFG.lunchOver ? '' : ' \u00b7 no lunch'); };
-      return el('div', { className: 'trow' }, el('span', { textContent: nameOf(r.id) }, until),
-        timeSelect(r.s, nameOf(r.id) + ' comes in', (v) => { r.s = v; paint(); }),
-        hoursSelect(r.h, nameOf(r.id) + ' hours', (v) => { r.h = v; paint(); }));
+      return el('div', { className: 'trow tp-row' }, el('span', { textContent: nameOf(r.id) }, el('small', { textContent: half(r.h) + ' h' + (r.h > CFG.lunchOver ? '' : ' \u00b7 no lunch') })),
+        timeButton(r.s, r.h, nameOf(r.id), nameOf(r.id) + ' \u00b7 ' + dayWord(cp.target), (s, h) => { r.s = s; r.h = h; renderCopy(); }));
     })));
     const now = crewOn(cp.target).length, made = madeFor(cp.target), word = dayWord(cp.target) === shortDate(cp.target) ? shortDate(cp.target) : dayWord(cp.target).toLowerCase();
     if (now || made) out.push(el('p', { className: 'note', textContent: (now ? 'Saving replaces the ' + now + (now === 1 ? ' person' : ' people') + ' picked for ' + word + ' now.' : '') + (made ? (now ? ' ' : '') + 'The board for ' + word + ' is made already, so it will be made again.' : '') }));
@@ -1786,6 +1817,9 @@
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
   $('v-home').prepend(askButton('home-ask'));
   $('askClose').onclick = closeAsk;
+  $('tpCancel').onclick = closePicker;
+  $('tpDone').onclick = () => { if (tp) useTime(tp.s, tp.h); };
+  $('tp').onclick = (e) => { if (e.target === $('tp')) closePicker(); };
   $('askSend').onclick = sendAsk;
   $('askText').oninput = () => { try { localStorage.setItem(ASK_DRAFT, $('askText').value); } catch (e) {} paintSend(); };
 

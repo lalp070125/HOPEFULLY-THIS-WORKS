@@ -214,8 +214,8 @@
   }
   placeInd(false);
   requestAnimationFrame(function () { placeInd(false); });
-  window.addEventListener('resize', function () { placeInd(false); render(); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeInd(false); });
+  window.addEventListener('resize', function () { placeInd(false); render(); fitMain(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeInd(false); fitMain(); });
 
   tabs.forEach(function (t) {
     t.addEventListener('click', function () {
@@ -1201,6 +1201,16 @@
     g.appendChild(wxCard());
     // 7. Shift Board, the shift tool for the coffee shop lead (/shift)
     g.appendChild(shiftBar());
+    fitMain();
+  }
+  // The main page is one screen with no scroll (Luis: like an app). When its cards are taller than the screen (a shorter
+  // iPhone, Safari's toolbars, longer values), drop the least useful lines one step at a time until it fits: the date,
+  // the sky tiles' third line, the big cards' grey line, then tighter gaps and cards (CSS: #view-main.fit1 to .fit5 in app.css).
+  function fitMain() {
+    var v = $('view-main');
+    if (!v || !v.clientHeight) return; // not on screen: fitted when it is shown
+    for (var i = 1; i <= 5; i++) v.classList.remove('fit' + i);
+    for (var n = 1; n <= 5 && v.scrollHeight > v.clientHeight + 1; n++) v.classList.add('fit' + n);
   }
   // Main page: a slim bar at the bottom that opens Shift Board. It hands this app's sign-in (PIN or Face ID
   // session) to Shift Board for this visit only (sessionStorage, same tab), so there is no second login.
@@ -1227,11 +1237,13 @@
       q.type = 'button';
       q.setAttribute('aria-label', n ? 'Requests from Shift Board, ' + n + ' waiting' : 'Requests from Shift Board, all done');
       q.innerHTML = '<svg viewBox="0 0 24 24">' + ICO.inbox + '</svg>';
-      if (n) q.appendChild(el('span', '', String(n)));
+      q.appendChild(el('span', '', n ? 'Requests \u00b7 ' + n : 'Requests')); // labeled, thumb-size (Luis asked: the small pill was hard to find)
       q.addEventListener('click', function () { navTo(showRequests, 'fwd'); });
       c.appendChild(q);
+      c.classList.add('has-req');
+    } else {
+      var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; c.appendChild(chev);
     }
-    var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; c.appendChild(chev);
     if (reqs === null && !reqsAt && getPin()) loadRequests();
     return c;
   }

@@ -947,12 +947,16 @@ html:has(#view-iss.active), html:has(#view-iss.active) body { background: #0b081
 .mn-shift .mn-ct b { font-size: 17px; }
 .mn-shift .mn-ct small { margin-top: 1px; }
 .mn-shift .mn-chev { margin-top: 0; }
-/* requests sent from Shift Board: a pill on the bar, orange while some are waiting */
-.sb-req { position: relative; z-index: 2; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 999px;
-  background: rgba(255,255,255,0.12); color: #fff; font: inherit; font-size: 16px; font-weight: 700; -webkit-tap-highlight-color: transparent; }
+/* requests sent from Shift Board: a labeled button on the bar ("Requests · 2"), thumb-size, orange while some are waiting;
+   the bar's chevron gives it room (the rest of the bar still opens Shift Board) */
+.sb-req { position: relative; z-index: 2; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px 0 13px; border: 0; border-radius: 999px;
+  background: rgba(255,255,255,0.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14); color: #fff; font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
 .sb-req::before { content: ''; position: absolute; inset: -6px -4px; }
-.sb-req svg { width: 18px; height: 18px; stroke-width: 2; color: #cbbcff; }
-.sb-req.hot { background: #ff9f0a; color: #1d1300; }
+.sb-req svg { flex: none; width: 20px; height: 20px; stroke-width: 2; color: #cbbcff; }
+.mn-shift.has-req { padding-right: 8px; }
+.mn-shift.has-req .mn-ct small { display: none; } /* the button says how many are waiting */
+.mn-shift.has-req .mn-ct b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-req.hot { background: #ff9f0a; color: #1d1300; box-shadow: 0 6px 18px rgba(255,159,10,0.3); }
 .sb-req.hot svg { color: #1d1300; }
 .sb-req:active { transform: scale(0.94); }
 /* Requests page (#view-requests) */
@@ -1001,16 +1005,31 @@ html:has(#view-main.active), html:has(#view-main.active) body { height: 100%; ov
   #view-main .wxc-s b { font-size: 14px; }
   #view-main .sk-tile { padding: 8px 10px 9px; border-radius: 19px; gap: 2px; }
   #view-main .sk-v { font-size: 16px; }
+  /* the Shift Board bar keeps its own slim sizes (the card rules above made it 15 px taller) */
+  #view-main .mn-shift { padding: 8px 12px 8px 10px; }
+  #view-main .mn-shift.has-req { padding-right: 8px; }
+  #view-main .mn-shift .mn-ct { padding-top: 0; }
+  #view-main .mn-shift .mn-ct b { font-size: 17px; }
+  #view-main .mn-shift .mn-chev { margin-top: 0; }
 }
 @media (max-height: 700px) {
   #view-main .mn-date { display: none; }
   #view-main .mn-hi { margin-top: 4px; margin-bottom: 14px; }
   #view-main .sk-s { display: none; } /* the live strip keeps its label and value */
-  #view-main .mn-shift { padding-top: 7px; padding-bottom: 7px; }
+  #view-main .mn-shift { padding-top: 6px; padding-bottom: 6px; }
   #view-main .mn-shift .lv-ic { width: 34px; height: 34px; }
   #view-main .mn-shift .mn-ct small { display: none; }
   #view-main .mn-grid > .mn-card:not(.mn-wide) .mn-ct small { display: none; } /* room for the Shift Board bar: the value pills stay */
 }
+/* fitMain (app.js): steps that keep the main page on one screen when its cards are taller than the screen */
+#view-main.fit1 .mn-date { display: none; }
+#view-main.fit1 .mn-hi { margin-bottom: 14px; }
+#view-main.fit2 .sk-s { display: none; }
+#view-main.fit3 .mn-grid > .mn-card:not(.mn-wide) .mn-ct small { display: none; }
+#view-main.fit4 .mn-grid { gap: 8px; }
+#view-main.fit4 .mn-hi { margin-top: 4px; }
+#view-main.fit5 .mn-grid > .mn-card:not(.mn-wide) .mn-ct { padding-top: 6px; }
+#view-main.fit5 .mn-pill { margin-top: 6px; }
 
 /* ---- Page transitions (navTo in app.js): iOS-style push forward, pop back ---- */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); mix-blend-mode: normal; }

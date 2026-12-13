@@ -1,4 +1,5 @@
 [
+  { "v": 113, "title": "Greeting on one line", "text": "On Shift Board the greeting with the lead's name now shrinks to stay on one line, so the home page always fits the screen and never scrolls." },
   { "v": 112, "title": "Shift Board works offline", "text": "With no data or bad WiFi, Shift Board still opens with the last copy saved on the phone and an orange \"Offline\" pill showing when that copy is from; changes made offline are kept on the phone and sent as soon as it is back online." },
   { "v": 111, "title": "Delete a request", "text": "On the Requests page each request has a Delete button: tap it, then tap \"Delete?\" to remove it for good." },
   { "v": 110, "title": "Bigger Requests button", "text": "On HOME the Shift Board bar now has a big orange \"Requests · 2\" button that opens the lead's requests, and HOME always fits one screen." },

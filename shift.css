@@ -64,7 +64,7 @@ html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow
 #v-home.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--sab) + 14px); }
 html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
 #v-home .mn-app { margin: 0; }
-#v-home .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); }
+#v-home .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line: fitHi in shift.js makes a long name smaller */
 #v-home .mn-date { margin: 6px 0 clamp(14px, 2.6vh, 28px); }
 #v-home .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
 .mn-card { position: relative; min-height: 0; padding: 14px; border-radius: 30px; text-align: left; color: #fff; display: flex; flex-direction: column;

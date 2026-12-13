@@ -1064,8 +1064,20 @@
     b.onclick = fn;
     return b;
   }
+  /* the greeting stays on one line: with a name it can be too wide, and a second line pushes the home page past the screen
+     (then it scrolls and its top row slides under the status bar). A long name makes it smaller, down to 24 px, then "…" */
+  let hiFit = '';
+  function fitHi() {
+    const h = $('hi'), w = h.clientWidth, key = w + '|' + innerHeight + '|' + h.textContent;
+    if (!w || key === hiFit) return; // hidden, or nothing changed (also stops the ResizeObserver from looping)
+    hiFit = key; h.style.fontSize = '';
+    let fs = parseFloat(getComputedStyle(h).fontSize);
+    while (h.scrollWidth > w && fs > 24) { fs -= 1; h.style.fontSize = fs + 'px'; }
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fitHi).observe($('hi')); // also when the home page comes back on screen
   function renderHome() {
     $('hi').textContent = greeting() + (S().lead ? ', ' + S().lead : '');
+    fitHi();
     $('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     const tm = dayFrom(1), pt = fixPlan(state.plans[tm] || blank()), nT = crewOf(pt).length;
     const bd = boardDay(), made = madeFor(bd);

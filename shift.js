@@ -891,6 +891,31 @@
     document.body.appendChild(a); a.click(); a.remove();
     btn.textContent = 'Downloaded · or press and hold the picture';
   }
+  /* Send to the crew (Luis asked): the whole-day board and "Who goes where" in one go, through the iPhone share sheet
+     (Messages, the crew group chat). The files are made when the page opens, so a tap shares at once (iOS allows it only right after a tap). */
+  function sendToCrew(day, who) {
+    const b = el('button', { className: 'primary send-crew', type: 'button' });
+    b.innerHTML = svg('send'); b.append(el('span', { textContent: 'Send to the crew' }));
+    b.disabled = true;
+    let files = null;
+    const base = (stash ? 'test-' : '') + 'board-' + date;
+    Promise.all([day, who].map((c) => new Promise((res) => c.toBlob(res, 'image/png')))).then((blobs) => {
+      if (blobs.some((x) => !x)) { b.lastChild.textContent = 'Could not make the pictures'; return; }
+      files = [new File([blobs[0]], base + '-day.png', { type: 'image/png' }), new File([blobs[1]], base + '-who-goes-where.png', { type: 'image/png' })];
+      b.disabled = false;
+    });
+    b.onclick = async () => {
+      if (!files) return;
+      if (navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files, title: (stash ? 'Test \u00b7 ' : '') + 'Board \u00b7 ' + longDate(date) }); b.lastChild.textContent = 'Sent \u00b7 send again'; }
+        catch (e) { if (!e || e.name !== 'AbortError') say('Could not send them. Save the pictures below instead.'); }
+        return;
+      }
+      files.forEach((f) => { const a = el('a', { href: URL.createObjectURL(f), download: f.name }); document.body.appendChild(a); a.click(); a.remove(); });
+      say('This browser cannot send pictures, so both were downloaded.');
+    };
+    return el('div', { className: 'send-box' }, b, el('p', { className: 'note', textContent: 'Sends the whole-day board and \u201cWho goes where\u201d together: pick the crew chat in Messages. Or save each one below.' }));
+  }
   function showPictures() {
     const p = peek();
     if (!p.done || !crewOf(p).length) return;
@@ -903,6 +928,7 @@
       head.push(el('div', { className: 'cov bad pics-cov' }, el('b', { textContent: 'Heads up: ' + (g.length === 1 ? '1 spot has' : g.length + ' spots have') + ' nobody for part of the day' }),
         el('p', { className: 'cov-tip', textContent: g.slice(0, 4).map(gapText).join(' \u00b7 ') + (g.length > 4 ? ' and ' + (g.length - 4) + ' more' : '') + '. The pictures say OPEN there.' }), fix));
     }
+    head.push(sendToCrew(pics[0][1], pics[pics.length - 1][1]));
     $('picsList').replaceChildren(...head, ...pics.map(([label, c], n) => {
       const img = el('img', { src: c.toDataURL('image/png'), alt: 'Board, ' + label });
       const b = el('button', { className: 'primary', type: 'button', textContent: 'Save ' + (n ? label : 'whole day') + ' picture' });
@@ -930,6 +956,7 @@
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.4 5l-2.8 14"/>',
     offline: '<path d="M3 9a14 14 0 0 1 4.3-2.7M10.4 5.1A14 14 0 0 1 21 9"/><path d="M6 12.6a9 9 0 0 1 3-1.8M14.2 10.5A9 9 0 0 1 18 12.6"/><path d="M9 16.1a4.4 4.4 0 0 1 6 0"/><path d="M12 19.6v.01"/><path d="M4 4l16 16"/>',
+    send: '<path d="M20.5 3.5L10 14"/><path d="M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
   };
   const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
@@ -1219,7 +1246,7 @@
     }
     const tl = timeline(p), n = tl.spans.length;
     const i = Math.min(view != null ? view : nowIndex(tl.spans), n - 1), sp = tl.spans[i], r = p.rounds[i] || emptyRound();
-    const pics = el('button', { className: 'primary', type: 'button', textContent: 'Save the board picture' });
+    const pics = el('button', { className: 'primary', type: 'button', textContent: 'Send or save the pictures' });
     pics.onclick = showPictures;
     const tabs = el('div', { className: 'rtabs' }, ...tl.spans.map((x, k) => chip(range(x), k === i, () => { view = k; renderShift(); })));
     const jump = (k) => { view = k; renderShift(); const h = $('result').querySelector('.rhead'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };

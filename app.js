@@ -444,6 +444,7 @@
       try { data = await r.json(); } catch (e) {}
       if (r.status === 401 && faceOn() && memPin) { showLock(); } // session ended (for example the server restarted)
       if (r.status === 200 && getPin() && !opts.quiet) startWelcome(); // first successful login this launch
+      if (r.status === 200 && getPin() && window.whatsNew) window.whatsNew(); // signed in: once per update, "You're on the new version"
       return { status: r.status, data: data };
     } catch (e) {
       return { status: 0, data: { error: 'No connection. Check your internet and try again.' } };

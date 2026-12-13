@@ -55,6 +55,7 @@ const FILES = {
   '/shift.css': ['shift.css', 'text/css; charset=utf-8'],
   '/shift.js': ['shift.js', 'text/javascript; charset=utf-8'],
   '/shift.webmanifest': ['shift.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/whatsnew.js': ['whatsnew.js', 'text/javascript; charset=utf-8'],
   '/shift-icon-192.png': ['shift-icon-192.png', 'image/png'],
   '/shift-icon-512.png': ['shift-icon-512.png', 'image/png'],
   '/shift-touch-icon.png': ['shift-touch-icon.png', 'image/png'],
@@ -262,6 +263,9 @@ const fx = new LightFx({
 fx.start();
 backups.reload['fx.json'] = () => fx.reload();
 
+const { Releases } = require('./releases');
+const releases = new Releases({ dataDir: path.dirname(sessionFile), version: require('./sw-version')() }); // "You're on the new version"
+
 const ctx = { shift, shiftRequests, planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
@@ -363,6 +367,8 @@ const server = http.createServer((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey') && !urlPath.startsWith('/api/shift/')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
     return handleApi(req, res, urlPath, parsed.searchParams);
   }
+
+  if (urlPath === '/whatsnew.json') return sendJson(res, 200, releases.info());
 
   const entry = FILES[urlPath];
   if (!entry) {

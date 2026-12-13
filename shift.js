@@ -145,7 +145,7 @@
   }
   let saveTimer = null, pending = false, pushing = false, hold = false;
   let role = 'lead'; // from the server: 'owner' is Luis (Developer page)
-  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; paintAsk(); }
+  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; paintAsk(); if (role === 'owner' && window.whatsNew) window.whatsNew(); } // Luis: "You're on the new version" once per update (whatsnew.js)
   function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role })); } catch (e) {} } // a test shift never reaches it
   /* the server came back with no Shift Board data at all (its volume was lost) but this phone has a copy with people: put it back */
   function putBackPhoneCopy(r, cached) {
@@ -1860,6 +1860,22 @@
   window.addEventListener('online', () => { if (pending) push(); });
   setInterval(() => { if (loaded && page === 'home' && !document.hidden && !$('app').hidden) renderHome(); }, 30000); // the "right now" card
   if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  /* a Home Screen app resumes the old page: when it comes back on screen after an update, reload it (as HOME does),
+     but never in a test shift or with unsaved Developer or Copy a past day changes (the board itself is kept on the phone) */
+  let pageVersion = null;
+  const serverVersion = () => fetch('/sw.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { const m = /usage-v(\d+)/.exec(t); return m ? m[1] : null; }).catch(() => null);
+  serverVersion().then((v) => { pageVersion = v; });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    serverVersion().then((v) => {
+      if (!v) return;
+      if (!pageVersion) { pageVersion = v; return; }
+      if (v === pageVersion || stash || cp || (dev && dev.changes.length) || pushing) return;
+      if (Date.now() - Number(ss('update-reload') || 0) < 60000) return; // never loop
+      ss('update-reload', String(Date.now()));
+      location.reload();
+    });
+  });
 
   if (code) open(); else showLogin('');
 })();

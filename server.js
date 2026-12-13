@@ -225,10 +225,31 @@ history.start(() => {
     carsActive: cs.active, carsSold: cs.counts.sold, carsTiedUsd: cs.tiedUsd, carsRealizedUsd: cs.realizedUsd,
   };
 });
-const ctx = { push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+/* Sky (planes, launches, ISS) and light modes (launch glow, ISS alert, weather and music colors) */
+const { Planes, Launches, Iss } = require('./sky');
+const { Spotify } = require('./spotify');
+const { LightFx } = require('./lightfx');
+const home = { lat: Number(process.env.WEATHER_LAT) || 32.6245, lon: Number(process.env.WEATHER_LON) || -115.4523 };
+const planes = new Planes({ lat: home.lat, lon: home.lon, radiusNm: Number(process.env.PLANES_RADIUS_NM) || 30 });
+const launches = new Launches();
+const iss = new Iss({ lat: home.lat, lon: home.lon, elevM: 4 });
+const spotify = new Spotify({
+  file: path.join(path.dirname(sessionFile), 'spotify.json'),
+  clientId: process.env.SPOTIFY_CLIENT_ID, clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
+  redirectUri: process.env.SPOTIFY_REDIRECT_URI || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN + '/spotify/callback' : 'http://localhost:' + PORT + '/spotify/callback'),
+  log: (m) => activity.log('bg', m),
+});
+const fx = new LightFx({
+  file: path.join(path.dirname(sessionFile), 'fx.json'), hs, tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
+  weather, launches, iss, spotify, log: (m) => activity.log('bg', m),
+});
+fx.start();
+backups.reload['fx.json'] = () => fx.reload();
+
+const ctx = { planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'sky', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 
@@ -268,6 +289,18 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
+  }
+
+  if (urlPath === '/spotify/callback' && req.method === 'GET') { // Spotify sends the browser back here after sign-in
+    return spotify.callback(parsed.searchParams).then((r) => {
+      const msg = r.ok ? 'Spotify is connected' + (r.user ? ' as ' + r.user : '') + '. Music mode can follow your songs now.' : r.error;
+      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
+      res.end('<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spotify</title>' +
+        '<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0712;color:#fff;font:17px -apple-system,system-ui,sans-serif;text-align:center">' +
+        '<div style="padding:24px;max-width:340px"><div style="font-size:44px;margin-bottom:12px">' + (r.ok ? '\u2705' : '\u26a0\ufe0f') + '</div><p>' + esc(msg) + '</p>' +
+        '<p style="color:rgba(255,255,255,0.6);font-size:15px">' + (r.ok ? 'You can close this page and go back to the HOME app.' : 'Close this page and try Connect again in the HOME app.') + '</p></div>');
+    }).catch(() => { res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end('Spotify sign-in failed. Try again.'); });
   }
 
   if (urlPath === '/mcp') {

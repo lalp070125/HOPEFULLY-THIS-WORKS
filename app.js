@@ -464,6 +464,7 @@
     refreshQuick(); pullUsage(); loadWeather(false);
     if ($('view-stats').classList.contains('active')) loadServer();
     if (['view-lights', 'view-main', 'view-auto'].some(function (v) { return $(v).classList.contains('active'); })) loadLights({ silent: true });
+    if (sky) { sky.at = {}; skyLoadMain(); }
   }
   async function faceLogin() { // asks Face ID, returns a session token
     var o = await (await fetch('/api/passkey/options', { method: 'POST' })).json();
@@ -657,7 +658,10 @@
     play: '<path d="M8.5 6.2v11.6L18 12z" fill="currentColor"/>',
     bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
     chart: '<path d="M5 20v-7M12 20V5M19 20v-11"/>',
-    plane: '<path d="M12 2.8c.8 0 1.4.8 1.4 1.8v4.6l7.1 4.3v2l-7.1-2.2v4.4l2.3 1.7v1.8L12 20.1l-3.7 1.1v-1.8l2.3-1.7v-4.4l-7.1 2.2v-2l7.1-4.3V4.6c0-1 .6-1.8 1.4-1.8z"/>'
+    plane: '<path d="M12 2.8c.8 0 1.4.8 1.4 1.8v4.6l7.1 4.3v2l-7.1-2.2v4.4l2.3 1.7v1.8L12 20.1l-3.7 1.1v-1.8l2.3-1.7v-4.4l-7.1 2.2v-2l7.1-4.3V4.6c0-1 .6-1.8 1.4-1.8z"/>',
+    rocket: '<path d="M12 2.5c2.9 2.2 4.4 5.4 4.4 9.3V16H7.6v-4.2c0-3.9 1.5-7.1 4.4-9.3z"/><circle cx="12" cy="9.6" r="1.6"/><path d="M7.6 12.6 5 15.3V19l2.6-1.6M16.4 12.6 19 15.3V19l-2.6-1.6M10.2 18.6 12 21.5l1.8-2.9"/>',
+    sat: '<path d="M2.5 12h19"/><rect x="3" y="6.5" width="4.2" height="11" rx=".6"/><rect x="16.8" y="6.5" width="4.2" height="11" rx=".6"/><rect x="9.6" y="9.3" width="4.8" height="5.4" rx="1.2"/>',
+    music: '<path d="M9 18V5.6l11-2.1V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'
   };
   function ico(k) { var s = el('span', 'lv-ic'); s.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>'; return s; }
 
@@ -1084,6 +1088,7 @@
     if (getPin() && !lights.length) loadLights({ silent: true });
     loadMainEnergy();
     if (getPin() && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
+    skyLoadMain();
   }
   function goLightsAt(id) {
     navTo(function () { goTab('lights'); }, 'fwd');
@@ -1185,7 +1190,9 @@
     var scene = on.length ? SCENES.filter(function (s) { return sceneOn(on[0], s); })[0] : null;
     g.appendChild(mainCard({ icon: 'spark', title: 'Scenes', sub: SCENES.length + ' scenes', pillIcon: scene ? 'check' : 'spark', pill: scene ? scene.n : 'None on',
       onTap: function () { goLightsAt('lvScenesLbl'); } }));
-    // 5. Pilot weather (full width)
+    // 5. Live strip: planes overhead, next launch, next Space Station pass
+    g.appendChild(skyStrip());
+    // 6. Pilot weather (full width)
     g.appendChild(wxCard());
   }
   async function loadMainEnergy() {
@@ -1250,6 +1257,7 @@
   function showAuto() {
     homeView('view-auto');
     renderAuto();
+    if (getPin()) { skyLoad('fx', 0, true); loadSpotifyNow(); }
     if (getPin() && !lights.length) loadLights({ silent: true });
     else if (getPin()) loadRoutines().then(function () { renderAuto(); renderMain(); });
   }
@@ -1330,6 +1338,7 @@
       g.appendChild(c);
     });
 
+    renderFx();
     // Coming up: what runs by itself, soonest first
     var box = $('auActive');
     box.textContent = '';
@@ -1370,8 +1379,9 @@
   $('auBack').addEventListener('click', function () { navTo(showMain, 'back'); });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
-    renderMain(); renderAuto(); renderWx();
-    if ($('view-main').classList.contains('active')) loadMainEnergy();
+    renderMain(); renderAuto(); renderWx(); renderPlanes(); renderLaunch(); renderIss();
+    if ($('view-main').classList.contains('active')) { loadMainEnergy(); skyLoadMain(); }
+    if ($('view-auto').classList.contains('active') && getPin()) { skyLoad('fx', 0, true); loadSpotifyNow(); } // back from the Spotify sign-in
     if (($('view-main').classList.contains('active') || $('view-wx').classList.contains('active')) && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
   });
 
@@ -1504,10 +1514,7 @@
       var g = el('div', 'wxc-grid');
       wxStat(g, 'Wind · kt', fmtWind(a, true));
       wxStat(g, 'Visibility', fmtVis(a.visSm));
-      wxStat(g, 'Ceiling', fmtCeiling(a));
-      wxStat(g, 'Temp / dew', fmtTemp(a.tempC) + ' / ' + fmtTemp(a.dewC));
-      wxStat(g, 'Altimeter', a.altimHpa != null ? inHg(a.altimHpa) : '–');
-      wxStat(g, 'Density alt', a.alt ? ft(a.alt.densityAltFt) + ' ft' : '–');
+      wxStat(g, 'Ceiling', fmtCeiling(a)); // the three that set the flight category; the rest is on the page
       c.appendChild(g);
     }
     return c;
@@ -1661,6 +1668,549 @@
     }
   }
   $('wxpBack').addEventListener('click', function () { navTo(showMain, 'back'); });
+
+  /* ---------- Sky: planes overhead, SpaceX launches, Space Station passes, and the light modes ----------
+     A live strip of three tiles on the main page, each opening its own page (#view-planes, #view-launch,
+     #view-iss). Data from /api/planes, /api/launches, /api/iss (worked out on the server, see sky.js);
+     the light modes (launch glow, station alert, weather and music colors) from /api/fx. */
+  var sky = { planes: null, launches: null, iss: null, fx: null, at: {} };
+  var skyBusy = {};
+  var spLogin = null; // { url, at }: a fresh Spotify sign-in link, so Connect is a real link tap
+  function isView(id) { var v = $(id); return !!(v && v.classList.contains('active')); }
+  function activeView() { var a = document.querySelector('.view.active'); return a ? a.id : ''; }
+  async function skyLoad(kind, maxAge, force) {
+    if (!getPin() || skyBusy[kind]) return;
+    if (!force && sky.at[kind] && Date.now() - sky.at[kind] < maxAge) return;
+    skyBusy[kind] = true;
+    var r = await api('/api/' + kind, { quiet: true });
+    skyBusy[kind] = false;
+    if (r.status === 200 && r.data) { sky[kind] = r.data; sky.at[kind] = Date.now(); }
+    else sky.at[kind] = Date.now() - maxAge + 15000; // try again in 15 s
+    if (kind === 'fx') { renderFx(); renderLaunch(); renderIss(); return; }
+    renderMain();
+    if (kind === 'planes') renderPlanes();
+    if (kind === 'launches') renderLaunch();
+    if (kind === 'iss') renderIss();
+  }
+  function skyLoadMain() { skyLoad('planes', 30000); skyLoad('launches', 5 * 60e3); skyLoad('iss', 5 * 60e3); }
+
+  // Small helpers
+  var COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  var COMPASS_LONG = { N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest' };
+  function compass(deg) { return COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]; }
+  function pacDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Tijuana' }); }
+  function dayWord(ms) {
+    var d = pacDay(ms), now = Date.now();
+    if (d === pacDay(now)) return 'Today';
+    if (d === pacDay(now + 86400e3)) return 'Tomorrow';
+    return new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/Tijuana', weekday: 'short' });
+  }
+  function pacDate(ms) { return new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/Tijuana', weekday: 'short', month: 'short', day: 'numeric' }); }
+  function cdParts(ms) {
+    var s = Math.max(0, Math.round(Math.abs(ms) / 1000));
+    return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 };
+  }
+  function cdShort(ms) {
+    if (ms <= 0) return ms > -10 * 60e3 ? 'Liftoff' : '—';
+    var p = cdParts(ms);
+    return p.d ? p.d + 'd ' + p.h + 'h' : p.h + ':' + pad2(p.m) + ':' + pad2(p.s);
+  }
+  function inWords(ms) {
+    var m = Math.round(ms / 60000);
+    if (m <= 0) return 'now';
+    if (m < 60) return 'in ' + m + ' min';
+    if (m < 1440) return 'in ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+    return 'in ' + Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h';
+  }
+  function svgIcon(k, style) { return '<svg viewBox="0 0 24 24"' + (style ? ' style="' + style + '"' : '') + '>' + ICO[k] + '</svg>'; }
+  function airborne(d) { return d && d.planes ? d.planes.filter(function (p) { return !p.ground; }) : []; }
+  function flightName(p) { return (p.route && p.route.flight) || p.callsign || p.reg || p.hex.toUpperCase(); }
+  function altText(p) { return p.ground ? 'On ground' : p.altFt == null ? '–' : ft(p.altFt) + ' ft'; }
+  function nextLaunch() {
+    var l = sky.launches && sky.launches.launches;
+    if (!l) return null;
+    var now = Date.now();
+    return l.filter(function (x) { return x.net > now - 10 * 60e3; })[0] || null;
+  }
+  function issNow(d) { // the pass going on right now, if any
+    var now = Date.now();
+    return d && d.passes ? d.passes.filter(function (p) { return p.start <= now && p.end > now; })[0] || null : null;
+  }
+  function issNext(d, visibleOnly) {
+    var now = Date.now();
+    return d && d.passes ? d.passes.filter(function (p) { return p.start > now && (!visibleOnly || p.visible); })[0] || null : null;
+  }
+
+  // Main page: the live strip (three small tiles)
+  function skyTile(o) {
+    var b = el('button', 'sk-tile');
+    b.type = 'button';
+    var h = el('span', 'sk-h');
+    h.innerHTML = svgIcon(o.icon);
+    h.appendChild(el('span', '', o.label));
+    b.appendChild(h);
+    var v = el('b', 'sk-v', o.value);
+    if (o.cd) { v.classList.add('sk-cd'); v.setAttribute('data-t', String(o.cd)); v.setAttribute('data-f', 'short'); v.textContent = cdShort(o.cd - Date.now()); }
+    b.appendChild(v);
+    b.appendChild(el('small', 'sk-s', o.sub));
+    b.setAttribute('aria-label', o.label + ': ' + (o.cd ? inWords(o.cd - Date.now()) : o.value) + ', ' + o.sub);
+    b.addEventListener('click', o.onTap);
+    return b;
+  }
+  function skyStrip() {
+    var row = el('div', 'mn-sky');
+    var signin = !getPin();
+    // Planes
+    var pd = sky.planes, air = airborne(pd);
+    var near = air[0];
+    row.appendChild(skyTile({ icon: 'plane', label: 'Planes',
+      value: signin ? '—' : !pd ? '…' : pd.error && !pd.planes.length ? '—' : air.length ? air.length + ' nearby' : 'None',
+      sub: signin ? 'Sign in' : !pd ? 'Loading' : pd.error && !pd.planes.length ? 'Offline' : near ? flightName(near) + ' · ' + (near.altFt != null ? ft(near.altFt) + ' ft' : near.nm + ' nm') : 'Quiet skies',
+      onTap: function () { navTo(showPlanes, 'fwd'); } }));
+    // Launch
+    var n = nextLaunch();
+    row.appendChild(skyTile({ icon: 'rocket', label: 'Launch',
+      value: signin ? '—' : !sky.launches ? '…' : n ? null : '—', cd: n ? n.net : null,
+      sub: signin ? 'Sign in' : !sky.launches ? 'Loading' : n ? (n.rocket || 'SpaceX') + ' · ' + n.status : sky.launches.error ? 'Offline' : 'None scheduled',
+      onTap: function () { navTo(showLaunch, 'fwd'); } }));
+    // Space Station
+    var d = sky.iss, cur = issNow(d), nx = issNext(d, true); // the next pass you can see
+    if (cur && !cur.visible) cur = null;
+    row.appendChild(skyTile({ icon: 'sat', label: 'ISS',
+      value: signin ? '—' : !d ? '…' : cur ? 'Overhead' : nx ? pacTime(nx.start) : d.error ? '—' : 'None',
+      sub: signin ? 'Sign in' : !d ? 'Loading' : cur ? 'Look ' + compass(d.now ? d.now.az : cur.maxAz) : nx ? dayWord(nx.start) + ' · ' + nx.maxEl + '° high' : d.error ? 'Loading orbit' : 'No visible pass',
+      onTap: function () { navTo(showIss, 'fwd'); } }));
+    return row;
+  }
+  // Countdowns move every second without redrawing the page
+  function updateCountdowns() {
+    var v = document.querySelector('.view.active');
+    if (!v) return;
+    var now = Date.now();
+    v.querySelectorAll('.sk-cd').forEach(function (e) {
+      var t = Number(e.getAttribute('data-t')), f = e.getAttribute('data-f');
+      if (f === 'short') e.textContent = cdShort(t - now);
+      else if (f === 'in') e.textContent = inWords(t - now);
+      else if (f === 'blocks') {
+        var p = cdParts(t - now), cells = e.querySelectorAll('b');
+        if (cells.length === 4) { cells[0].textContent = pad2(p.d); cells[1].textContent = pad2(p.h); cells[2].textContent = pad2(p.m); cells[3].textContent = pad2(p.s); }
+        var lbl = e.parentNode.querySelector('.ln-tm');
+        if (lbl) lbl.textContent = t - now > 0 ? 'T minus' : 'T plus';
+      }
+    });
+  }
+  var skyTicks = 0, shownLaunch = null;
+  setInterval(function () {
+    if (document.hidden) return;
+    skyTicks++;
+    var v = activeView();
+    if (v === 'view-main' || v === 'view-launch' || v === 'view-iss') updateCountdowns();
+    // the launch on show has gone (10 minutes after liftoff): show the next one
+    var n = nextLaunch();
+    if ((n && n.id) !== shownLaunch) { shownLaunch = n && n.id; renderMain(); renderLaunch(); }
+    if (skyTicks % 5) return;
+    if (v === 'view-main') skyLoadMain();
+    else if (v === 'view-planes') skyLoad('planes', 10000);
+    else if (v === 'view-launch') skyLoad('launches', 5 * 60e3);
+    else if (v === 'view-iss') skyLoad('iss', 10000);
+    if (v === 'view-iss' && skyTicks % 30 === 0) renderIss(); // "in 3 h 12 min" and the pass list stay current
+  }, 1000);
+
+  /* Planes page: a radar around home and the list, nearest first */
+  var NEAR_AIRPORTS = [ // shown on the radar for orientation
+    { id: 'MXL', lat: 32.6306, lon: -115.2416 }, { id: 'CXL', lat: 32.6695, lon: -115.5133 },
+    { id: 'IPL', lat: 32.8342, lon: -115.5786 }, { id: 'NJK', lat: 32.8292, lon: -115.6716 }
+  ];
+  function showPlanes() { homeView('view-planes'); renderPlanes(); skyLoad('planes', 10000); }
+  function altColor(p) { return p.ground ? '#8e8e93' : p.altFt < 10000 ? '#ff9f0a' : p.altFt < 25000 ? '#64d2ff' : '#bf5af2'; }
+  function planesRadar(d) { // drawn in units of 1/100 of the radius (iPhone Safari draws tiny SVG text badly)
+    var R = d.radiusNm || 30, c = d.center, K = 100;
+    var pos = function (lat, lon) { // flat-earth offset (fine at 30 nm)
+      var dy = (lat - c.lat) * 60, dx = (lon - c.lon) * 60 * Math.cos(c.lat * Math.PI / 180);
+      return { x: dx / R * K, y: -dy / R * K };
+    };
+    var f = function (n) { return n.toFixed(1); };
+    var s = '<svg class="pl-radar" viewBox="-112 -112 224 224" role="img" aria-label="Radar: aircraft within ' + R + ' nautical miles">';
+    s += '<defs><radialGradient id="plg"><stop offset="0" stop-color="rgba(120,90,255,0.22)"/><stop offset="1" stop-color="rgba(120,90,255,0.02)"/></radialGradient></defs>';
+    s += '<circle r="100" fill="url(#plg)"/>';
+    [1 / 3, 2 / 3, 1].forEach(function (r, i) {
+      s += '<circle r="' + f(r * K) + '" fill="none" stroke="rgba(255,255,255,' + (i === 2 ? 0.28 : 0.13) + ')" stroke-width="0.6"/>';
+      s += '<text x="' + f(r * K * 0.71 + 2) + '" y="' + f(-r * K * 0.71 - 2) + '" class="pl-rl">' + Math.round(R * r) + (i === 2 ? ' nm' : '') + '</text>';
+    });
+    s += '<path d="M0 -100V100M-100 0H100" stroke="rgba(255,255,255,0.08)" stroke-width="0.5"/>';
+    s += '<text x="0" y="-104" class="pl-cmp">N</text><text x="106" y="1" class="pl-cmp">E</text><text x="0" y="108" class="pl-cmp">S</text><text x="-106" y="1" class="pl-cmp">W</text>';
+    NEAR_AIRPORTS.forEach(function (a) {
+      var p = pos(a.lat, a.lon);
+      if (Math.hypot(p.x, p.y) > K) return;
+      s += '<rect x="' + f(p.x - 1.8) + '" y="' + f(p.y - 1.8) + '" width="3.6" height="3.6" rx="0.6" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="0.6"/>';
+      s += '<text x="' + f(p.x + 3) + '" y="' + f(p.y + 5.5) + '" class="pl-ap">' + a.id + '</text>';
+    });
+    s += '<circle r="2.5" fill="#fff"/><circle r="5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="0.6"/>';
+    d.planes.slice().reverse().forEach(function (p) {
+      var q = pos(p.lat, p.lon);
+      if (Math.hypot(q.x, q.y) > K * 1.08) return;
+      var col = p.emergency ? '#ff453a' : altColor(p);
+      s += '<g transform="translate(' + f(q.x) + ' ' + f(q.y) + ')">';
+      s += '<g transform="rotate(' + Math.round(p.track || 0) + ') scale(0.34) translate(-12 -12)"><path d="' + PLANE_PATH + '" fill="' + col + '"/></g>';
+      if (!p.ground) s += '<text x="5" y="-3.5" class="pl-cs" fill="' + col + '">' + esc(flightName(p)) + '</text>';
+      s += '</g>';
+    });
+    return s + '</svg>';
+  }
+  var PLANE_PATH = 'M12 2.8c.8 0 1.4.8 1.4 1.8v4.6l7.1 4.3v2l-7.1-2.2v4.4l2.3 1.7v1.8L12 20.1l-3.7 1.1v-1.8l2.3-1.7v-4.4l-7.1 2.2v-2l7.1-4.3V4.6c0-1 .6-1.8 1.4-1.8z';
+  function prettyType(t) { return t ? String(t).replace(/\b([A-Z])([A-Z]{3,})\b/g, function (m, a, b) { return a + b.toLowerCase(); }) : ''; } // "BOEING 737" -> "Boeing 737"
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function planeRow(p) {
+    var row = el('div', 'au-row pl-row');
+    var ic = el('span', 'lv-ic pl-ic');
+    ic.innerHTML = '<svg viewBox="0 0 24 24" style="transform:rotate(' + (p.track || 0) + 'deg)"><path d="' + PLANE_PATH + '" fill="currentColor" stroke="none"/></svg>';
+    ic.style.color = p.emergency ? '#ff453a' : altColor(p);
+    row.appendChild(ic);
+    var t = el('div', 'au-rt');
+    var name = el('b', '', flightName(p));
+    if (p.military) name.appendChild(el('span', 'pl-tag', 'MIL'));
+    if (p.emergency || /^7[567]00$/.test(p.squawk || '')) name.appendChild(el('span', 'pl-tag red', 'SQK ' + (p.squawk || '')));
+    t.appendChild(name);
+    if (p.route) {
+      t.appendChild(el('small', 'pl-route', p.route.from.code + ' → ' + p.route.to.code + (p.route.to.city ? ' · ' + p.route.to.city : '')));
+      t.appendChild(el('small', '', [p.route.airline, prettyType(p.desc || p.type)].filter(Boolean).join(' · ')));
+    } else t.appendChild(el('small', '', [prettyType(p.desc || p.type) || 'Unknown aircraft', p.reg && p.reg !== flightName(p) ? p.reg : null].filter(Boolean).join(' · ')));
+    row.appendChild(t);
+    var w = el('div', 'au-rw');
+    var alt = el('b', '', altText(p));
+    if (!p.ground && p.vs != null && Math.abs(p.vs) >= 300) alt.appendChild(el('span', 'pl-vs', p.vs > 0 ? ' ↑' : ' ↓'));
+    w.appendChild(alt);
+    w.appendChild(el('small', '', p.nm + ' nm ' + compass(p.brg) + (p.kt != null && !p.ground ? ' · ' + Math.round(p.kt) + ' kt' : '')));
+    row.appendChild(w);
+    return row;
+  }
+  function renderPlanes() {
+    if (!isView('view-planes')) return;
+    var d = sky.planes, air = airborne(d);
+    $('plSub').textContent = !getPin() ? 'Sign in to see planes' : !d ? 'Loading…'
+      : air.length + (air.length === 1 ? ' aircraft' : ' aircraft') + ' in the air within ' + d.radiusNm + ' nm' + (d.stale ? ' · offline copy' : ' · live');
+    var box = $('plBody');
+    box.textContent = '';
+    if (!d) return;
+    var rc = el('div', 'au-box pl-rbox');
+    rc.innerHTML = planesRadar(d);
+    var key = el('div', 'pl-key');
+    [['#ff9f0a', 'Below 10,000 ft'], ['#64d2ff', '10–25,000 ft'], ['#bf5af2', 'Above 25,000 ft']].forEach(function (k) {
+      var i = el('span', '', k[1]); i.style.setProperty('--kc', k[0]); key.appendChild(i);
+    });
+    rc.appendChild(key);
+    box.appendChild(rc);
+    var list = el('div', 'au-box au-list pl-list');
+    if (!d.planes.length) list.appendChild(el('p', 'au-empty', d.error ? 'Could not reach the flight tracker. Trying again…' : 'No aircraft within ' + d.radiusNm + ' nm right now.'));
+    d.planes.forEach(function (p) { list.appendChild(planeRow(p)); });
+    box.appendChild(list);
+  }
+  $('plBack').addEventListener('click', function () { navTo(showMain, 'back'); });
+
+  /* Launch page: big countdown to the next SpaceX launch, its details and webcast, and what comes after */
+  function showLaunch() { homeView('view-launch'); renderLaunch(); skyLoad('launches', 5 * 60e3); skyLoad('fx', 60000); }
+  function statusCls(st) { st = String(st || '').toLowerCase(); return st === 'go' ? 'go' : st === 'success' || st === 'in flight' ? 'fly' : st === 'hold' || st === 'failure' || st === 'partial failure' ? 'bad' : st === 'tbc' ? 'tbc' : 'tbd'; }
+  var STATUS_WORDS = { go: 'Go for launch', tbc: 'Date not confirmed', tbd: 'Date to be decided', fly: 'In flight', bad: 'On hold' };
+  function renderLaunch() {
+    if (!isView('view-launch')) return;
+    var d = sky.launches, n = nextLaunch();
+    $('lnSub').textContent = !getPin() ? 'Sign in to see launches' : !d ? 'Loading…' : 'SpaceX · updated ' + ago(new Date(d.at).toISOString()) + (d.stale ? ' · offline copy' : '');
+    var box = $('lnBody');
+    box.textContent = '';
+    if (!d) return;
+    if (!n) { box.appendChild(el('div', 'au-box au-empty', d.error ? 'Could not reach Launch Library. Trying again soon.' : 'No SpaceX launches scheduled right now.')); return; }
+    var hero = el('div', 'au-box ln-hero');
+    var top = el('div', 'ln-top');
+    top.appendChild(el('span', 'ln-st st-' + statusCls(n.status), n.status));
+    top.appendChild(el('span', 'ln-rk', n.rocket));
+    hero.appendChild(top);
+    hero.appendChild(el('h2', 'ln-name', n.mission || n.name));
+    hero.appendChild(el('p', 'ln-tm', n.net - Date.now() > 0 ? 'T minus' : 'T plus'));
+    var cd = el('div', 'ln-cd sk-cd');
+    cd.setAttribute('data-t', String(n.net)); cd.setAttribute('data-f', 'blocks');
+    var p = cdParts(n.net - Date.now());
+    [['d', 'Days'], ['h', 'Hours'], ['m', 'Min'], ['s', 'Sec']].forEach(function (k) {
+      var c = el('div', 'ln-cell');
+      c.appendChild(el('b', '', pad2(p[k[0]])));
+      c.appendChild(el('small', '', k[1]));
+      cd.appendChild(c);
+    });
+    hero.appendChild(cd);
+    var g = el('div', 'wxc-grid ln-grid');
+    wxStat(g, 'Liftoff', pacDate(n.net) + ' · ' + pacTime(n.net));
+    if (n.windowEnd && n.windowStart && n.windowEnd - n.windowStart > 60e3) wxStat(g, 'Window', pacTime(n.windowStart) + ' – ' + pacTime(n.windowEnd));
+    else wxStat(g, 'Window', 'Instant');
+    wxStat(g, 'Pad', n.pad || '–');
+    wxStat(g, 'Site', (n.site || '–').replace(/, USA$/, ''));
+    if (n.orbit || n.missionType) wxStat(g, 'Mission', [n.missionType, n.orbit].filter(Boolean).join(' · '));
+    wxStat(g, 'Status', STATUS_WORDS[statusCls(n.status)] || n.statusName || n.status);
+    hero.appendChild(g);
+    if (/vandenberg/i.test(n.site || '')) hero.appendChild(el('p', 'ln-note', 'Launches from Vandenberg can often be seen from Mexicali, best just after sunset or before sunrise: look northwest 2 to 4 minutes after liftoff.'));
+    if (n.about) hero.appendChild(el('p', 'ln-about', n.about));
+    if (n.webcast) {
+      var a = el('a', 'ln-watch' + (n.webcastLive ? ' live' : ''), n.webcastLive ? 'Watch live now' : 'Webcast link');
+      a.href = n.webcast; a.target = '_blank'; a.rel = 'noopener';
+      hero.appendChild(a);
+    }
+    box.appendChild(hero);
+    box.appendChild(fxCard('launch'));
+    var rest = d.launches.filter(function (x) { return x.net > Date.now() - 10 * 60e3 && x.id !== n.id; }).slice(0, 6);
+    if (rest.length) {
+      box.appendChild(el('p', 'au-lbl', 'After that'));
+      var list = el('div', 'au-box au-list');
+      rest.forEach(function (x) {
+        var row = el('div', 'au-row');
+        row.appendChild(ico('rocket'));
+        var t = el('div', 'au-rt');
+        t.appendChild(el('b', '', x.mission || x.name));
+        t.appendChild(el('small', '', x.rocket + ' · ' + (x.site || '').split(',')[0]));
+        row.appendChild(t);
+        var w = el('div', 'au-rw');
+        w.appendChild(el('b', '', new Date(x.net).toLocaleDateString('en-US', { timeZone: 'America/Tijuana', month: 'short', day: 'numeric' })));
+        var sm = el('small', '', pacTime(x.net) + ' · ');
+        sm.appendChild(el('span', 'ln-st sm st-' + statusCls(x.status), x.status));
+        w.appendChild(sm);
+        row.appendChild(w);
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+    }
+  }
+  $('lnBack').addEventListener('click', function () { navTo(showMain, 'back'); });
+
+  /* Space Station page: the next pass you can see, where the station is now, and every pass for 3 days */
+  function showIss() { homeView('view-iss'); renderIss(); skyLoad('iss', 10000); skyLoad('fx', 60000); }
+  function stat2(box, label, value, sub) { wxStat(box, label, value); box.lastChild.appendChild(el('span', 'is-s2', sub)); }
+  function passDir(p) { return compass(p.startAz) + ' → ' + compass(p.endAz); }
+  function issMap(d) {
+    var land = window.WORLD_LAND || [];
+    var X = function (lon) { return ((lon + 180) / 360 * 360).toFixed(1); }, Y = function (lat) { return ((90 - lat) / 180 * 180).toFixed(1); };
+    var s = '<svg class="is-map" viewBox="0 18 360 128" preserveAspectRatio="xMidYMid slice" role="img" aria-label="World map with the Space Station\'s path">';
+    s += '<rect x="0" y="0" width="360" height="180" fill="rgba(10,8,30,0.55)"/>';
+    land.forEach(function (poly) {
+      s += '<path d="M' + poly.map(function (q) { return X(q[0]) + ' ' + Y(q[1]); }).join('L') + 'Z" fill="rgba(185,168,255,0.24)" stroke="rgba(185,168,255,0.38)" stroke-width="0.4"/>';
+    });
+    // the path, split where it crosses the date line; past part faint, future part bright
+    var tr = d.track || [], mid = 45, seg = function (pts, cls) {
+      var out = '', run = [];
+      pts.forEach(function (q, i) {
+        if (i && Math.abs(q[1] - pts[i - 1][1]) > 180) { if (run.length > 1) out += '<polyline class="' + cls + '" points="' + run.join(' ') + '"/>'; run = []; }
+        run.push(X(q[1]) + ',' + Y(q[0]));
+      });
+      if (run.length > 1) out += '<polyline class="' + cls + '" points="' + run.join(' ') + '"/>';
+      return out;
+    };
+    s += seg(tr.slice(0, mid + 1), 'is-past') + seg(tr.slice(mid), 'is-next');
+    var h = d.home;
+    if (h) s += '<circle cx="' + X(h.lon) + '" cy="' + Y(h.lat) + '" r="2" fill="#fff"/><text x="' + (Number(X(h.lon)) + 3.5) + '" y="' + (Number(Y(h.lat)) + 1.5) + '" class="is-home">Home</text>';
+    if (d.now) s += '<circle cx="' + X(d.now.lon) + '" cy="' + Y(d.now.lat) + '" r="6" fill="rgba(100,210,255,0.25)"/><circle cx="' + X(d.now.lon) + '" cy="' + Y(d.now.lat) + '" r="2.6" fill="#64d2ff" stroke="#fff" stroke-width="0.8"/>';
+    return s + '</svg>';
+  }
+  function renderIss() {
+    if (!isView('view-iss')) return;
+    var d = sky.iss;
+    $('isSub').textContent = !getPin() ? 'Sign in to see passes' : !d ? 'Loading…' : d.error ? d.error : 'Passes over home for the next 3 days';
+    var box = $('isBody');
+    box.textContent = '';
+    if (!d || !d.now) return;
+    var cur = issNow(d), nv = issNext(d, true), any = issNext(d, false);
+    // Hero: overhead now, or the next pass you can see
+    var hero = el('div', 'au-box is-hero');
+    var p = cur || nv || any;
+    hero.appendChild(el('p', 'is-k', cur ? (cur.visible ? 'Overhead now · look up' : 'Overhead now · not visible') : nv ? 'Next pass you can see' : 'Next pass'));
+    if (p) {
+      var big = el('div', 'is-big');
+      big.appendChild(el('b', '', cur ? compass(d.now.az) + ' · ' + Math.round(d.now.el) + '°' : pacTime(p.start)));
+      big.appendChild(el('span', '', cur ? 'until ' + pacTime(cur.end) : dayWord(p.start) + ', ' + pacDate(p.start).split(', ')[1]));
+      hero.appendChild(big);
+      if (!cur) { var cd = el('p', 'is-in sk-cd', inWords(p.start - Date.now())); cd.setAttribute('data-t', String(p.start)); cd.setAttribute('data-f', 'in'); hero.appendChild(cd); }
+      var g = el('div', 'wxc-grid');
+      stat2(g, 'Appears', compass(p.startAz), pacTime(p.start));
+      stat2(g, 'Highest', p.maxEl + '°', compass(p.maxAz) + ' · ' + pacTime(p.max || p.start));
+      stat2(g, 'Leaves', compass(p.endAz), pacTime(p.end));
+      hero.appendChild(g);
+      if (p.visible) hero.appendChild(el('p', 'ln-note', 'Look ' + COMPASS_LONG[compass(p.startAz)] + ' at ' + pacTime(p.start) + '. It rises to ' + p.maxEl + '° (' + (p.maxEl >= 60 ? 'almost straight up' : p.maxEl >= 30 ? 'about halfway up' : 'low over the horizon') + ') and is gone in ' + Math.max(1, Math.round((p.end - p.start) / 60000)) + ' minutes.'));
+      else if (!nv) hero.appendChild(el('p', 'ln-note', 'No visible passes in the next 3 days: the station only shows up in the hours after sunset or before sunrise, when it is still in sunlight.'));
+    } else hero.appendChild(el('p', 'au-empty', 'No passes found in the next 3 days.'));
+    box.appendChild(hero);
+    // Where it is now
+    var mc = el('div', 'au-box is-mapbox');
+    mc.innerHTML = issMap(d);
+    var lg = el('div', 'wxc-grid');
+    var n = d.now;
+    stat2(lg, 'Position', Math.abs(n.lat).toFixed(1) + '°' + (n.lat >= 0 ? 'N' : 'S'), Math.abs(n.lon).toFixed(1) + '°' + (n.lon >= 0 ? 'E' : 'W'));
+    stat2(lg, 'Altitude', ft(n.altKm) + ' km', ft(n.altKm / 1.609) + ' miles');
+    stat2(lg, 'Speed', ft(n.kmh), 'km/h');
+    mc.appendChild(lg);
+    mc.appendChild(el('p', 'is-lit', (n.sunlit ? 'In sunlight' : 'In Earth\'s shadow') + ' · ' + ft(n.km) + ' km from home'));
+    box.appendChild(mc);
+    box.appendChild(fxCard('iss'));
+    // Every pass
+    box.appendChild(el('p', 'au-lbl', 'All passes'));
+    var list = el('div', 'au-box au-list');
+    d.passes.forEach(function (x) {
+      var row = el('div', 'au-row' + (x.visible ? '' : ' is-dim'));
+      row.appendChild(ico('sat'));
+      var t = el('div', 'au-rt');
+      t.appendChild(el('b', '', dayWord(x.start) + ' · ' + pacTime(x.start)));
+      t.appendChild(el('small', '', Math.max(1, Math.round((x.end - x.start) / 60000)) + ' min · max ' + x.maxEl + '° · ' + passDir(x)));
+      row.appendChild(t);
+      var w = el('div', 'au-rw');
+      w.appendChild(el('span', 'is-tag' + (x.visible ? ' vis' : ''), x.visible ? 'Visible' : x.why === 'shadow' ? 'In shadow' : 'Daylight'));
+      row.appendChild(w);
+      list.appendChild(row);
+    });
+    if (!d.passes.length) list.appendChild(el('p', 'au-empty', 'No passes in the next 3 days.'));
+    box.appendChild(list);
+    if (d.check && d.check.errKm != null && d.check.errKm > 200) box.appendChild(el('p', 'ln-note', 'The orbit is being updated; pass times may be off by a few minutes.'));
+  }
+  $('isBack').addEventListener('click', function () { navTo(showMain, 'back'); });
+
+  /* Light modes: switches on Automations (all of them) and on the Launch and Space Station pages (their own) */
+  var FX_UI = {
+    weather: { name: 'Weather colors', icon: 'plane', sub: 'Lights that are on follow the flight category at Mexicali' },
+    music: { name: 'Music mode', icon: 'music', sub: 'Lights that are on take the color of the album cover playing' },
+    launch: { name: 'Launch glow', icon: 'rocket', sub: 'Lights glow orange for 2 minutes at SpaceX liftoff', test: 'launch' },
+    iss: { name: 'Space Station alert', icon: 'sat', sub: 'Lights turn blue while the station passes over, when you can see it', test: 'iss' },
+    quiet: { name: 'Quiet hours', icon: 'moon', sub: 'No launch or station alerts from 11 PM to 7 AM' }
+  };
+  var FX_ORDER = ['weather', 'music', 'launch', 'iss', 'quiet'];
+  var fxBusy = false;
+  async function fxSet(k, v) {
+    if (!sky.fx) return;
+    var prev = sky.fx.settings[k];
+    sky.fx.settings[k] = v;
+    renderFx(); renderLaunch(); renderIss();
+    var body = {}; body[k] = v;
+    var r = await api('/api/fx', { method: 'POST', body: body });
+    if (r.status === 200 && r.data && r.data.settings) { sky.fx = r.data; say(FX_UI[k].name, v ? 'On' : 'Off'); }
+    else { sky.fx.settings[k] = prev; say(r.data.error || 'Could not save'); }
+    renderFx(); renderLaunch(); renderIss();
+  }
+  async function fxTest(kind) {
+    if (fxBusy) return;
+    fxBusy = true;
+    var r = await api('/api/fx/test/' + kind, { method: 'POST' });
+    fxBusy = false;
+    if (r.status === 200) { say('Trying it', 'lights change for 8 seconds'); setTimeout(function () { loadLights({ silent: true }); }, 9500); }
+    else say(r.data.error || 'Could not try it');
+  }
+  function wxTestKind() { var a = pickStation(); return a && !a.missing && a.cat ? a.cat.toLowerCase() : 'vfr'; }
+  function fxSwitch(k) {
+    var on = !!(sky.fx && sky.fx.settings[k]);
+    var sw = el('button', 'lv-switch');
+    sw.type = 'button';
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    sw.setAttribute('aria-label', FX_UI[k].name);
+    var sp = sky.fx && sky.fx.spotify;
+    sw.disabled = !sky.fx || (k === 'music' && !on && !(sp && sp.connected));
+    sw.addEventListener('click', function () { fxSet(k, !on); });
+    return sw;
+  }
+  function fxRow(k) {
+    var ui = FX_UI[k], row = el('div', 'au-row fx-row');
+    row.appendChild(ico(ui.icon));
+    var t = el('div', 'au-rt');
+    t.appendChild(el('b', '', ui.name));
+    t.appendChild(el('small', '', ui.sub));
+    if (k === 'weather') {
+      var lg = el('small', 'fx-legend');
+      [['VFR', '#00ff46'], ['MVFR', '#006eff'], ['IFR', '#ff1400'], ['LIFR', '#ff00c8']].forEach(function (c) { var i = el('span', '', c[0]); i.style.setProperty('--dc', c[1]); lg.appendChild(i); });
+      t.appendChild(lg);
+    }
+    row.appendChild(t);
+    var test = ui.test || (k === 'weather' ? wxTestKind() : k === 'music' && sky.fx && sky.fx.spotify && sky.fx.spotify.connected ? 'music' : null);
+    if (test) {
+      var tb = el('button', 'fx-try', 'Try');
+      tb.type = 'button';
+      tb.setAttribute('aria-label', 'Try ' + ui.name);
+      tb.addEventListener('click', function () { fxTest(test); });
+      row.appendChild(tb);
+    }
+    row.appendChild(fxSwitch(k));
+    return row;
+  }
+  // The card on the Launch and Space Station pages
+  function fxCard(k) {
+    var c = el('div', 'au-box au-list fx-box');
+    c.appendChild(fxRow(k));
+    if (sky.fx && sky.fx.settings.quiet && sky.fx.settings[k]) c.appendChild(el('p', 'fx-note', 'Held during quiet hours (11 PM to 7 AM). Change it on Automations.'));
+    return c;
+  }
+  function spotifyBox() {
+    var sp = sky.fx && sky.fx.spotify;
+    var b = el('div', 'fx-sp');
+    var logo = el('span', 'fx-splogo');
+    logo.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#1ed760" stroke="none"/><path d="M7 9.3c3.5-1 7.3-.7 10.3 1M7.6 12.4c2.8-.8 5.8-.5 8.3.9M8.2 15.3c2.2-.6 4.4-.4 6.4.7" stroke="#000" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+    b.appendChild(logo);
+    var t = el('div', 'au-rt');
+    if (!sp || !sp.configured) {
+      t.appendChild(el('b', '', 'Spotify not set up'));
+      t.appendChild(el('small', '', 'Needs a free Spotify developer app: add its keys in Railway (Claude has the steps).'));
+      b.appendChild(t);
+      return b;
+    }
+    if (!sp.connected) {
+      t.appendChild(el('b', '', 'Spotify not connected'));
+      t.appendChild(el('small', '', sp.error || 'Sign in once so Music mode can see what is playing.'));
+      b.appendChild(t);
+      if (spLogin && Date.now() - spLogin.at < 5 * 60e3) {
+        var a = el('a', 'fx-connect', 'Connect');
+        a.href = spLogin.url; a.target = '_blank'; a.rel = 'noopener';
+        b.appendChild(a);
+      } else {
+        b.appendChild(el('span', 'fx-connect wait', '…'));
+        loadSpLogin();
+      }
+      return b;
+    }
+    var np = sky.spotifyNow;
+    t.appendChild(el('b', '', 'Spotify' + (sp.user ? ' · ' + sp.user : '')));
+    var s = el('small', '', np && np.playing ? np.title + ' · ' + np.artist : sp.error || 'Nothing playing right now');
+    if (np && np.playing && np.color) { var dot = el('i', 'mn-dot'); dot.style.setProperty('--dc', css(np.color)); s.insertBefore(dot, s.firstChild); }
+    t.appendChild(s);
+    b.appendChild(t);
+    var x = el('button', 'fx-try', 'Disconnect');
+    x.type = 'button';
+    x.addEventListener('click', async function () {
+      var r = await api('/api/spotify/disconnect', { method: 'POST' });
+      if (r.status === 200) { sky.fx.spotify = r.data; sky.spotifyNow = null; say('Spotify', 'Disconnected'); }
+      renderFx();
+    });
+    b.appendChild(x);
+    return b;
+  }
+  async function loadSpLogin() {
+    if (loadSpLogin.busy) return;
+    loadSpLogin.busy = true;
+    var r = await api('/api/spotify/login', { method: 'POST' });
+    loadSpLogin.busy = false;
+    if (r.status === 200 && r.data.url) { spLogin = { url: r.data.url, at: Date.now() }; renderFx(); }
+  }
+  async function loadSpotifyNow() {
+    var r = await api('/api/spotify', { quiet: true });
+    if (r.status === 200 && r.data) { if (sky.fx) sky.fx.spotify = r.data; sky.spotifyNow = r.data.now; renderFx(); }
+  }
+  function renderFx() {
+    var box = $('auFx');
+    if (!box || !isView('view-auto')) return;
+    box.textContent = '';
+    if (!sky.fx) { box.appendChild(el('p', 'au-empty', getPin() ? 'Loading…' : 'Sign in to see the light modes.')); return; }
+    var f = sky.fx;
+    if (f.alert || f.applied) {
+      var now = el('div', 'fx-now');
+      var c = f.alert ? (f.alert.kind === 'iss' ? { r: 0, g: 80, b: 255 } : f.alert.kind === 'launch' ? { r: 255, g: 90, b: 0 } : null) : f.applied.color;
+      if (c) { var d = el('i', 'mn-dot'); d.style.setProperty('--dc', css(c)); now.appendChild(d); }
+      now.appendChild(el('span', '', f.alert ? 'Now: ' + f.alert.label + ' · until ' + pacTime(f.alert.until) : 'Now: ' + (f.applied.source === 'music' ? '♪ ' : '') + f.applied.label));
+      box.appendChild(now);
+    }
+    FX_ORDER.forEach(function (k) {
+      box.appendChild(fxRow(k));
+      if (k === 'music') box.appendChild(spotifyBox());
+    });
+    box.appendChild(el('p', 'fx-note', 'Weather and music colors only change lights that are already on, and never turn one on. Turn them off and each light gets its own color back. Music wins over weather while a song plays.'));
+  }
 
   // Scenes: one tap sets brightness and white (or color) together
   var SCENES = [

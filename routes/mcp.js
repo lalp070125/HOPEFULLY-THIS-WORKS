@@ -8,6 +8,17 @@ module.exports = (ctx) => async (req, res) => {
   const body = await readJson(req, 50000);
   if (!body) return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
   const { hs, metrics, railway, usageStore, healthStore, claudeLog, weather, agents, cars, tasks, activity } = ctx;
+  const skySummary = () => { // cached values only: planes, next launch, ISS passes, light modes
+    const { planes, launches, iss, fx, spotify } = ctx;
+    if (!fx) return null;
+    const pc = planes.cache && planes.cache.data, n = launches.next(), p = iss.tle ? iss.upcoming() : [];
+    return {
+      planes: pc ? { count: pc.planes.length, at: pc.at, error: pc.error || null, nearest: pc.planes[0] ? (pc.planes[0].callsign || pc.planes[0].hex) + ' ' + pc.planes[0].altFt + ' ft ' + pc.planes[0].nm.toFixed(1) + ' nm' : null } : null,
+      nextLaunch: n ? { name: n.name, net: new Date(n.net).toISOString(), status: n.status } : null,
+      iss: { tleEpoch: iss.tle ? new Date(iss.tle.epoch).toISOString() : null, error: iss.tle ? null : iss.tleError, check: iss.live, nextPasses: p.slice(0, 3).map((x) => ({ start: new Date(x.start).toISOString(), maxEl: x.maxEl, visible: x.visible })) },
+      lightModes: fx.status(), spotify: spotify.status(),
+    };
+  };
   const deps = {
     log: claudeLog,
     usage: usageStore,
@@ -18,7 +29,7 @@ module.exports = (ctx) => async (req, res) => {
     weather: () => weather.get(false),
     getLights: async () => (await hs.lights(false)),
     setLight: (id, patch) => hs.setLight(id, patch),
-    snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors }),
+    snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors, sky: skySummary() }),
   };
   // Everything Claude does through the connector shows up in the app's terminal
   const label = (name, a) => { const who = a && typeof a === 'object' ? (a.name || a.title || a.task || a.id || a.agent || '') : ''; return who ? name + ' \u00b7 ' + String(who).slice(0, 50) : name; };

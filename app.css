@@ -850,6 +850,94 @@ html:has(#view-wx.active), html:has(#view-wx.active) body { background: #0b0816;
 .wxp-raw { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.55; color: #ece8ff; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wxp-foot { margin: 18px 6px 0; font-size: 12px; line-height: 1.4; color: rgba(221,214,254,0.5); }
 
+/* ---- Sky: the live strip on the main page, and the Planes, Launch and Space Station pages ---- */
+.mn-sky { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sk-tile { min-width: 0; padding: 10px 11px 11px; border-radius: 22px; text-align: left; color: #fff; display: flex; flex-direction: column; gap: 3px;
+  background: linear-gradient(160deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03) 62%), rgba(30,22,52,0.42);
+  border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 10px 26px rgba(0,0,0,0.3);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); transition: transform 150ms; }
+.sk-tile:active { transform: scale(0.96); }
+.sk-h { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(221,214,254,0.62); }
+.sk-h svg { flex: none; width: 15px; height: 15px; color: #cbbcff; }
+.sk-v { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sk-s { font-size: 12px; color: rgba(221,214,254,0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:has(#view-planes.active), html:has(#view-planes.active) body,
+html:has(#view-launch.active), html:has(#view-launch.active) body,
+html:has(#view-iss.active), html:has(#view-iss.active) body { background: #0b0816; }
+.skp .au-box { margin-top: 10px; }
+.skp .au-sub { margin-bottom: 8px; }
+/* Planes */
+.pl-rbox { padding: 12px; }
+.pl-radar { display: block; width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 1; }
+.pl-rl { font-size: 4.5px; fill: rgba(221,214,254,0.45); font-family: -apple-system, system-ui, sans-serif; }
+.pl-cmp { font-size: 6px; font-weight: 700; fill: rgba(221,214,254,0.6); text-anchor: middle; dominant-baseline: middle; font-family: -apple-system, system-ui, sans-serif; }
+.pl-ap { font-size: 4.5px; fill: rgba(255,255,255,0.55); font-family: -apple-system, system-ui, sans-serif; }
+.pl-cs { font-size: 5px; font-weight: 700; font-family: -apple-system, system-ui, sans-serif; paint-order: stroke; stroke: rgba(11,8,22,0.8); stroke-width: 1.2px; }
+.pl-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: rgba(221,214,254,0.7); }
+.pl-key span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--kc); vertical-align: 1px; }
+.pl-ic svg { width: 20px !important; height: 20px !important; }
+.au-row .pl-ic { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.1); }
+.pl-route { color: #ece8ff !important; }
+.pl-tag { display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 6px; vertical-align: 2px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; background: rgba(255,255,255,0.14); color: #ddd3ff; }
+.pl-tag.red { background: rgba(255,69,58,0.25); color: #ff6961; }
+.pl-vs { color: #cbbcff; }
+.pl-row .au-rw b { font-variant-numeric: tabular-nums; }
+/* Launch */
+.ln-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ln-st { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; background: rgba(255,255,255,0.12); color: #ddd3ff; }
+.ln-st.sm { padding: 1px 7px; font-size: 10.5px; vertical-align: 1px; }
+.ln-st.st-go { background: rgba(48,209,88,0.2); color: #30d158; }
+.ln-st.st-fly { background: rgba(100,210,255,0.2); color: #64d2ff; }
+.ln-st.st-tbc { background: rgba(255,214,10,0.18); color: #ffd60a; }
+.ln-st.st-bad { background: rgba(255,69,58,0.22); color: #ff6961; }
+.ln-rk { font-size: 14px; font-weight: 600; color: rgba(221,214,254,0.7); }
+.ln-name { margin: 12px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+.ln-tm { margin: 16px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(221,214,254,0.55); }
+.ln-cd { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ln-cell { padding: 10px 4px 8px; border-radius: 16px; text-align: center; background: rgba(255,255,255,0.08); }
+.ln-cell b { display: block; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.ln-cell small { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(221,214,254,0.55); }
+.ln-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ln-grid .wxc-s b { white-space: normal; font-size: 14px; line-height: 1.3; }
+.ln-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; background: rgba(100,210,255,0.1); font-size: 13.5px; line-height: 1.4; color: #cdeeff; }
+.ln-about { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: rgba(221,214,254,0.72); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.ln-watch { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; margin-top: 14px; border-radius: 14px; background: #f5f3ff; color: #140f24; font-size: 16px; font-weight: 700; text-decoration: none; }
+.ln-watch.live::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
+/* Space Station */
+.is-k { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(221,214,254,0.55); }
+.is-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.is-big b { font-size: 38px; font-weight: 700; letter-spacing: -0.025em; }
+.is-big span { font-size: 16px; color: rgba(221,214,254,0.75); }
+.is-in { margin: 2px 0 0; font-size: 15px; font-weight: 600; color: #64d2ff; }
+.is-hero .wxc-grid, .is-mapbox .wxc-grid { margin-top: 12px; }
+.is-mapbox { padding: 0; overflow: hidden; }
+.is-mapbox .wxc-grid { margin: 12px 14px 0; }
+.is-map { display: block; width: 100%; aspect-ratio: 360 / 128; }
+.is-past { fill: none; stroke: rgba(100,210,255,0.35); stroke-width: 1; stroke-dasharray: 2 2; }
+.is-next { fill: none; stroke: #64d2ff; stroke-width: 1.3; }
+.is-home { font-size: 6px; font-weight: 700; fill: #fff; font-family: -apple-system, system-ui, sans-serif; }
+.is-s2 { display: block; margin-top: 1px; font-size: 12px; color: rgba(221,214,254,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-legend { display: flex !important; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px !important; }
+.fx-legend span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--dc); box-shadow: 0 0 6px var(--dc); vertical-align: 1px; }
+.is-lit { margin: 10px 16px 14px; font-size: 13px; color: rgba(221,214,254,0.62); }
+.is-tag { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,0.1); color: rgba(221,214,254,0.6); }
+.is-tag.vis { background: rgba(48,209,88,0.2); color: #30d158; }
+.is-dim .au-rt b { color: rgba(255,255,255,0.75); }
+/* Light modes */
+.fx-row .au-rt small { line-height: 1.35; }
+.fx-row .lv-switch { margin-left: 2px; }
+.fx-try { flex: none; height: 30px; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,0.12); color: #fff; font-size: 13px; font-weight: 600; }
+.fx-try:active { background: rgba(255,255,255,0.22); }
+.fx-sp { display: flex; align-items: center; gap: 12px; margin: 0 0 10px 50px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,0.06); }
+.fx-sp .au-rt b { font-size: 14px; }
+.fx-sp .au-rt small { font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.fx-splogo svg { display: block; width: 26px; height: 26px; }
+.fx-connect { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; background: #1ed760; color: #000; font-size: 14px; font-weight: 700; text-decoration: none; }
+.fx-connect.wait { background: rgba(255,255,255,0.12); color: #fff; }
+.fx-now { display: flex; align-items: center; gap: 2px; margin: 10px 0 4px; padding: 9px 12px; border-radius: 14px; background: rgba(255,255,255,0.08); font-size: 14px; font-weight: 600; }
+.fx-note { margin: 4px 0 10px; font-size: 12.5px; line-height: 1.4; color: rgba(221,214,254,0.55); }
+.skp .fx-box .fx-note { margin-left: 50px; }
+
 /* ---- HOME app fit: the main page is exactly one screen, like a native app (no page scroll) ----
    Safe areas come from the notch / Dynamic Island and the home bar; --sat/--sab let tests fake them. */
 :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
@@ -861,10 +949,10 @@ html:has(#view-main.active), html:has(#view-main.active) body { height: 100%; ov
 #view-main .mn-app { margin: 4px 0 0; }
 #view-main .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); }
 #view-main .mn-date { margin: 6px 0 clamp(14px, 2.6vh, 28px); }
-#view-main .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
+#view-main .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
 #view-main .mn-card { min-height: 0; }
-/* Shorter iPhones (mini, SE, or Safari with toolbars): tighter cards so everything still fits */
-@media (max-height: 829px) {
+/* Every iPhone but the Max/Plus sizes (and Safari with toolbars): tighter cards so the main page fits one screen */
+@media (max-height: 899px) {
   #view-main .mn-card { padding: 12px; border-radius: 26px; }
   #view-main .mn-card .lv-ic { width: 40px; height: 40px; }
   #view-main .mn-card .lv-ic svg { width: 20px; height: 20px; }
@@ -878,11 +966,13 @@ html:has(#view-main.active), html:has(#view-main.active) body { height: 100%; ov
   #view-main .wxc-grid { margin-top: 10px; gap: 6px; }
   #view-main .wxc-s { padding: 7px 10px; border-radius: 14px; }
   #view-main .wxc-s b { font-size: 14px; }
+  #view-main .sk-tile { padding: 8px 10px 9px; border-radius: 19px; gap: 2px; }
+  #view-main .sk-v { font-size: 16px; }
 }
 @media (max-height: 700px) {
   #view-main .mn-date { display: none; }
-  #view-main .mn-hi { margin-bottom: 14px; }
-  #view-main .wxc-s:nth-child(n+4) { display: none; } /* weather card keeps wind, visibility and ceiling */
+  #view-main .mn-hi { margin-top: 4px; margin-bottom: 14px; }
+  #view-main .sk-s { display: none; } /* the live strip keeps its label and value */
 }
 
 /* ---- Page transitions (navTo in app.js): iOS-style push forward, pop back ---- */

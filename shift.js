@@ -525,11 +525,33 @@
     const busyAt = (id, t) => tl.slots.some((s) => tl.segs[s.key].some((g) => g.id === id && g.s <= t && t < g.e));
     const shadows = tl.slots.filter((s) => { const id = r.shadow[s.key]; return id && r.assign[s.key] && here(p, id, sp.s) && !busyAt(id, sp.s); }).map((s) => ({ slot: s, id: r.shadow[s.key], with: r.assign[s.key] }));
     const learning = new Set(shadows.map((x) => x.id));
-    // float: here but not on a spot when they start this rotation (they may pick one up later, which the board shows)
+    // extras: here but not on a spot when they start this rotation (more people than spots); they may pick one up later
     const floats = crewOf(p).filter((id) => { const T = tl.T[id]; return T.s < sp.e && T.e > sp.s && !learning.has(id) && !busyAt(id, Math.max(sp.s, T.s)); });
-    return { shadows, floats };
+    return { shadows, floats, extras: extraSpots(tl, i, floats) };
   }
-  const floatName = (tl, sp, id, starred) => nameOf(id) + (starred && starred.has(id) ? '*' : '') + (tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].s) + ')' : '');
+  /* each extra gets a shared spot to help on (BnB, Text, Lane, Expo; never one marked No): the one they pick up later if it is
+     shared, else the one with the fewest extras, then the one they are best at. Only words on the board: the plan does not change. */
+  function extraSpots(tl, i, floats) {
+    const out = new Map(), load = {}, shared = POS.filter((pos) => count(pos[0]) && lunchOk(pos[3]));
+    floats.slice().sort((a, b) => tl.T[a].s - tl.T[b].s || nameOf(a).localeCompare(nameOf(b))).forEach((id) => {
+      const per = person(id);
+      let next = null; // the set spot they pick up later in this rotation
+      tl.slots.forEach((s) => tl.segs[s.key].forEach((g) => { if (g.r === i && g.id === id && (!next || g.s < next.t)) next = { t: g.s, pos: s.pos }; }));
+      const can = shared.filter((pos) => level(per, pos[3]));
+      const pos = (next && can.indexOf(next.pos) >= 0 ? next.pos : null)
+        || can.slice().sort((a, b) => (load[a[0]] || 0) - (load[b[0]] || 0) || rating(per, b[3]) - rating(per, a[3]) || shared.indexOf(a) - shared.indexOf(b))[0]
+        || POS.filter((x) => count(x[0]) && level(per, x[3])).sort((a, b) => rating(per, b[3]) - rating(per, a[3]))[0] || null;
+      if (pos) load[pos[0]] = (load[pos[0]] || 0) + 1;
+      out.set(id, { pos, label: pos ? 'extra on ' + pos[1] : 'help where needed', next });
+    });
+    return out;
+  }
+  const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
+  /* "Ana* (in at 7, then Lane 1 at 9:30)" */
+  const extraName = (tl, sp, id, x, starred) => {
+    const more = (tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].s)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
+    return nameOf(id) + (starred && starred.has(id) ? '*' : '') + (more.length ? ' (' + more.join(', ') + ')' : '');
+  };
   function problems(p, tl, i) {
     const out = [], sp = tl.spans[i];
     const open = tl.slots.filter((s) => tl.segs[s.key].some((g) => g.r === i && !g.id));
@@ -669,7 +691,7 @@
       if (!dry) { g.fillStyle = GREY; font(g, 34, 500); g.fillText((stash ? 'TEST · ' : '') + longDate(date), W / 2, 62); }
       y = 80;
       list.forEach((i, n) => {
-        const sp = tl.spans[i], { shadows, floats } = lineup(p, tl, i);
+        const sp = tl.spans[i], { shadows, floats, extras } = lineup(p, tl, i);
         const lunches = tl.lunches.filter((b) => b.t >= sp.s && b.t < sp.e);
         const starred = new Set(lunches.map((b) => b.id));
         if (n) { y += 30; if (!dry) { g.fillStyle = '#e2ddd0'; g.fillRect(50, y, W - 100, 4); } y += 20; }
@@ -695,7 +717,9 @@
         }
         const extra = [];
         font(g, 36, 500);
-        if (floats.length) extra.push(...wrap(g, 'Float: ' + floats.map((id) => floatName(tl, sp, id, starred)).join(', '), 980));
+        const bySpot = new Map();
+        floats.forEach((id) => { const x = extras.get(id), k = x.label; if (!bySpot.has(k)) bySpot.set(k, []); bySpot.get(k).push(extraName(tl, sp, id, x, starred)); });
+        bySpot.forEach((names, label) => extra.push(...wrap(g, cap(label) + ': ' + names.join(', '), 980)));
         shadows.forEach((x) => extra.push(nameOf(x.id) + ' learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)));
         if (extra.length) { y += 30; extra.forEach((line) => { y += 48; if (!dry) { g.fillStyle = DARK; font(g, 36, 500); g.fillText(line, 50, y, 980); } }); }
         y += 20;
@@ -710,14 +734,15 @@
       if (T.e <= sp.s || T.s >= sp.e) return;
       const r = p.rounds[i] || emptyRound();
       const mine = tl.slots.flatMap((s) => tl.segs[s.key].filter((g) => g.r === i && g.id === id).map((g) => ({ t: g.s, what: s.pos[1] }))).sort((a, b) => a.t - b.t);
+      const extra = () => { const x = lineup(p, tl, i).extras.get(id); return x ? x.label : 'help where needed'; };
       if (!mine.length) {
         const k = Object.keys(r.shadow).find((q) => r.shadow[q] === id && r.assign[q] && posOf(q));
-        mine.push({ t: Math.max(sp.s, T.s), what: k ? 'learn ' + posOf(k)[1] : 'float' });
-      } else if (mine[0].t > Math.max(sp.s, T.s)) mine.unshift({ t: Math.max(sp.s, T.s), what: 'float' });
+        mine.push({ t: Math.max(sp.s, T.s), what: k ? 'learn ' + posOf(k)[1] : extra() });
+      } else if (mine[0].t > Math.max(sp.s, T.s)) mine.unshift({ t: Math.max(sp.s, T.s), what: extra() });
       mine.forEach((m) => { if (!steps.length || steps[steps.length - 1].what !== m.what) steps.push(m); });
     });
     const lunch = tl.lunches.find((b) => b.id === id);
-    return { T, first: steps.length ? steps[0].what : 'float', then: steps.slice(1).map((m) => hour(m.t) + ': ' + m.what), lunch };
+    return { T, first: cap(steps.length ? steps[0].what : 'help where needed'), then: steps.slice(1).map((m) => hour(m.t) + ': ' + m.what), lunch };
   }
   function drawArrivals(p, tl) {
     const days = crewOf(p).map((id) => Object.assign({ id }, dayOf(p, tl, id))).sort((a, b) => a.T.s - b.T.s || nameOf(a.id).localeCompare(nameOf(b.id)));
@@ -1068,9 +1093,10 @@
       if (later) spots.append(el('div', { className: 'then', textContent: later }));
     });
     box.append(spots);
-    const { shadows, floats } = lineup(p, tl, i);
-    const extra = [...floats.map((id) => [floatName(tl, sp, id), 'float']), ...shadows.map((x) => [nameOf(x.id), 'learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)])];
-    if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: 'Float and learning (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
+    const { shadows, floats, extras } = lineup(p, tl, i);
+    const extra = [...floats.map((id) => { const x = extras.get(id); return [nameOf(id) + (tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].s) + ')' : ''), x.label + (x.next ? ', then ' + x.next.pos[1] + ' at ' + hour(x.next.t) : '')]; }),
+      ...shadows.map((x) => [nameOf(x.id), 'learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)])];
+    if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: (floats.length && shadows.length ? 'Extras and learning' : floats.length ? 'Extras' : 'Learning') + ' (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
     // lunches, all day; each time can be changed
     const lunchBox = el('details', { className: 'card', open: true }, el('summary', { textContent: 'Lunches (' + tl.lunches.length + ')' }));
     const noLunch = crewOf(p).filter((id) => timeOf(p, id).h <= CFG.lunchOver).map(nameOf).sort();
@@ -1082,7 +1108,8 @@
       w.forEach((t) => sel.append(el('option', { value: t, textContent: clock(t) })));
       sel.value = String(b.t);
       sel.onchange = () => { const q = plan(); q.lunchSet[b.id] = Number(sel.value); view = i; fill(false); renderShift(); };
-      lunchBox.append(el('div', { className: 'line' }, el('span', {}, nameOf(b.id), el('small', { textContent: b.slot ? '  from ' + b.slot.pos[1] : '  float' })), sel));
+      const ex = b.slot ? null : lineup(p, tl, Math.max(0, spanOf(tl.spans, b.t))).extras.get(b.id);
+      lunchBox.append(el('div', { className: 'line' }, el('span', {}, nameOf(b.id), el('small', { textContent: b.slot ? '  from ' + b.slot.pos[1] : '  ' + (ex ? ex.label : 'extra') })), sel));
     });
     if (noLunch.length) lunchBox.append(el('p', { className: 'note small', textContent: 'No lunch (' + hrsText(CFG.lunchOver) + ' or less): ' + noLunch.join(', ') + '.' }));
     box.append(lunchBox);

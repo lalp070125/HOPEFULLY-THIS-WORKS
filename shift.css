@@ -215,10 +215,27 @@ html.offline .home-top .mn-app { display: none; }
 .cov.ok svg { flex: none; width: 18px; height: 18px; stroke-width: 2.4; }
 .cov.bad { padding: 12px 14px 10px; background: var(--warnbg); color: var(--warn); }
 .cov.bad > b { display: block; color: #ffd0c8; font-size: 16px; margin-bottom: 4px; }
-.cov-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 2px; border-radius: 0; background: none; border-top: 1px solid rgba(255,159,143,0.22); color: var(--warn); text-align: left; font-size: 15px; }
-.cov-row:disabled { opacity: 1; }
-.cov-row b { color: #fff; margin-right: 4px; }
-.cov-row svg { flex: none; width: 16px; height: 16px; stroke-width: 2.2; opacity: 0.8; }
+.cov-row { border-top: 1px solid rgba(255,159,143,0.22); }
+.cov-go { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 2px; border-radius: 0; background: none; color: var(--warn); text-align: left; font-size: 15px; }
+.cov-go:disabled { opacity: 1; }
+.cov-go b { color: #fff; margin-right: 4px; }
+.cov-go svg { flex: none; width: 16px; height: 16px; stroke-width: 2.2; opacity: 0.8; }
+.cov-sug { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 10px; }
+.cov-sug small { color: #ffd0c8; font-size: 13px; line-height: 1.35; }
+.cov-mv { flex: none; background: rgba(255,255,255,0.16); color: #fff; font-weight: 700; }
+/* the card after a change on a made board (changeCard) and the "Someone out or late?" sheet (renderOl) */
+.chg { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: rgba(203,188,255,0.13); box-shadow: inset 0 0 0 1px rgba(203,188,255,0.25); font-size: 15px; }
+.chg > b { display: block; font-size: 16px; }
+.chg-sub { margin: 4px 0 6px; color: var(--mute); font-size: 13px; }
+.chg-line { padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; }
+.chg-more { display: block; width: 100%; min-height: 44px; padding: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--lav); font-size: 14px; font-weight: 600; text-align: left; }
+.chg-btns { display: flex; gap: 8px; margin-top: 8px; }
+.chg-btns .mini { flex: 1; min-height: 44px; background: rgba(255,255,255,0.12); }
+.ol-opts { display: grid; gap: 8px; }
+.ol-opt { width: 100%; min-height: 50px; text-align: left; padding: 12px 16px; border-radius: 16px; font-size: 16px; font-weight: 600; }
+.ol-opt[aria-pressed="true"] { background: #f5f3ff; color: #140f24; }
+.ol-time { margin-top: 10px; }
+.ol-note { margin-top: 16px; color: #fff; }
 .cov-more, .cov-tip { margin: 6px 2px 0; font-size: 13px; color: var(--warn); opacity: 0.9; line-height: 1.35; }
 .pics-cov { margin: 6px 0 14px; }
 .pics-cov .mini { margin-top: 10px; background: rgba(255,255,255,0.14); color: #fff; font-weight: 700; }

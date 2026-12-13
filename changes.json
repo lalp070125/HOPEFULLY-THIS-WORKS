@@ -1,4 +1,5 @@
 [
+  { "v": 116, "title": "Someone out or late", "text": "When someone calls out, comes in late, leaves early or an extra person shows up, Shift Board changes only what it must and keeps everyone else where they were, shows what changed with an Undo, and suggests who could cover an open spot." },
   { "v": 115, "title": "Send to the crew", "text": "The board pictures page has a Send to the crew button that sends the whole-day board and Who goes where together, so the lead can drop them in the crew group chat in one step." },
   { "v": 114, "title": "Coverage check", "text": "Shift Board now checks the whole day at once: the board, the home card and the pictures page list every spot that has nobody for part of the day, with the times, before she saves or sends the picture." },
   { "v": 113, "title": "Greeting on one line", "text": "On Shift Board the greeting with the lead's name now shrinks to stay on one line, so the home page always fits the screen and never scrolls." },

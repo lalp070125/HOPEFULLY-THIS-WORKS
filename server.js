@@ -25,6 +25,8 @@ const { Passkeys } = require('./passkeys');
 
 const PORT = process.env.PORT || 3000;
 const APP_PIN = process.env.APP_PIN || '';
+// Shift Board (/shift) has its own code, for the shift lead. It opens only /api/shift/*, never the rest of the app.
+const SHIFT_PIN = process.env.SHIFT_PIN || '';
 
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -48,6 +50,14 @@ const FILES = {
   '/icon-192.png': ['icon-192.png', 'image/png'],
   '/icon-512.png': ['icon-512.png', 'image/png'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/shift': ['shift.html', 'text/html; charset=utf-8'],
+  '/shift/': ['shift.html', 'text/html; charset=utf-8'],
+  '/shift.css': ['shift.css', 'text/css; charset=utf-8'],
+  '/shift.js': ['shift.js', 'text/javascript; charset=utf-8'],
+  '/shift.webmanifest': ['shift.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/shift-icon-192.png': ['shift-icon-192.png', 'image/png'],
+  '/shift-icon-512.png': ['shift-icon-512.png', 'image/png'],
+  '/shift-touch-icon.png': ['shift-touch-icon.png', 'image/png'],
 };
 
 /* ---------- Hubspace lights API (protected by APP_PIN) ---------- */
@@ -109,6 +119,9 @@ cars.refreshRate = async (force) => { // log it only when a new rate really came
 };
 const passkeys = new Passkeys({ file: path.join(path.dirname(sessionFile), 'passkeys.json') });
 
+const { ShiftStore } = require('./shiftstore');
+const shift = new ShiftStore({ file: path.join(path.dirname(sessionFile), 'shift.json') });
+
 const backups = new Backups({
   dataDir: path.dirname(sessionFile),
   tz: process.env.SCHEDULE_TZ || 'America/Tijuana',
@@ -120,6 +133,7 @@ const backups = new Backups({
     'health.json': () => healthStore.reload(),
     'cars.json': () => cars.reload(), 'tasks.json': () => tasks.reload(),
     'history.json': () => history.reload(),
+    'shift.json': () => shift.reload(),
   },
 });
 const rawSnap = backups.snapshot.bind(backups);
@@ -246,12 +260,37 @@ const fx = new LightFx({
 fx.start();
 backups.reload['fx.json'] = () => fx.reload();
 
-const ctx = { planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { shift, planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
 const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'sky', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
+const shiftRoute = require('./routes/shift')(ctx);
+
+/* Shift Board's own gate: SHIFT_PIN (the shift lead) or APP_PIN (Luis). Wrong codes count toward the same lockout as the app PIN. */
+function sameText(a, b) {
+  const x = crypto.createHash('sha256').update(String(a)).digest();
+  const y = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+}
+function shiftGate(req, res) {
+  const ip = clientIp(req), now = Date.now();
+  let f = fails.get(ip);
+  if (f && f.until && f.until <= now) { fails.delete(ip); f = null; }
+  if (f && f.until > now) { sendJson(res, 429, { error: 'Too many wrong codes. Wait 10 minutes.' }); return false; }
+  const given = String(req.headers['x-shift-code'] || '');
+  const shiftReady = SHIFT_PIN && SHIFT_PIN !== APP_PIN; // the same code as the app PIN would open everything, so it is refused
+  if (given && ((APP_PIN && sameText(given, APP_PIN)) || (shiftReady && sameText(given, SHIFT_PIN)))) { fails.delete(ip); return true; }
+  if (given) { // a wrong code counts toward the lockout, so this cannot be used to guess the app PIN either
+    failTotal++;
+    const n = ((f && f.n) || 0) + 1;
+    fails.set(ip, { n: n, until: n >= 8 ? now + 10 * 60 * 1000 : 0 });
+  }
+  if (!shiftReady) sendJson(res, 503, { status: 'no_code', error: 'Shift Board is not set up yet. Luis needs to add SHIFT_PIN in Railway.' });
+  else sendJson(res, 401, { error: 'Wrong code' });
+  return false;
+}
 
 function gate(req, res) {
   if (!APP_PIN) { sendJson(res, 503, { status: 'no_pin', error: 'Add APP_PIN in Railway Variables to turn on light control.' }); return false; }
@@ -264,6 +303,11 @@ function gate(req, res) {
 async function handleApi(req, res, urlPath, query) {
   if (urlPath === '/api/passkey/options' || urlPath === '/api/passkey/login') {
     try { return await passkeyRoute.pub(req, res, urlPath, clientIp(req)); } catch (e) { console.error('Passkey error:', e && e.message); return sendJson(res, 500, { error: 'Server error' }); }
+  }
+  if (urlPath.startsWith('/api/shift/')) {
+    if (!shiftGate(req, res)) return;
+    try { if (await shiftRoute(req, res, urlPath)) return; return sendJson(res, 404, { error: 'Not found' }); }
+    catch (e) { console.error('Shift Board error:', e && e.message); return sendJson(res, 500, { error: 'Server error' }); }
   }
   if (!gate(req, res)) return;
   try {
@@ -310,7 +354,7 @@ const server = http.createServer((req, res) => {
 
   if (urlPath.startsWith('/api/')) {
     if (urlPath !== '/api/server' && !urlPath.startsWith('/api/activity')) res.on('finish', () => metrics.request(res.statusCode));
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey') && !urlPath.startsWith('/api/shift/')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
     return handleApi(req, res, urlPath, parsed.searchParams);
   }
 

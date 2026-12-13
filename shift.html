@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shift Board</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12151c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shift Board">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/shift.webmanifest">
+<link rel="apple-touch-icon" href="/shift-touch-icon.png">
+<link rel="icon" type="image/png" href="/shift-icon-192.png">
+<link rel="stylesheet" href="/shift.css">
+</head>
+<body>
+<!-- Login: the code Luis gives the shift lead (SHIFT_PIN in Railway) -->
+<section id="login" hidden>
+  <div class="lg-in">
+    <img src="/shift-icon-192.png" alt="" width="72" height="72">
+    <h1>Shift Board</h1>
+    <p class="note">Enter your code to open the board.</p>
+    <form id="lgForm" autocomplete="off">
+      <input id="lgCode" type="password" inputmode="text" autocomplete="current-password" placeholder="Code" aria-label="Code" required>
+      <button class="primary" type="submit" id="lgBtn">Open</button>
+    </form>
+    <p class="err" id="lgMsg" role="alert"></p>
+  </div>
+</section>
+
+<main id="app" hidden>
+  <header class="top">
+    <h1>Shift Board</h1>
+    <div class="tabs" role="tablist">
+      <button id="tShift" role="tab" type="button">Shift</button>
+      <button id="tTeam" role="tab" type="button">Team</button>
+    </div>
+  </header>
+  <div class="banner" id="banner" hidden><span>TEST SHIFT · made-up people · nothing is saved</span><button id="exitTest" type="button">Exit</button></div>
+
+  <section id="shift">
+    <div id="review"></div>
+    <div class="days" id="days"></div>
+
+    <div class="step"><h2><i>1</i>Who is working</h2><div id="working"></div></div>
+    <div class="step"><h2><i>2</i>When they come in</h2><div id="times"></div></div>
+    <div class="step"><h2><i>3</i>Make the board</h2>
+      <div class="seg" id="mode" role="radiogroup" aria-label="Mode"></div>
+      <p class="note" id="modeNote"></p>
+      <button class="primary" id="make" type="button">Make the board</button>
+    </div>
+    <div id="result"></div>
+
+    <button class="ghost" id="test" type="button">Try a test shift</button>
+    <details class="card" id="settings"><summary>Settings</summary><div id="setBody"></div></details>
+  </section>
+
+  <section id="team" hidden>
+    <h2>Add people</h2>
+    <div class="row"><input id="newName" placeholder="Name, or several: Ana, Leo, Mia" autocomplete="off" aria-label="New names"><button id="add" type="button">Add</button></div>
+    <p class="note">Tap a spot to set how good someone is there: <b>No → OK → Good → Best</b>. Nobody is ever put on a spot marked No. Scores out of 100 start from these and change a little after each shift; they stay in this app and never go on the board picture.</p>
+    <div id="people"></div>
+  </section>
+  <p class="status" id="status"></p>
+</main>
+
+<div id="pics" hidden>
+  <div class="pics-in">
+    <div class="pics-top"><b>Board pictures</b><button id="picsClose" type="button">Done</button></div>
+    <div id="picsList"></div>
+    <p class="note light">Tap Save, then Save Image. Or press and hold a picture and choose Save to Photos.</p>
+  </div>
+</div>
+<script src="/shift.js"></script>
+</body>
+</html>

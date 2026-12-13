@@ -5,7 +5,7 @@
   "scope": "/shift",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0816",
+  "background_color": "#1d1435",
   "theme_color": "#0b0816",
   "icons": [
     { "src": "/shift-icon-192.png", "sizes": "192x192", "type": "image/png" },

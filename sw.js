@@ -1,7 +1,11 @@
 // Network-first service worker: always tries the server, falls back to cache offline.
-// /api/ requests are never cached, so light states are always live.
-const CACHE = 'usage-v111';
-const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal-demo.css', '/terminal-demo.js', '/mascot.css', '/mascot.js', '/livefeed.css', '/livefeed.js', '/syspage.css', '/syspage.js', '/homeedit.css', '/homeedit.js', '/apple.css', '/manifest.webmanifest', '/icon-192.png', '/shift', '/shift.css', '/shift.js', '/shift.webmanifest', '/shift-icon-192.png', '/whatsnew.js'];
+// On bad WiFi the server may not answer at all, so after SLOW_MS the saved copy is used instead (the network
+// answer still refreshes the cache for next time): Shift Board and HOME open from the phone instead of a black screen.
+// /api/ requests are never cached, so light states are always live (Shift Board keeps its own copy of its data).
+const SLOW_MS = 3000;
+let slowUntil = 0; // after one slow or failed answer, the next ones (the page's own files) come from the phone at once for a while
+const CACHE = 'usage-v112';
+const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal-demo.css', '/terminal-demo.js', '/mascot.css', '/mascot.js', '/livefeed.css', '/livefeed.js', '/syspage.css', '/syspage.js', '/homeedit.css', '/homeedit.js', '/apple.css', '/manifest.webmanifest', '/icon-192.png', '/shift', '/shift.css', '/shift.js', '/shift.webmanifest', '/shift-icon-192.png', '/shift-touch-icon.png', '/whatsnew.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,19 +20,24 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  if (new URL(e.request.url).pathname.startsWith('/api/')) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res.ok && new URL(e.request.url).origin === location.origin) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match(new URL(e.request.url).pathname.startsWith('/shift') ? '/shift' : '/')))
-  );
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  const page = req.mode === 'navigate';
+  // the saved copy; a page falls back to its app's start page, anything else to nothing
+  const saved = () => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (page ? caches.match(url.pathname.startsWith('/shift') ? '/shift' : '/') : undefined));
+  const net = fetch(req).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+    return res;
+  });
+  e.waitUntil(net.then(() => {}, () => {})); // let a slow answer finish and refresh the cache
+  e.respondWith(new Promise((resolve) => {
+    let done = false;
+    const give = (res) => { if (!done && res) { done = true; resolve(res); } return !!res; };
+    const bad = () => { slowUntil = Date.now() + 15000; };
+    const timer = setTimeout(() => { bad(); saved().then(give); }, Date.now() < slowUntil ? 0 : SLOW_MS); // slow: use the saved copy if there is one, else keep waiting
+    net.then((res) => { clearTimeout(timer); if (res.status >= 502 && res.status <= 504) { bad(); saved().then((s) => give(s || res)); } else { if (!done) slowUntil = 0; give(res); } }, // server down: the saved copy
+      () => { clearTimeout(timer); bad(); saved().then((res) => { if (!give(res) && !done) { done = true; resolve(Response.error()); } }); });
+  }));
 });
 
 // Alerts from the server (heat, Railway, Claude usage)

@@ -139,17 +139,30 @@
 
   /* ---------- server ---------- */
   async function call(method, body, url) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl && setTimeout(() => ctl.abort(), method === 'GET' ? 8000 : 15000); // bad WiFi: stop waiting, the phone's copy stays on screen
     try {
-      const r = await fetch(url || '/api/shift/state', { method, cache: 'no-store', headers: Object.assign({ 'x-shift-code': code }, body ? { 'content-type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+      const r = await fetch(url || '/api/shift/state', { method, cache: 'no-store', signal: ctl ? ctl.signal : undefined, headers: Object.assign({ 'x-shift-code': code }, body ? { 'content-type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
       let data = {};
       try { data = await r.json(); } catch (e) {}
+      if (r.status === 502 || r.status === 504 || (r.status === 503 && !data.error)) throw new Error('down'); // the server is down (not our 503): same as no connection
+      setOffline(false);
       return { status: r.status, data };
-    } catch (e) { return { status: 0, data: {} }; }
+    } catch (e) { setOffline(true); return { status: 0, data: {} }; }
+    finally { clearTimeout(timer); }
   }
   let saveTimer = null, pending = false, pushing = false, hold = false;
+  /* offline (Luis asked: with no data or bad WiFi Shift Board must still open, never a black screen). The last copy is
+     kept on this phone (cache()) and shown at once; the page itself comes from the service worker (sw.js, after 3 s at most).
+     While no call gets through, a pill at the top of every page says so and when the copy is from (paintOffline). Changes
+     made offline are kept on the phone (pending) and sent when it is back online; if the server has a newer copy by then,
+     the two are merged part by part (mergeDocs: the team, the settings, each day's plan), so nothing she did is thrown away
+     unless the same part also changed on another phone (then the newer one stays and she is told). */
+  let offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  let syncedAt = 0, baseDoc = null; // when this phone last had the server's copy, and that copy (JSON) for merging
   let role = 'lead'; // from the server: 'owner' is Luis (Developer page)
   function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; paintAsk(); if (role === 'owner' && window.whatsNew) window.whatsNew(); } // Luis: "You're on the new version" once per update (whatsnew.js)
-  function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role })); } catch (e) {} } // a test shift never reaches it
+  function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, syncedAt, base: baseDoc })); } catch (e) {} paintOffline(); } // a test shift never reaches it
   /* the server came back with no Shift Board data at all (its volume was lost) but this phone has a copy with people: put it back */
   function putBackPhoneCopy(r, cached) {
     if (r.data.doc || !cached || !cached.doc || !Array.isArray(cached.doc.people) || !cached.doc.people.length) return false;
@@ -170,20 +183,79 @@
     if (!pending || stash || !loaded) return;
     if (pushing) { clearTimeout(saveTimer); saveTimer = setTimeout(push, 400); return; }
     pushing = true; pending = false;
+    const wasOff = offline, sent = JSON.stringify(state);
     const r = await call('PUT', { doc: state, base: version });
     pushing = false;
-    if (r.status === 200) { version = r.data.version; cache(); }
-    else if (r.status === 409 && r.data.doc) { version = r.data.version; state = norm(r.data.doc); cache(); render(); say('It changed on another phone, so this shows the newest copy.'); }
+    if (r.status === 200) { version = r.data.version; baseDoc = sent; syncedAt = Date.now(); cache(); if (wasOff) say('Back online. Your changes are saved.'); }
+    else if (r.status === 409 && r.data.doc) takeServer(r.data.doc, r.data.version);
     else if (r.status === 401 || r.status === 503) { pending = true; cache(); showLogin(r.data.error || 'Enter your code again.'); }
-    else { pending = true; cache(); say('Not saved yet: no connection. It saves when you are back online.'); }
+    else { pending = true; cache(); if (!wasOff) say('Not saved yet: no connection. It is kept on this phone and saves when you are back online.', 4500); }
+  }
+  /* the server has a newer copy and this phone has changes it has not sent yet: keep both where they do not clash */
+  function mergeDocs(baseJ, mine, theirs) {
+    let base = null;
+    try { base = norm(JSON.parse(baseJ)); } catch (e) {}
+    if (!base) return { doc: theirs, kept: 0, lost: 1 };
+    const out = JSON.parse(JSON.stringify(theirs)), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    let kept = 0, lost = 0;
+    const part = (b, m, t, set) => { if (same(m, b)) return; if (same(t, b)) { set(m); kept++; } else if (!same(m, t)) lost++; };
+    ['people', 'settings'].forEach((k) => part(base[k], mine[k], theirs[k], (v) => { out[k] = v; }));
+    new Set(Object.keys(base.plans).concat(Object.keys(mine.plans), Object.keys(theirs.plans))).forEach((d) =>
+      part(base.plans[d], mine.plans[d], theirs.plans[d], (v) => { if (v === undefined) delete out.plans[d]; else out.plans[d] = v; }));
+    return { doc: out, kept, lost };
+  }
+  function takeServer(doc, v) {
+    const theirs = norm(doc), m = baseDoc ? mergeDocs(baseDoc, state, theirs) : { doc: theirs, kept: 0, lost: 1 };
+    version = v; baseDoc = JSON.stringify(theirs); state = norm(m.doc); syncedAt = Date.now();
+    pending = m.kept > 0; cache(); render();
+    if (pending) push();
+    say(m.kept ? (m.lost ? 'Saved. A few of your changes clashed with newer ones from another phone, so those show the newer ones.' : 'Saved, together with newer changes from another phone.') : 'It changed on another phone, so this shows the newest copy.', 4500);
+  }
+  /* the offline pill at the top of every page (home: in place of the name) */
+  const PT = 'America/Tijuana';
+  function whenShort(t) { // "3:42 PM" today, "Sat 3:42 PM" this week, else "Dec 5, 3:42 PM" (Pacific)
+    const d = new Date(t), day = (x) => x.toLocaleDateString('en-US', { timeZone: PT });
+    const time = d.toLocaleTimeString('en-US', { timeZone: PT, hour: 'numeric', minute: '2-digit' });
+    if (day(d) === day(new Date())) return time;
+    return d.toLocaleDateString('en-US', Date.now() - t < 6 * 864e5 ? { timeZone: PT, weekday: 'short' } : { timeZone: PT, month: 'short', day: 'numeric' }) + (Date.now() - t < 6 * 864e5 ? ' ' : ', ') + time;
+  }
+  function offPill() {
+    const b = el('button', { className: 'off-pill', type: 'button' });
+    b.hidden = true; b.innerHTML = svg('offline'); b.append(el('span'));
+    b.onclick = explainOffline;
+    return b;
+  }
+  function paintOffline() {
+    const on = offline && loaded && !stash, wait = on && pending;
+    document.documentElement.classList.toggle('offline', on);
+    const t = wait ? 'Offline \u00b7 changes not sent yet' : 'Offline \u00b7 ' + (syncedAt ? 'copy from ' + whenShort(syncedAt) : 'saved copy');
+    document.querySelectorAll('.off-pill').forEach((b) => {
+      b.hidden = !on;
+      if (!on) return;
+      b.classList.toggle('wait', wait);
+      b.lastChild.textContent = t;
+      b.setAttribute('aria-label', t + '. Tap for details.');
+    });
+  }
+  function setOffline(on) {
+    if (offline === on) return;
+    offline = on;
+    paintOffline();
+    if (!on && loaded && !stash) { say(pending ? 'Back online. Sending your changes\u2026' : 'Back online.'); if (pending && !pushing) setTimeout(push, 0); }
+  }
+  function retry() { if (!loaded || stash) return; if (pending) push(); else open(); }
+  function explainOffline() {
+    say(pending ? 'No connection. Your changes are kept on this phone and are sent as soon as it is back online.'
+      : 'No connection. This is the copy saved on this phone' + (syncedAt ? ' at ' + whenShort(syncedAt) : '') + '. Trying again\u2026', 6000);
+    retry();
   }
   let sayTimer = null;
-  const say = (t) => { // a small toast at the top that fades away
+  const say = (t, ms) => { // a small toast at the top that fades away
     const n = $('status');
     clearTimeout(sayTimer);
     if (!t) { n.classList.remove('on'); return; }
     n.textContent = t; n.classList.add('on');
-    sayTimer = setTimeout(() => n.classList.remove('on'), 2800);
+    sayTimer = setTimeout(() => n.classList.remove('on'), ms || 2800);
   };
 
   /* ---------- the plan for one day ---------- */
@@ -821,6 +893,7 @@
     chev: '<path d="M9 5l7 7-7 7"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.4 5l-2.8 14"/>',
+    offline: '<path d="M3 9a14 14 0 0 1 4.3-2.7M10.4 5.1A14 14 0 0 1 21 9"/><path d="M6 12.6a9 9 0 0 1 3-1.8M14.2 10.5A9 9 0 0 1 18 12.6"/><path d="M9 16.1a4.4 4.4 0 0 1 6 0"/><path d="M12 19.6v.01"/><path d="M4 4l16 16"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
   };
   const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
@@ -1816,6 +1889,7 @@
   }
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
   document.querySelector('#v-home .home-top').append(askButton('home-ask')); // in the top row, under the status bar
+  document.querySelectorAll('.view .au-top, #v-home .home-top').forEach((t) => t.append(offPill())); // shown only while offline
   $('askClose').onclick = closeAsk;
   ['ask', 'pics'].forEach((id) => { const e = $(id); e.addEventListener('scroll', () => e.classList.toggle('scrolled', e.scrollTop > 4), { passive: true }); }); // frosted top bar once scrolled
   $('tpCancel').onclick = closePicker;
@@ -1830,32 +1904,38 @@
     $('lgMsg').textContent = msg || '';
     setTimeout(() => $('lgCode').focus(), 50);
   }
-  function useDoc(doc, v) {
+  function useDoc(doc, v, base) { // base: the server's copy behind it, when it comes from this phone's cache
     const first = !loaded;
     state = norm(doc); version = v || 0; loaded = true;
+    baseDoc = base !== undefined ? base : JSON.stringify(state);
     let counted = false;
     Object.keys(state.plans).filter((d) => d < dayFrom(0)).forEach((d) => { if (countPlan(d)) counted = true; }); // past shifts count
     if (first) date = boardDay();
     if (counted) save();
   }
-  function showApp() { $('login').hidden = true; $('app').hidden = false; render(); }
+  function showApp() { $('login').hidden = true; $('app').hidden = false; render(); paintOffline(); }
   async function open() {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
-    if (cached && cached.doc && !loaded) { setAccess({ role: cached.role }); useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); }
+    if (cached && cached.doc && !loaded) { setAccess({ role: cached.role }); syncedAt = cached.syncedAt || 0; useDoc(cached.doc, cached.version, cached.base || null); pending = pending || !!cached.pending; showApp(); }
+    const wasOff = offline;
     const r = await call('GET');
     if (r.status === 200) {
       const was = role;
       setAccess(r.data);
       if (putBackPhoneCopy(r, cached)) return;
-      if (loaded && !pending && r.data.version === version) { if (was !== role) { cache(); renderHome(); } return; } // nothing new
-      if (cached && cached.pending && cached.version === r.data.version) { pending = true; push(); return; }
-      useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
+      if (pushing) return; // a save is on its way; it brings the newest copy back
+      if (loaded && !pending && r.data.version === version) { syncedAt = Date.now(); cache(); if (was !== role) renderHome(); return; } // nothing new
+      if (loaded && pending) { // changes made on this phone (offline) that the server does not have yet
+        if (r.data.version === version) push(); else if (r.data.doc) takeServer(r.data.doc, r.data.version);
+        return;
+      }
+      useDoc(r.data.doc, r.data.version); pending = false; syncedAt = Date.now(); cache(); showApp();
       return;
     }
     if (r.status === 401) { try { localStorage.removeItem(CODE_KEY); } catch (e) {} ss('shift-pass', ''); code = ''; showLogin('Enter your code.'); return; }
     if (r.status === 429 || r.status === 503) { showLogin(r.data.error); return; }
-    if (cached && cached.doc) say('Offline: showing the last copy on this phone.');
+    if (cached && cached.doc) { if (!wasOff) say('Offline: showing the copy saved on this phone' + (syncedAt ? ' at ' + whenShort(syncedAt) : '') + '.', 4500); }
     else showLogin('No connection. Try again in a moment.');
   }
   $('lgForm').onsubmit = async (e) => {
@@ -1873,7 +1953,7 @@
       let cached = null;
       try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (x) {}
       if (putBackPhoneCopy(r, cached)) return;
-      useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
+      useDoc(r.data.doc, r.data.version); pending = false; syncedAt = Date.now(); cache(); showApp();
       return;
     }
     code = '';
@@ -1892,7 +1972,9 @@
   $('exitTest').onclick = endTest;
   $('picsClose').onclick = () => { $('pics').hidden = true; $('picsList').replaceChildren(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && loaded) { if (pending) push(); else if (!stash) open(); } });
-  window.addEventListener('online', () => { if (pending) push(); });
+  window.addEventListener('online', retry);
+  window.addEventListener('offline', () => setOffline(true));
+  setInterval(() => { if (offline && !document.hidden) retry(); }, 20000); // keep trying while offline
   setInterval(() => { if (loaded && page === 'home' && !document.hidden && !$('app').hidden) renderHome(); }, 30000); // the "right now" card
   if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
   /* a Home Screen app resumes the old page: when it comes back on screen after an update, reload it (as HOME does),

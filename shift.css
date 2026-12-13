@@ -196,7 +196,7 @@ html.offline .home-top .mn-app { display: none; }
 .rtabs { display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 4px; margin: 18px -16px 0; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
 .rtabs::-webkit-scrollbar { display: none; }
 .rtabs .chip { white-space: nowrap; flex: none; }
-.rhead { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 4px 2px; }
+.rhead { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 4px 2px; scroll-margin-top: calc(var(--sat) + 16px); }
 .rhead b { font-size: 26px; letter-spacing: -0.02em; color: #ffb3d9; }
 .rhead span { font-size: 14px; color: var(--mute); }
 .pos { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
@@ -210,6 +210,18 @@ html.offline .home-top .mn-app { display: none; }
 .pos select.open { background: var(--warnbg); color: var(--warn); }
 .then { color: var(--mute); font-size: 13px; margin: -1px 0 4px 92px; }
 .alert { background: var(--warnbg); color: var(--warn); border-radius: 16px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+.cov { margin-top: 14px; border-radius: 16px; font-size: 15px; } /* the coverage check (gaps in shift.js) */
+.cov.ok { display: flex; align-items: center; gap: 8px; padding: 11px 14px; background: rgba(48,209,88,0.14); color: #86e3a6; font-weight: 600; }
+.cov.ok svg { flex: none; width: 18px; height: 18px; stroke-width: 2.4; }
+.cov.bad { padding: 12px 14px 10px; background: var(--warnbg); color: var(--warn); }
+.cov.bad > b { display: block; color: #ffd0c8; font-size: 16px; margin-bottom: 4px; }
+.cov-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 2px; border-radius: 0; background: none; border-top: 1px solid rgba(255,159,143,0.22); color: var(--warn); text-align: left; font-size: 15px; }
+.cov-row:disabled { opacity: 1; }
+.cov-row b { color: #fff; margin-right: 4px; }
+.cov-row svg { flex: none; width: 16px; height: 16px; stroke-width: 2.2; opacity: 0.8; }
+.cov-more, .cov-tip { margin: 6px 2px 0; font-size: 13px; color: var(--warn); opacity: 0.9; line-height: 1.35; }
+.pics-cov { margin: 6px 0 14px; }
+.pics-cov .mini { margin-top: 10px; background: rgba(255,255,255,0.14); color: #fff; font-weight: 700; }
 .line { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .line:last-child { border-bottom: 0; }
 .line small { color: var(--mute); }

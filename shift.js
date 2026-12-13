@@ -654,6 +654,35 @@
     return out;
   }
 
+  /* the coverage check (Luis asked): every spot with nobody on it for part of the day, all day at once, so a gap on another
+     rotation's tab is never missed. Spots with more than one person (BnB, Text) only count their first person. */
+  function gaps(p, tl) {
+    const out = [];
+    tl.slots.filter((s) => !s.n).forEach((s) => {
+      const list = [];
+      tl.segs[s.key].forEach((g) => { if (g.id) return; const last = list[list.length - 1]; if (last && last.e === g.s) last.e = g.e; else list.push({ s: g.s, e: g.e, r: g.r }); });
+      if (list.length) out.push({ pos: s.pos, list });
+    });
+    return out;
+  }
+  const ampm = (m) => (m % 1440 < 720 ? ' AM' : ' PM');
+  const fromTo = (s, e) => hour(s) + (ampm(s) === ampm(e) ? '' : ampm(s)) + '\u2013' + hour(e) + ampm(e); // "6–7 AM", "11:30 AM–1 PM"
+  const gapText = (g) => g.pos[1] + ' ' + g.list.map((x) => fromTo(x.s, x.e)).join(', ');
+  const gapsFor = (d) => (madeFor(d) ? gaps(fixPlan(state.plans[d]), timeline(fixPlan(state.plans[d]))) : []);
+  function coverageBox(p, tl, jump) {
+    const g = gaps(p, tl);
+    if (!g.length) { const ok = el('p', { className: 'cov ok' }); ok.innerHTML = svg('check'); ok.append('Every spot has someone all day'); return ok; }
+    const box = el('div', { className: 'cov bad', role: 'status' }, el('b', { textContent: g.length === 1 ? '1 spot has nobody for part of the day' : g.length + ' spots have nobody for part of the day' }));
+    g.slice(0, 6).forEach((x) => {
+      const row = el('button', { className: 'cov-row', type: 'button' }, el('span', {}, el('b', { textContent: x.pos[1] }), ' ' + x.list.map((y) => fromTo(y.s, y.e)).join(', ')));
+      if (jump) { row.insertAdjacentHTML('beforeend', svg('chev')); row.onclick = () => jump(x.list[0].r); } else row.disabled = true;
+      box.append(row);
+    });
+    if (g.length > 6) box.append(el('p', { className: 'cov-more', textContent: 'and ' + (g.length - 6) + ' more' }));
+    box.append(el('p', { className: 'cov-tip', textContent: jump ? 'Tap one to see that rotation and pick someone, or change who works. Left open, the picture says OPEN.' : 'Left open, the picture says OPEN there.' }));
+    return box;
+  }
+
   /* ---------- after the shift: a few questions; scores change a little, quietly ---------- */
   function countPlan(d) {
     const p = state.plans[d];
@@ -867,7 +896,14 @@
     if (!p.done || !crewOf(p).length) return;
     const tl = timeline(p), all = tl.spans.map((x, i) => i);
     const pics = [['Whole day', drawBoard(p, tl, all)], ...tl.spans.map((sp, i) => [range(sp), drawBoard(p, tl, [i])]), ['Who goes where (by person)', drawArrivals(p, tl)]];
-    $('picsList').replaceChildren(...pics.map(([label, c], n) => {
+    const g = gaps(p, tl), head = [];
+    if (g.length) { // the coverage check, before she saves or sends it
+      const fix = el('button', { className: 'mini', type: 'button', textContent: 'Fix it first' });
+      fix.onclick = () => { $('pics').hidden = true; $('picsList').replaceChildren(); view = g[0].list[0].r; if (page !== 'board') go('board'); else renderShift(); };
+      head.push(el('div', { className: 'cov bad pics-cov' }, el('b', { textContent: 'Heads up: ' + (g.length === 1 ? '1 spot has' : g.length + ' spots have') + ' nobody for part of the day' }),
+        el('p', { className: 'cov-tip', textContent: g.slice(0, 4).map(gapText).join(' \u00b7 ') + (g.length > 4 ? ' and ' + (g.length - 4) + ' more' : '') + '. The pictures say OPEN there.' }), fix));
+    }
+    $('picsList').replaceChildren(...head, ...pics.map(([label, c], n) => {
       const img = el('img', { src: c.toDataURL('image/png'), alt: 'Board, ' + label });
       const b = el('button', { className: 'primary', type: 'button', textContent: 'Save ' + (n ? label : 'whole day') + ' picture' });
       b.onclick = () => savePicture(c, (stash ? 'test-' : '') + 'board-' + date + '-' + (n ? label.replace(/[^0-9a-z]+/gi, '-') : 'day') + '.png', b);
@@ -1082,12 +1118,14 @@
     const tm = dayFrom(1), pt = fixPlan(state.plans[tm] || blank()), nT = crewOf(pt).length;
     const bd = boardDay(), made = madeFor(bd);
     const due = reviewDue(), last = Object.keys(state.plans).filter((d) => state.plans[d].review).sort().pop();
+    const gT = gapsFor(tm).length, gB = bd === tm ? 0 : gapsFor(bd).length; // the coverage check: one orange pill, not two for the same day
+    const openText = (n) => n + (n === 1 ? ' spot' : ' spots') + ' open';
     const g = $('homeGrid');
     g.replaceChildren(
-      homeCard({ icon: 'cal', title: 'Tomorrow', sub: shortDate(tm) + (nT ? ' · ' + nT + ' working' : ''), pillIcon: madeFor(tm) ? 'check' : 'plus',
-        pill: madeFor(tm) ? 'Board ready' : nT ? 'Make the board' : 'Pick who works', onTap: () => { date = tm; view = null; go('shift'); } }),
-      homeCard({ icon: 'board', title: 'Board', sub: made ? dayWord(bd) + ' · ' + spans(fixPlan(state.plans[bd])).length + ' rotations' : 'No board yet', pillIcon: 'image',
-        pill: made ? 'Save pictures' : 'Not made yet', onTap: () => { date = bd; view = null; go('board'); } }),
+      homeCard({ icon: 'cal', title: 'Tomorrow', sub: shortDate(tm) + (nT ? ' · ' + nT + ' working' : ''), pillIcon: madeFor(tm) ? (gT ? 'board' : 'check') : 'plus', hot: !!gT,
+        pill: madeFor(tm) ? (gT ? openText(gT) : 'Board ready') : nT ? 'Make the board' : 'Pick who works', onTap: () => { date = tm; view = null; go(gT ? 'board' : 'shift'); } }),
+      homeCard({ icon: 'board', title: 'Board', sub: made ? dayWord(bd) + ' · ' + spans(fixPlan(state.plans[bd])).length + ' rotations' : 'No board yet', pillIcon: 'image', hot: !!gB,
+        pill: made ? (gB ? openText(gB) : 'Save pictures') : 'Not made yet', onTap: () => { date = bd; view = null; go('board'); } }),
       homeCard({ icon: 'team', title: 'Team', sub: 'Strengths & scores', pillIcon: 'star', pill: state.people.length ? state.people.length + ' people' : 'Add people', onTap: () => go('team') }),
       homeCard({ icon: 'chat', title: 'After shift', sub: due ? 'How did ' + (due === dayFrom(0) ? 'today' : dayWord(due).toLowerCase()) + ' go?' : last ? 'Last: ' + state.plans[last].review.overall.replace(/^./, (x) => x.toUpperCase()) + ' · ' + dayWord(last) : 'Questions after a shift',
         dot: due ? '#ff9f0a' : null, hot: !!due, pillIcon: due ? 'chat' : 'check', pill: due ? 'A few quick taps' : 'All caught up', onTap: () => go('after') }),
@@ -1155,6 +1193,7 @@
       : 'Everyone goes where they are best. Nobody is learning today.';
     $('make').textContent = p.done && crewOf(p).length ? 'Open the board' : 'Make the board';
     $('make').disabled = !crewOf(p).length;
+    $('shiftCov').replaceChildren(...(p.done && crewOf(p).length && spans(p).length ? [coverageBox(p, timeline(p), (k) => { view = k; go('board'); })] : []));
   }
   function renderSetup() {
     const p = peek();
@@ -1183,7 +1222,8 @@
     const pics = el('button', { className: 'primary', type: 'button', textContent: 'Save the board picture' });
     pics.onclick = showPictures;
     const tabs = el('div', { className: 'rtabs' }, ...tl.spans.map((x, k) => chip(range(x), k === i, () => { view = k; renderShift(); })));
-    box.append(pics, tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
+    const jump = (k) => { view = k; renderShift(); const h = $('result').querySelector('.rhead'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    box.append(coverageBox(p, tl, jump), pics, tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
     problems(p, tl, i).forEach((t) => box.append(t.note ? el('p', { className: 'note', textContent: t.note }) : el('div', { className: 'alert', textContent: t })));
     const spots = el('div', { className: 'au-box' });
     const pool = crewOf(p).filter((id) => here(p, id, sp.s));

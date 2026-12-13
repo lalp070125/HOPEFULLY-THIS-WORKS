@@ -1815,7 +1815,7 @@
     say(r.status ? (r.data.error || 'Not sent. Try again.') : 'Not sent: no connection. Your words are kept here; try again.');
   }
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
-  $('v-home').prepend(askButton('home-ask'));
+  document.querySelector('#v-home .home-top').append(askButton('home-ask')); // in the top row, under the status bar
   $('askClose').onclick = closeAsk;
   $('tpCancel').onclick = closePicker;
   $('tpDone').onclick = () => { if (tp) useTime(tp.s, tp.h); };

@@ -1,4 +1,5 @@
 [
+  { "v": 108, "title": "Ask button fixed", "text": "On Shift Board the lead's Ask button now sits fully on screen under the status bar, at the same size and height as the back buttons." },
   { "v": 107, "title": "Time picker", "text": "On Shift Board, tap any shift time to pick From and To. Times you used show under Recent, and you can star your favorites for one tap." },
   { "v": 106, "title": "Update notice", "text": "After each update, a card like this one shows once on this phone, so you know you're on the new version." },
   { "v": 105, "title": "Copy a past day", "text": "On Shift Board's Tomorrow page: copy who worked an earlier day and their times, change anything, then tap Save. Add from a picture is gone." },

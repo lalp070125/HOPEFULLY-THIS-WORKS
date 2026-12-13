@@ -57,7 +57,7 @@ html.testing .view { padding-bottom: calc(var(--sab) + 86px); }
 html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #v-home.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--sab) + 14px); }
 html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
-#v-home .mn-app { margin: 4px 0 0; }
+#v-home .mn-app { margin: 0; }
 #v-home .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); }
 #v-home .mn-date { margin: 6px 0 clamp(14px, 2.6vh, 28px); }
 #v-home .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
@@ -118,14 +118,17 @@ html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
   #v-home .mn-ct small { display: none; }
 }
 
-/* back to HOME when opened from Luis's HOME app */
-#v-home { position: relative; }
-.home-back { position: absolute; top: calc(var(--sat) + 2px); left: 16px; width: 38px; height: 38px; z-index: 2; }
-.home-back svg { width: 19px; height: 19px; }
+/* home top row, in the page flow under the status bar and Dynamic Island (safe area + 14px, like the other pages):
+   back to HOME on the left (Luis, from his HOME app), the name, and Ask Luis on the right (the shift lead) */
+.home-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; min-height: 44px; margin-top: 8px; }
+.home-top > * { grid-row: 1; }
+.home-top .home-back { grid-column: 1; }
+.home-top .mn-app { grid-column: 2; }
+.home-top .ask-btn { grid-column: 3; margin: 0; }
 @view-transition { navigation: auto; }
 
 /* sub pages */
-.au-top { display: flex; align-items: center; padding-top: 4px; }
+.au-top { display: flex; align-items: center; padding-top: 8px; }
 .ls-back { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: #f5f5f7; padding: 0; }
 .ls-back svg { width: 22px; height: 22px; stroke-width: 2.2; }
 .au-title { margin: 18px 4px 0; font-size: 34px; font-weight: 700; letter-spacing: -0.025em; }
@@ -357,8 +360,6 @@ html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
 /* Ask Luis: the lead's button (top right of every page) and its sheet */
 .ask-btn { flex: none; width: 44px; height: 44px; margin-left: auto; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: #f5f5f7; padding: 0; }
 .ask-btn svg { width: 22px; height: 22px; stroke-width: 2; }
-.home-ask { position: absolute; top: calc(var(--sat) + 2px); right: 16px; width: 38px; height: 38px; z-index: 2; }
-.home-ask svg { width: 20px; height: 20px; }
 #ask { position: fixed; inset: 0; z-index: 10; background: #0b0816; overflow: auto; -webkit-overflow-scrolling: touch; }
 #askText { display: block; width: 100%; min-height: 132px; margin-top: 10px; resize: vertical; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 12px 14px;
   font: inherit; font-size: 17px; line-height: 1.4; color: #fff; color-scheme: dark; }

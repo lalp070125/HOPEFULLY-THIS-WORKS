@@ -46,7 +46,7 @@
   let code = '';
   try { code = localStorage.getItem(CODE_KEY) || ''; } catch (e) {}
   let state = norm(null), version = 0, loaded = false, stash = null;
-  let date = dayFrom(1), view = null, tab = 'shift', rvDraft = null;
+  let date = dayFrom(1), view = null, page = 'home', rvDraft = null;
   const openCards = new Set();
 
   function norm(doc) {
@@ -97,12 +97,19 @@
     pushing = true; pending = false;
     const r = await call('PUT', { doc: state, base: version });
     pushing = false;
-    if (r.status === 200) { version = r.data.version; cache(); say('Saved ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })); }
+    if (r.status === 200) { version = r.data.version; cache(); }
     else if (r.status === 409 && r.data.doc) { version = r.data.version; state = norm(r.data.doc); cache(); render(); say('It changed on another phone, so this shows the newest copy.'); }
     else if (r.status === 401 || r.status === 503) { pending = true; cache(); showLogin(r.data.error || 'Enter your code again.'); }
     else { pending = true; cache(); say('Not saved yet: no connection. It saves when you are back online.'); }
   }
-  const say = (t) => { $('status').textContent = t; };
+  let sayTimer = null;
+  const say = (t) => { // a small toast at the top that fades away
+    const n = $('status');
+    clearTimeout(sayTimer);
+    if (!t) { n.classList.remove('on'); return; }
+    n.textContent = t; n.classList.add('on');
+    sayTimer = setTimeout(() => n.classList.remove('on'), 2800);
+  };
 
   /* ---------- the plan for one day ---------- */
   const blank = () => ({ working: [], times: {}, lens: [], rounds: [], lunch: {}, lunchSet: {}, done: false });
@@ -481,18 +488,18 @@
       });
       return { id: 'test' + i, name, sk, adj: {}, stats: {} };
     }) });
-    date = dayFrom(1); view = null; tab = 'shift';
+    date = dayFrom(1); view = null;
     const p = plan();
     p.working = state.people.map((x) => x.id); p.start = 360;
     p.working.forEach((id, i) => { p.times[id] = i % 6 === 5 ? { s: 480, h: 6 } : i % 6 === 4 ? { s: 420, h: 7 } : { s: 360, h: [8, 8, 8, 7, 8, 8, 6, 8, 5, 4][i % 10] }; });
     fill(true);
-    render();
-    window.scrollTo(0, 0);
+    go('board');
   }
   function endTest() {
     if (!stash) return;
     state = stash.state; date = stash.date; view = stash.view; stash = null; rvDraft = null;
-    render();
+    stack.length = 0;
+    navTo(() => { page = 'home'; showPage(); }, 'back');
   }
 
   /* ---------- board pictures (no scores, ever) ---------- */
@@ -632,6 +639,50 @@
   }
 
   /* ---------- screens ---------- */
+  const ICO = {
+    cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    board: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3.5h6v2H9zM8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
+    team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9.5" r="2.6"/><path d="M15.8 14.3A4.6 4.6 0 0 1 21 18.5"/>',
+    chat: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8.5 11l2.2 2.2L15.5 8.5"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    cup: '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5v2.5M11.5 3.5v2.5"/>',
+    spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+    chev: '<path d="M9 5l7 7-7 7"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  };
+  const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
+  function icon(k, cls) { const n = el('span', { className: cls || 'lv-ic' }); n.innerHTML = svg(k); return n; }
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const shortDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const dayWord = (d) => (d === dayFrom(0) ? 'Today' : d === dayFrom(1) ? 'Tomorrow' : d === dayFrom(-1) ? 'Yesterday' : shortDate(d));
+  const madeFor = (d) => { const p = state.plans[d]; return !!(p && p.done && crewOf(fixPlan(p)).length); };
+
+  /* pages: like the HOME app, forward pushes in from the right and back pops */
+  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings' };
+  const stack = [];
+  function navTo(change, dir) {
+    const root = document.documentElement, done = () => root.removeAttribute('data-nav');
+    if (document.hidden || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { change(); return; }
+    root.setAttribute('data-nav', dir);
+    if (document.startViewTransition) { const t = document.startViewTransition(change); t.finished.then(done, done); return; }
+    change();
+    const v = document.querySelector('.view.active');
+    if (!v) { done(); return; }
+    v.classList.remove('nav-in'); void v.offsetWidth; v.classList.add('nav-in');
+    setTimeout(() => { v.classList.remove('nav-in'); done(); }, 420);
+  }
+  function showPage() {
+    Object.entries(PAGES).forEach(([k, id]) => $(id).classList.toggle('active', k === page));
+    window.scrollTo(0, 0);
+    render();
+  }
+  function go(to) { if (to === page) { render(); return; } stack.push(page); navTo(() => { page = to; showPage(); }, 'fwd'); }
+  function back() { const to = stack.pop() || 'home'; navTo(() => { page = to; showPage(); }, 'back'); }
+
   function chip(text, on, fn, cls) { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: text }); b.setAttribute('aria-pressed', String(!!on)); b.onclick = fn; return b; }
   function toggle(list, v) { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); }
   function timeSelect(value, label, fn) {
@@ -650,33 +701,113 @@
   }
   const changed = () => { refill(); save(); renderShift(); };
 
-  function renderDays() {
-    const mk = (d, label) => { const b = el('button', { type: 'button' }, label, el('small', { textContent: new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) })); b.setAttribute('aria-pressed', String(date === d)); b.onclick = () => { date = d; view = null; renderShift(); }; return b; };
-    const box = $('days');
+  /* ---------- home: four big cards, a wide card for right now, a small strip ---------- */
+  function greeting() { const h = new Date().getHours(); return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening'; }
+  function homeCard(o) {
+    const c = el('div', { className: 'mn-card' });
+    const hit = el('button', { className: 'mn-hit', type: 'button' });
+    hit.setAttribute('aria-label', o.title + ', ' + o.sub + ', ' + o.pill);
+    hit.onclick = o.onTap;
+    const sub = el('small', { textContent: o.sub });
+    if (o.dot) { const d = el('i', { className: 'mn-dot' }); d.style.setProperty('--dc', o.dot); sub.prepend(d); }
+    const pill = el('div', { className: 'mn-pill' + (o.hot ? ' hot' : '') });
+    pill.innerHTML = svg(o.pillIcon);
+    pill.append(el('span', { textContent: o.pill }));
+    c.append(hit, el('div', { className: 'mn-ctop' }, icon(o.icon), icon('chev', 'mn-chev')), el('div', { className: 'mn-ct' }, el('b', { textContent: o.title }), sub), pill);
+    return c;
+  }
+  function boardDay() { // today while today's board is still running, else tomorrow
+    const t = dayFrom(0);
+    if (madeFor(t)) { const sps = spans(fixPlan(state.plans[t])); if (sps.length && nowMin() < sps[sps.length - 1].e) return t; }
+    return dayFrom(1);
+  }
+  function nowCard() {
+    const c = el('div', { className: 'mn-card mn-wide' }), hit = el('button', { className: 'mn-hit', type: 'button' });
+    let title = '', sub = '', live = false, stats = [], day = null;
+    const t = dayFrom(0), m = nowMin();
+    const summary = (p, tl) => [['Working', String(crewOf(p).length)], ['Rotations', String(tl.spans.length)], ['Lunches', String(tl.lunches.length)]];
+    if (madeFor(t)) {
+      const p = fixPlan(state.plans[t]), tl = timeline(p), sps = tl.spans, i = sps.findIndex((sp) => sp.s <= m && m < sp.e);
+      if (i >= 0) {
+        const next = tl.lunches.find((b) => b.t + 30 > m), working = crewOf(p).filter((id) => here(p, id, m)).length;
+        title = 'Now · ' + range(sps[i]); sub = 'This rotation ends at ' + clock(sps[i].e); live = true; day = t;
+        stats = [[next && next.t <= m ? 'Lunch now' : 'Next lunch', next ? nameOf(next.id) + ' ' + hour(next.t) : 'None left'], ['Up next', sps[i + 1] ? range(sps[i + 1]) : 'Last one'], ['Here now', String(working)]];
+      } else if (sps.length && m < sps[0].s) { title = 'Today'; sub = 'First in at ' + clock(sps[0].s); stats = summary(p, tl); day = t; }
+    }
+    if (!title) {
+      const tm = dayFrom(1);
+      if (madeFor(tm)) { const p = fixPlan(state.plans[tm]), tl = timeline(p); title = 'Tomorrow'; sub = 'First in at ' + clock(tl.spans[0].s); stats = summary(p, tl); day = tm; }
+      else { title = 'No board yet'; sub = 'Tap Tomorrow to pick who works'; }
+    }
+    hit.setAttribute('aria-label', title + ', ' + sub);
+    hit.onclick = () => { if (day) { date = day; view = null; go('board'); } else { date = dayFrom(1); view = null; go('shift'); } };
+    const top = el('div', { className: 'wxc-top' }, icon('cup'), el('div', { className: 'mn-ct' }, el('b', { textContent: title }), el('small', { textContent: sub })));
+    top.append(live ? el('span', { className: 'now-badge', textContent: 'LIVE' }) : icon('chev', 'mn-chev'));
+    c.append(hit, top);
+    if (stats.length) c.append(el('div', { className: 'wxc-grid' }, ...stats.map(([a, b]) => el('div', { className: 'wxc-s' }, el('small', { textContent: a }), el('b', { textContent: b })))));
+    return c;
+  }
+  function tile(ic, label, value, fn) {
+    const b = el('button', { className: 'sk-tile', type: 'button' });
+    const h = el('span', { className: 'sk-h' }); h.innerHTML = svg(ic); h.append(label);
+    b.append(h, el('span', { className: 'sk-v', textContent: value }));
+    b.onclick = fn;
+    return b;
+  }
+  function renderHome() {
+    $('hi').textContent = greeting() + (S().lead ? ', ' + S().lead : '');
+    $('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    const tm = dayFrom(1), pt = fixPlan(state.plans[tm] || blank()), nT = crewOf(pt).length;
+    const bd = boardDay(), made = madeFor(bd);
+    const due = reviewDue(), last = Object.keys(state.plans).filter((d) => state.plans[d].review).sort().pop();
+    const g = $('homeGrid');
+    g.replaceChildren(
+      homeCard({ icon: 'cal', title: 'Tomorrow', sub: shortDate(tm) + (nT ? ' · ' + nT + ' working' : ''), pillIcon: madeFor(tm) ? 'check' : 'plus',
+        pill: madeFor(tm) ? 'Board ready' : nT ? 'Make the board' : 'Pick who works', onTap: () => { date = tm; view = null; go('shift'); } }),
+      homeCard({ icon: 'board', title: 'Board', sub: made ? dayWord(bd) + ' · ' + spans(fixPlan(state.plans[bd])).length + ' rotations' : 'No board yet', pillIcon: 'image',
+        pill: made ? 'Save pictures' : 'Not made yet', onTap: () => { date = bd; view = null; go('board'); } }),
+      homeCard({ icon: 'team', title: 'Team', sub: 'Strengths & scores', pillIcon: 'star', pill: state.people.length ? state.people.length + ' people' : 'Add people', onTap: () => go('team') }),
+      homeCard({ icon: 'chat', title: 'After shift', sub: due ? 'How did ' + (due === dayFrom(0) ? 'today' : dayWord(due).toLowerCase()) + ' go?' : last ? 'Last: ' + state.plans[last].review.overall.replace(/^./, (x) => x.toUpperCase()) + ' · ' + dayWord(last) : 'Questions after a shift',
+        dot: due ? '#ff9f0a' : null, hot: !!due, pillIcon: due ? 'chat' : 'check', pill: due ? 'A few quick taps' : 'All caught up', onTap: () => go('after') }),
+      nowCard(),
+      el('div', { className: 'mn-sky' },
+        tile('spark', 'Test shift', stash ? 'Exit test' : 'Try a made-up day', () => (stash ? endTest() : startTest())),
+        tile('gear', 'Settings', 'Spots & lunch rules', () => go('settings'))));
+  }
+
+  /* ---------- shift setup: who works and when ---------- */
+  function renderDays(id) {
+    const mk = (d, label) => { const b = el('button', { type: 'button' }, label, el('small', { textContent: shortDate(d) })); b.setAttribute('aria-pressed', String(date === d)); b.onclick = () => { date = d; view = null; renderShift(); }; return b; };
+    const box = $(id);
     box.replaceChildren(mk(dayFrom(0), 'Today'), mk(dayFrom(1), 'Tomorrow'));
     if (date !== dayFrom(0) && date !== dayFrom(1)) box.append(el('p', { className: 'note', textContent: 'Showing ' + longDate(date) + '. Pick Today or Tomorrow to go back.' }));
   }
   function renderWorking(p) {
     const box = $('working');
-    if (!state.people.length) { box.replaceChildren(el('p', { className: 'note', textContent: 'Add your people in Team first, or try a test shift below.' })); return; }
+    if (!state.people.length) {
+      const b = el('button', { className: 'primary', type: 'button', textContent: 'Add your people' });
+      b.onclick = () => go('team');
+      box.replaceChildren(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Nobody on the team yet. Add them first, or try a test shift from the home screen.' }), b));
+      return;
+    }
     const people = state.people.slice().sort((a, b) => a.name.localeCompare(b.name));
     const chips = el('div', { className: 'chips' }, ...people.map((x) => chip(x.name, p.working.indexOf(x.id) >= 0, () => { toggle(plan().working, x.id); changed(); })));
     const every = crewOf(p).length === state.people.length;
-    chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small'));
+    chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small ghosty'));
     const n = crewOf(p).length, need = slots().length;
-    box.replaceChildren(chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : '')));
+    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : ''))));
   }
   function renderTimes(p) {
     const box = $('times');
     const crew = crewOf(p).map(person).sort((a, b) => timeOf(p, a.id).s - timeOf(p, b.id).s || a.name.localeCompare(b.name));
     if (!crew.length) { box.replaceChildren(el('p', { className: 'note', textContent: 'Pick who is working first.' })); return; }
     let allS = p.start != null ? p.start : 360, allH = 8;
-    const setAll = el('div', { className: 'setall' }, 'Everyone:',
+    const setAll = el('div', { className: 'setall' }, 'Everyone',
       timeSelect(allS, 'Everyone starts', (v) => { allS = v; }), hoursSelect(allH, 'Everyone works', (v) => { allH = v; }));
     const apply = el('button', { type: 'button', textContent: 'Set all' });
     apply.onclick = () => { const q = plan(); q.start = allS; crewOf(q).forEach((id) => { q.times[id] = { s: allS, h: allH }; }); changed(); };
     setAll.append(apply);
-    const list = el('div', { className: 'card' }, ...crew.map((x) => {
+    const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
       const name = el('span', { textContent: x.name }, el('small', { textContent: 'until ' + clock(t.e) + (t.h > 5 ? '' : ' · no lunch') }));
       return el('div', { className: 'trow' }, name,
@@ -696,26 +827,39 @@
     $('modeNote').textContent = m === 'training'
       ? 'Up to ' + S().learners + ' people try a spot they are still learning each rotation (never shots, milk or 3rd), and it says who is learning.'
       : 'Everyone goes where they are best. Nobody is learning today.';
-    $('make').hidden = p.done && crewOf(p).length > 0;
+    $('make').textContent = p.done && crewOf(p).length ? 'Open the board' : 'Make the board';
     $('make').disabled = !crewOf(p).length;
   }
+  function renderSetup() {
+    const p = peek();
+    $('shiftTitle').textContent = date === dayFrom(0) ? "Today's shift" : date === dayFrom(1) ? "Tomorrow's shift" : 'Shift';
+    $('shiftSub').textContent = longDate(date);
+    renderDays('days'); renderWorking(p); renderTimes(p); renderMode(p);
+  }
+
+  /* ---------- the board ---------- */
   function nowIndex(sps) {
     if (date !== dayFrom(0)) return 0;
-    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    const m = nowMin();
     return Math.max(0, sps.findIndex((sp) => m < sp.e));
   }
   function renderResult(p) {
     const box = $('result');
     box.replaceChildren();
-    if (!p.done || !crewOf(p).length) return;
+    if (!p.done || !crewOf(p).length || !spans(p).length) {
+      const b = el('button', { className: 'primary', type: 'button', textContent: crewOf(p).length ? 'Make the board' : 'Pick who works' });
+      b.onclick = () => go('shift');
+      box.append(el('div', { className: 'au-box empty' }, el('b', { textContent: 'No board for ' + dayWord(date).toLowerCase() + ' yet' }), el('p', { className: 'note', textContent: 'Pick who is working and when they come in, then make the board.' }), b));
+      return;
+    }
     const tl = timeline(p), n = tl.spans.length;
-    if (!n) return;
     const i = Math.min(view != null ? view : nowIndex(tl.spans), n - 1), sp = tl.spans[i], r = p.rounds[i] || emptyRound();
     const pics = el('button', { className: 'primary', type: 'button', textContent: 'Save the board picture' });
     pics.onclick = showPictures;
     const tabs = el('div', { className: 'rtabs' }, ...tl.spans.map((x, k) => chip(range(x), k === i, () => { view = k; renderShift(); })));
     box.append(pics, tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
     problems(p, tl, i).forEach((t) => box.append(t.note ? el('p', { className: 'note', textContent: t.note }) : el('div', { className: 'alert', textContent: t })));
+    const spots = el('div', { className: 'au-box' });
     const pool = crewOf(p).filter((id) => here(p, id, sp.s));
     tl.slots.slice().sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.n - b.n).forEach((slot) => {
       const k = slot.key, pos = slot.pos, first = tl.segs[k].find((g) => g.r === i && g.s === sp.s), cur = (first && first.id) || '';
@@ -742,10 +886,11 @@
       const label = el('label', { textContent: slot.n ? '' : pos[1] });
       if (cur && r.practice[k] === cur) label.append(el('small', { className: 'learn', textContent: 'learning' }));
       else if (cur && critical(pos[3]) && rating(person(cur), pos[3]) < S().minKey) label.append(el('small', { className: 'weak', textContent: 'not strong yet' }));
-      box.append(el('div', { className: 'pos' }, label, s));
+      spots.append(el('div', { className: 'pos' }, label, s));
       const later = tl.segs[k].filter((g) => g.r === i && g.s > sp.s).map((g) => (g.id ? 'then ' + nameOf(g.id) + ' at ' + clock(g.s) : 'open from ' + clock(g.s))).join(', ');
-      if (later) box.append(el('div', { className: 'then', textContent: later }));
+      if (later) spots.append(el('div', { className: 'then', textContent: later }));
     });
+    box.append(spots);
     const { shadows, floats } = lineup(p, tl, i);
     const extra = [...floats.map((id) => [floatName(tl, sp, id), 'float']), ...shadows.map((x) => [nameOf(x.id), 'learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)])];
     if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: 'Float and learning (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
@@ -768,20 +913,31 @@
     again.onclick = () => { fill(true); renderShift(); };
     box.append(el('div', { className: 'minis' }, len, again));
   }
+  function renderBoard() {
+    const p = peek();
+    $('boardSub').textContent = longDate(date) + (p.done && crewOf(p).length ? ' · ' + crewOf(p).length + ' working · ' + (modeOf(p) === 'training' ? 'Training' : 'Safe') : '');
+    renderDays('bdays'); renderResult(p);
+  }
+
+  /* ---------- after the shift ---------- */
   function renderReview() {
     const box = $('review');
     const d = reviewDue();
-    if (!d) { box.replaceChildren(); rvDraft = null; return; }
+    if (!d) {
+      rvDraft = null;
+      box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'All caught up' }), el('p', { className: 'note', textContent: 'When a shift ends, a few questions show up here: how it went and which spots were slow. Never about people.' })));
+      return;
+    }
     const p = fixPlan(state.plans[d]), sps = spans(p);
     if (!rvDraft || rvDraft.date !== d) rvDraft = { date: d, overall: null, slow: [], when: [], short: [] };
     const rv = rvDraft;
-    const one = (list, key, v) => { rv[key] = rv[key] === v ? null : v; renderReview(); };
+    const one = (key, v) => { rv[key] = rv[key] === v ? null : v; renderReview(); };
     const many = (key, v, none) => { const l = rv[key]; if (v === none) rv[key] = l.indexOf(none) >= 0 ? [] : [none]; else { const k = l.indexOf(none); if (k >= 0) l.splice(k, 1); toggle(l, v); } renderReview(); };
     const card = el('div', { className: 'card rv' },
       el('h3', { textContent: 'How did ' + (d === dayFrom(0) ? 'today' : longDate(d)) + ' go?' }),
       el('p', { className: 'note', textContent: 'A few taps. It asks about spots, never about people.' }),
       el('p', { className: 'q', textContent: '1. Overall' }),
-      el('div', { className: 'chips' }, ...[['smooth', 'Smooth'], ['okay', 'Okay'], ['rough', 'Rough']].map(([k, t]) => chip(t, rv.overall === k, () => one(null, 'overall', k)))),
+      el('div', { className: 'chips' }, ...[['smooth', 'Smooth'], ['okay', 'Okay'], ['rough', 'Rough']].map(([k, t]) => chip(t, rv.overall === k, () => one('overall', k)))),
       el('p', { className: 'q', textContent: '2. Which spots were slow?' }),
       el('div', { className: 'chips' }, ...REVIEW_SPOTS.map(([t]) => chip(t, rv.slow.indexOf(t) >= 0, () => many('slow', t, 'Nothing'))), chip('Nothing', rv.slow.indexOf('Nothing') >= 0, () => many('slow', 'Nothing', 'Nothing'))));
     if (rv.slow.length && rv.slow.indexOf('Nothing') < 0) {
@@ -798,49 +954,56 @@
       say('Thanks. ' + (stash ? 'Test shift: nothing was saved.' : 'The team profiles are updated.'));
     };
     const skip = el('button', { className: 'ghost', type: 'button', textContent: 'Skip this shift' });
-    skip.style.marginTop = '8px';
     skip.onclick = () => { const q = fixPlan(state.plans[d]); q.reviewSkipped = true; countPlan(d); rvDraft = null; save(); render(); };
     card.append(done, skip);
     box.replaceChildren(card);
   }
+  function renderHistory() {
+    const days = Object.keys(state.plans).filter((d) => state.plans[d].review || state.plans[d].reviewSkipped).sort().reverse().slice(0, 14);
+    if (!days.length) { $('history').replaceChildren(el('p', { className: 'note', textContent: 'Nothing yet. Your answers after each shift show up here.' })); return; }
+    $('history').replaceChildren(el('div', { className: 'au-box hist' }, ...days.map((d) => {
+      const rv = state.plans[d].review;
+      const right = rv ? el('span', { className: 'pillo ' + rv.overall, textContent: rv.overall.replace(/^./, (x) => x.toUpperCase()) }) : el('small', { textContent: 'Skipped' });
+      return el('div', { className: 'line' }, el('span', {}, el('b', { textContent: shortDate(d) }), el('small', { textContent: rv ? '  ' + (rv.slow.length ? 'Slow: ' + rv.slow.join(', ') : 'Nothing slow') : '' })), right);
+    })));
+  }
+
+  /* ---------- settings ---------- */
   function sw(on, label, fn) { const b = el('button', { className: 'sw', type: 'button' }); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(!!on)); b.setAttribute('aria-label', label); b.onclick = fn; return b; }
   function setRow(title, sub, control) { return el('div', { className: 'set' }, el('div', {}, title, sub ? el('small', { textContent: sub }) : null), control); }
   function select(options, value, label, fn) { const s = el('select'); s.setAttribute('aria-label', label); options.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t }))); s.value = String(value); s.onchange = () => fn(s.value); return s; }
+  const lbl = (t) => el('p', { className: 'au-lbl', textContent: t });
   function renderSettings() {
     const st = S(), box = $('setBody');
     const after = () => { refill(); save(); renderShift(); };
+    const nameIn = el('input', { value: st.lead || '', placeholder: 'Your name', maxLength: 30 });
+    nameIn.setAttribute('aria-label', 'Your name');
+    nameIn.onchange = () => { st.lead = nameIn.value.trim().slice(0, 30); save(); renderHome(); };
     const dateIn = el('input', { type: 'date', value: date });
     dateIn.setAttribute('aria-label', 'Another date');
-    dateIn.onchange = () => { if (dateIn.value) { date = dateIn.value; view = null; renderShift(); } };
+    dateIn.onchange = () => { if (dateIn.value) { date = dateIn.value; view = null; go('shift'); } };
     const counts = el('div', { className: 'chips' }, ...POS.map((pos) => {
       const n = count(pos[0]);
-      const b = chip(pos[1] + ' × ' + n, n > 0, () => { st.count[pos[0]] = (n + 1) % 5; after(); }, 'small');
-      return b;
+      return chip(pos[1] + ' × ' + n, n > 0, () => { st.count[pos[0]] = (n + 1) % 5; after(); }, 'small');
     }));
     const keys = el('div', { className: 'chips' }, ...SKILLS.map(([k, name]) => chip(name, critical(k), () => { st.critical[k] = !critical(k); after(); }, 'small')));
-    box.replaceChildren(
-      el('h2', { textContent: 'Another date' }), dateIn,
-      el('h2', { textContent: 'Rotations' }),
-      setRow('Rotate every', null, select([[2, '2 hours'], [3, '3 hours']], st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); })),
-      el('h2', { textContent: 'People per spot' }), el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board.' }), counts,
-      el('h2', { textContent: 'Lunch' }),
-      setRow('Lunch starts by', 'Over 5 hours gets 30 minutes, starting before the 5th hour is over', select([[240, '4 h after they come in'], [270, '4½ h after they come in']], st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
-      setRow('One out per team at a time', 'Only one person at lunch from BnB, each Text team, Lane or Expo', sw(st.onePerGroup, 'One out per team', () => { st.onePerGroup = !st.onePerGroup; after(); })),
-      setRow('Lunch from DR', 'Allow lunch straight from DR (not decided yet)', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); })),
-      el('h2', { textContent: 'Key spots (only strong people)' }), keys,
-      setRow('Strong means a score of at least', null, select([[50, '50'], [60, '60'], [70, '70']], st.minKey, 'Minimum score on key spots', (v) => { st.minKey = Number(v); after(); })),
-      el('h2', { textContent: 'Training' }),
-      setRow('People learning per rotation', null, select([[1, '1'], [2, '2'], [3, '3']], st.learners, 'People learning', (v) => { st.learners = Number(v); after(); })),
-      el('h2', { textContent: 'This phone' }));
-    const out = el('button', { type: 'button', textContent: 'Log out' });
+    const out = el('button', { className: 'out', type: 'button', textContent: 'Log out' });
     out.onclick = () => { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE_KEY); } catch (e) {} code = ''; location.reload(); };
-    box.append(out);
+    box.replaceChildren(
+      lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
+      lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select([[2, '2 hours'], [3, '3 hours']], st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
+      lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board.' }), counts),
+      lbl('Lunch'), el('div', { className: 'au-box' },
+        setRow('Lunch starts by', 'Over 5 hours gets 30 minutes, before the 5th hour is over', select([[240, '4 h in'], [270, '4½ h in']], st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
+        setRow('One out per team at a time', 'Only one at lunch from BnB, each Text team, Lane or Expo', sw(st.onePerGroup, 'One out per team', () => { st.onePerGroup = !st.onePerGroup; after(); })),
+        setRow('Lunch from DR', 'Allow lunch straight from DR (not decided yet)', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); }))),
+      lbl('Key spots (only strong people)'), el('div', { className: 'au-box' }, keys,
+        setRow('Strong means a score of at least', null, select([[50, '50'], [60, '60'], [70, '70']], st.minKey, 'Minimum score on key spots', (v) => { st.minKey = Number(v); after(); }))),
+      lbl('Training'), el('div', { className: 'au-box' }, setRow('People learning per rotation', null, select([[1, '1'], [2, '2'], [3, '3']], st.learners, 'People learning', (v) => { st.learners = Number(v); after(); }))),
+      out);
   }
-  function renderShift() {
-    const p = peek();
-    $('banner').hidden = !stash;
-    renderReview(); renderDays(); renderWorking(p); renderTimes(p); renderMode(p); renderResult(p); renderSettings();
-  }
+
+  /* ---------- team ---------- */
   function renderTeam() {
     const cards = state.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map((per) => {
       const f = profile(per);
@@ -876,12 +1039,14 @@
       d.ontoggle = () => { if (d.open) openCards.add(per.id); else openCards.delete(per.id); };
       return d;
     });
-    $('people').replaceChildren(...(cards.length ? [el('p', { className: 'note', textContent: cards.length + ' people. Tap a name to set their spots.' }), ...cards] : [el('p', { className: 'note', textContent: 'No one yet. Add names above. To see how it works first, open Shift and tap Try a test shift.' })]));
+    $('people').replaceChildren(...(cards.length ? [el('p', { className: 'note', textContent: cards.length + ' people. Tap a name to set their spots.' }), ...cards] : [el('p', { className: 'note', textContent: 'No one yet. Add names above. To see how it works first, go back and tap Test shift.' })]));
   }
+
+  function renderShift() { renderSetup(); renderBoard(); renderHome(); }
   function render() {
-    $('shift').hidden = tab !== 'shift'; $('team').hidden = tab !== 'team';
-    $('tShift').setAttribute('aria-selected', String(tab === 'shift')); $('tTeam').setAttribute('aria-selected', String(tab === 'team'));
-    renderShift(); renderTeam();
+    $('banner').hidden = !stash;
+    document.documentElement.classList.toggle('testing', !!stash);
+    renderHome(); renderSetup(); renderBoard(); renderReview(); renderHistory(); renderSettings(); renderTeam();
   }
   function addPeople() {
     const names = $('newName').value.split(',').map((s) => s.trim().slice(0, 40)).filter(Boolean);
@@ -898,28 +1063,24 @@
     $('lgMsg').textContent = msg || '';
     setTimeout(() => $('lgCode').focus(), 50);
   }
-  function smartDate() {
-    const t = dayFrom(0), p = state.plans[t];
-    return new Date().getHours() < 14 && p && p.done ? t : dayFrom(1);
-  }
   function useDoc(doc, v) {
     const first = !loaded;
     state = norm(doc); version = v || 0; loaded = true;
     let counted = false;
     Object.keys(state.plans).filter((d) => d < dayFrom(0)).forEach((d) => { if (countPlan(d)) counted = true; }); // past shifts count
-    if (first) { date = smartDate(); if (!state.people.length) tab = 'team'; }
+    if (first) date = boardDay();
     if (counted) save();
   }
   function showApp() { $('login').hidden = true; $('app').hidden = false; render(); }
   async function open() {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
-    if (cached && cached.doc) { useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); say('Loading…'); }
+    if (cached && cached.doc && !loaded) { useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); }
     const r = await call('GET');
     if (r.status === 200) {
-      if (loaded && !pending && r.data.version === version) { say(''); return; } // nothing new
-      if (cached && cached.pending && cached.version === r.data.version) { pending = true; say('Saving changes made offline…'); push(); return; }
-      useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp(); say('');
+      if (loaded && !pending && r.data.version === version) return; // nothing new
+      if (cached && cached.pending && cached.version === r.data.version) { pending = true; push(); return; }
+      useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
       return;
     }
     if (r.status === 401) { try { localStorage.removeItem(CODE_KEY); } catch (e) {} code = ''; showLogin('Enter your code.'); return; }
@@ -944,16 +1105,15 @@
     code = '';
     $('lgMsg').textContent = r.status === 401 ? 'That code is not right.' : r.status ? (r.data.error || 'Could not open it.') : 'No connection. Try again.';
   };
-  $('tShift').onclick = () => { tab = 'shift'; render(); };
-  $('tTeam').onclick = () => { tab = 'team'; render(); };
+  document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
   $('add').onclick = addPeople;
   $('newName').onkeydown = (e) => { if (e.key === 'Enter') addPeople(); };
-  $('make').onclick = () => { if (crewOf(peek()).length) { fill(false); view = null; renderShift(); } };
-  $('test').onclick = startTest;
+  $('make').onclick = () => { const p = peek(); if (!crewOf(p).length) return; if (!p.done) fill(false); view = null; go('board'); };
   $('exitTest').onclick = endTest;
-  $('picsClose').onclick = () => { $('pics').hidden = true; };
+  $('picsClose').onclick = () => { $('pics').hidden = true; $('picsList').replaceChildren(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && loaded) { if (pending) push(); else if (!stash) open(); } });
   window.addEventListener('online', () => { if (pending) push(); });
+  setInterval(() => { if (loaded && page === 'home' && !document.hidden && !$('app').hidden) renderHome(); }, 30000); // the "right now" card
   if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 
   if (code) open(); else showLogin('');

@@ -6,26 +6,34 @@
  * Data lives on the server (/api/shift/state, its own code); names never go in the code or the repo.
  */
 (() => {
-  /* ---------- the shop: spots, how many people each needs, and the rules ---------- */
-  const SKILLS = [['fs', 'Front Shots'], ['fm', 'Front Milk'], ['bs', 'Back Shots'], ['bm', 'Back Milk'], ['m3', '3rd Machine'], ['bnb', 'BnB'], ['text', 'Text'], ['lane', 'Lane'], ['blend', 'Blender'], ['expo', 'Expo'], ['dr', 'DR']];
-  const SKILL_NAME = Object.fromEntries(SKILLS);
-  /* key, name on the board, full name, skill, usual number of people, lunch group (one out at a time) */
-  const POS = [
-    ['fs', 'FS', 'Front Shots', 'fs', 1, 'fs'], ['fm', 'FM', 'Front Milk', 'fm', 1, 'fm'], ['bs', 'BS', 'Back Shots', 'bs', 1, 'bs'], ['bm', 'BM', 'Back Milk', 'bm', 1, 'bm'],
-    ['m3', '3rd', '3rd Machine', 'm3', 1, 'm3'], ['bnb', 'BnB', 'BnB', 'bnb', 3, 'bnb'], ['t1', 'Text 1', 'Text 1', 'text', 3, 't1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 't2'],
-    ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'lane'], ['bl', 'Blender', 'Blender', 'blend', 1, 'bl'],
-    ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'expo'], ['dr', 'DR', 'DR', 'dr', 1, 'dr']];
-  const GROUP_NAME = { bnb: 'BnB', t1: 'Text 1', t2: 'Text 2', lane: 'Lane', expo: 'Expo', dr: 'DR' };
+  /* ---------- the shop: spots, how many people each needs, and the rules ----------
+     The rules live in the saved data (doc.config, changed on Luis's Developer page); these are the defaults. */
+  const DEF_CONFIG = {
+    /* spot types: key, name, the after-shift question it belongs to */
+    skills: [['fs', 'Front Shots', 'Shots'], ['fm', 'Front Milk', 'Milk'], ['bs', 'Back Shots', 'Shots'], ['bm', 'Back Milk', 'Milk'], ['m3', '3rd Machine', '3rd Machine'], ['bnb', 'BnB', 'BnB'],
+      ['text', 'Text', 'Text'], ['lane', 'Lane', 'Lane'], ['blend', 'Blender', 'Blender'], ['expo', 'Expo', 'Expo'], ['dr', 'DR', 'DR']].map(([k, name, review]) => ({ k, name, review })),
+    /* spots on the board: key, name on the board, full name, spot type, usual number of people, team (one out to lunch at a time; blank = its own) */
+    spots: [['fs', 'FS', 'Front Shots', 'fs', 1, ''], ['fm', 'FM', 'Front Milk', 'fm', 1, ''], ['bs', 'BS', 'Back Shots', 'bs', 1, ''], ['bm', 'BM', 'Back Milk', 'bm', 1, ''],
+      ['m3', '3rd', '3rd Machine', 'm3', 1, ''], ['bnb', 'BnB', 'BnB', 'bnb', 3, 'BnB'], ['t1', 'Text 1', 'Text 1', 'text', 3, 'Text 1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 'Text 2'],
+      ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'Lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'Lane'], ['bl', 'Blender', 'Blender', 'blend', 1, ''],
+      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'DR', 'dr', 1, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
+    lunchOver: 5, // hours: longer shifts get a lunch
+    lunchMin: 30, // minutes (30 or 60: the board works in half hours)
+    base: [0, 45, 70, 90], // score out of 100 that No/OK/Good/Best start at
+    wKey: 30, wOther: 10, // how much a score point counts on a key spot / any other spot
+    weak: 8000, repeat: 600, again: 150, rest: 300, // points off: weak person on a key spot, same spot twice in a row, a spot done earlier today; points on: sat out last rotation
+    adjMin: -30, adjMax: 15, // how far after-shift changes can move a score from its level's start
+    review: { smooth: 1.5, okay: 0.5, rough: 0, slowKey: 3, slowOther: 2, learn: 1 }, // score change per 2 hours after each shift
+  };
   const LEVEL = ['No', 'OK', 'Good', 'Best'];
-  const BASE = [0, 45, 70, 90]; // score out of 100 that each level starts at
-  const KEY_SPOTS = ['fs', 'fm', 'bs', 'bm', 'm3', 'blend']; // nobody goes to lunch from these
   const DEFAULTS = {
     count: {}, rotate: 2, lunchEarliest: 120, lunchLatest: 270, onePerGroup: true,
-    lunchOk: { bnb: true, text: true, lane: true, expo: true, dr: false },
+    lunchOk: { bnb: true, text: true, lane: true, expo: true, dr: false }, // spots a lunch can start from (shared spots); never a key spot
     critical: { fs: true, fm: true, bs: true, bm: true, m3: true }, minKey: 60, mode: 'safe', learners: 2,
   };
-  const REVIEW_SPOTS = [['Shots', ['fs', 'bs']], ['Milk', ['fm', 'bm']], ['3rd Machine', ['m3']], ['Blender', ['blend']], ['BnB', ['bnb']], ['Text', ['text']], ['Lane', ['lane']], ['Expo', ['expo']], ['DR', ['dr']]];
-  const GROUPS = [['Shots', ['fs', 'bs']], ['Milk', ['fm', 'bm']], ['Machines', ['m3', 'blend']], ['Text & Lane', ['text', 'lane']], ['Expo, BnB & DR', ['expo', 'bnb', 'dr']]];
+  const GROUPS0 = [['Shots', ['fs', 'bs']], ['Milk', ['fm', 'bm']], ['Machines', ['m3', 'blend']], ['Text & Lane', ['text', 'lane']], ['Expo, BnB & DR', ['expo', 'bnb', 'dr']]];
+  /* the rules in use, rebuilt by applyConfig from the saved data */
+  let CFG, SKILLS, SKILL_NAME, POS, BASE, REVIEW_SPOTS, GROUPS;
 
   const $ = (id) => document.getElementById(id);
   const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props || {}); n.append(...kids.filter((k) => k != null)); return n; };
@@ -36,10 +44,54 @@
   const clock = (m) => ((Math.floor(m / 60) + 11) % 12 + 1) + ':' + pad(m % 60) + (m % 1440 < 720 ? ' AM' : ' PM');
   const hour = (m) => ((Math.floor(m / 60) + 11) % 12 + 1) + (m % 60 ? ':' + pad(m % 60) : '');
   const range = (sp) => hour(sp.s) + '–' + hour(sp.e);
+  const half = (h) => Math.floor(h) + (h % 1 ? '½' : '');
+  const hrsText = (h) => half(h) + (h === 1 ? ' hour' : ' hours');
   const longDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   let rnd = Math.random;
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+
+  /* check the saved rules and fill gaps with the defaults, so a bad value can never break the board */
+  function mergeConfig(c) {
+    c = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+    const num = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
+    const str = (v, d, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : d);
+    const seen = new Set();
+    let skills = (Array.isArray(c.skills) && c.skills.length ? c.skills : DEF_CONFIG.skills).filter((x) => x && typeof x.k === 'string' && /^[a-z0-9_]{1,20}$/.test(x.k) && !seen.has(x.k) && seen.add(x.k))
+      .map((x) => ({ k: x.k, name: str(x.name, x.k, 30), review: str(x.review, str(x.name, x.k, 30), 30) }));
+    if (!skills.length) skills = clone(DEF_CONFIG.skills);
+    const known = new Set(skills.map((x) => x.k)), keys = new Set();
+    let spots = (Array.isArray(c.spots) && c.spots.length ? c.spots : DEF_CONFIG.spots).filter((x) => x && typeof x.key === 'string' && /^[a-z0-9_]{1,20}$/.test(x.key) && known.has(x.skill) && !keys.has(x.key) && keys.add(x.key))
+      .map((x) => ({ key: x.key, board: str(x.board, x.key, 14), name: str(x.name, str(x.board, x.key, 14), 30), skill: x.skill, count: Math.round(num(x.count, 1, 0, 6)), team: typeof x.team === 'string' ? x.team.trim().slice(0, 20) : '' }));
+    if (!spots.length) spots = skills.map((x) => ({ key: x.k, board: x.name.slice(0, 14), name: x.name, skill: x.k, count: 1, team: '' }));
+    const b = Array.isArray(c.base) ? c.base : DEF_CONFIG.base, base = [0, num(b[1], 45, 1, 100), num(b[2], 70, 1, 100), num(b[3], 90, 1, 100)];
+    const rv = c.review && typeof c.review === 'object' ? c.review : {}, R = DEF_CONFIG.review;
+    const adjMin = num(c.adjMin, DEF_CONFIG.adjMin, -100, 0), adjMax = num(c.adjMax, DEF_CONFIG.adjMax, 0, 100);
+    return {
+      skills, spots, base, adjMin, adjMax,
+      lunchOver: num(c.lunchOver, DEF_CONFIG.lunchOver, 3, 10), lunchMin: c.lunchMin === 60 ? 60 : 30,
+      wKey: num(c.wKey, DEF_CONFIG.wKey, 0, 200), wOther: num(c.wOther, DEF_CONFIG.wOther, 0, 200),
+      weak: num(c.weak, DEF_CONFIG.weak, 0, 50000), repeat: num(c.repeat, DEF_CONFIG.repeat, 0, 9000), again: num(c.again, DEF_CONFIG.again, 0, 9000), rest: num(c.rest, DEF_CONFIG.rest, 0, 9000),
+      review: { smooth: num(rv.smooth, R.smooth, -10, 10), okay: num(rv.okay, R.okay, -10, 10), rough: num(rv.rough, R.rough, -10, 10), slowKey: num(rv.slowKey, R.slowKey, 0, 20), slowOther: num(rv.slowOther, R.slowOther, 0, 20), learn: num(rv.learn, R.learn, 0, 10) },
+    };
+  }
+  /* turn the rules into the lists the board uses */
+  function applyConfig(c) {
+    CFG = mergeConfig(c);
+    SKILLS = CFG.skills.map((x) => [x.k, x.name]);
+    SKILL_NAME = Object.fromEntries(SKILLS);
+    /* key, name on the board, full name, spot type, usual number of people, lunch group (one out at a time), team name */
+    POS = CFG.spots.map((x) => [x.key, x.board, x.name, x.skill, x.count, x.team ? 'team:' + x.team.toLowerCase() : x.key, x.team || x.board]);
+    BASE = CFG.base;
+    const rv = [];
+    CFG.skills.forEach((x) => { const g = rv.find((r) => r[0] === x.review); if (g) g[1].push(x.k); else rv.push([x.review, [x.k]]); });
+    REVIEW_SPOTS = rv;
+    GROUPS = GROUPS0.map(([n, ks]) => [n, ks.filter((k) => SKILL_NAME[k])]).filter((g) => g[1].length);
+    if (!GROUPS.length) GROUPS = [['All spots', SKILLS.map((x) => x[0])]];
+    return CFG;
+  }
+  applyConfig(null);
 
   /* ---------- data ---------- */
   const CODE_KEY = 'shift-code', CACHE_KEY = 'shift-cache';
@@ -63,6 +115,7 @@
     s.settings.critical = Object.assign({}, DEFAULTS.critical, s.settings.critical || {});
     s.settings.count = s.settings.count || {};
     s.people.forEach((p) => { p.sk = p.sk || {}; p.adj = p.adj || {}; p.stats = p.stats || {}; });
+    s.config = applyConfig(s.config);
     return s;
   }
   const S = () => state.settings;
@@ -71,23 +124,25 @@
   const level = (per, skill) => (per && per.sk[skill]) || 0;
   const rating = (per, skill) => { const l = level(per, skill); return l ? Math.round(clamp(BASE[l] + ((per.adj && per.adj[skill]) || 0), 1, 100)) : 0; };
   const critical = (skill) => !!S().critical[skill];
-  const lunchOk = (skill) => KEY_SPOTS.indexOf(skill) < 0 && !!S().lunchOk[skill];
-  const count = (k) => (S().count[k] != null ? S().count[k] : POS.find((x) => x[0] === k)[4]);
-  const posOf = (key) => POS.find((x) => x[0] === key.split('#')[0]);
+  const lunchOk = (skill) => !!S().lunchOk[skill];
+  const count = (k) => { const n = S().count[k]; return n != null ? n : (POS.find((x) => x[0] === k) || [])[4] || 0; };
+  const posOf = (key) => POS.find((x) => x[0] === String(key).split('#')[0]) || null; // null: a spot that was taken off the board
 
   /* ---------- server ---------- */
-  async function call(method, body) {
+  async function call(method, body, url) {
     try {
-      const r = await fetch('/api/shift/state', { method, cache: 'no-store', headers: Object.assign({ 'x-shift-code': code }, body ? { 'content-type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+      const r = await fetch(url || '/api/shift/state', { method, cache: 'no-store', headers: Object.assign({ 'x-shift-code': code }, body ? { 'content-type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
       let data = {};
       try { data = await r.json(); } catch (e) {}
       return { status: r.status, data };
     } catch (e) { return { status: 0, data: {} }; }
   }
-  let saveTimer = null, pending = false, pushing = false;
-  function cache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending })); } catch (e) {} }
+  let saveTimer = null, pending = false, pushing = false, hold = false;
+  let role = 'lead', picOk = false; // from the server: 'owner' is Luis (Developer page); picOk: ANTHROPIC_API_KEY is set
+  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; if (d && 'picture' in d) picOk = !!d.picture; }
+  function cache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, picOk })); } catch (e) {} }
   function save() {
-    if (stash) return; // test shift: never saved
+    if (stash || hold) return; // test shift: never saved; hold: the Developer page saves everything at once
     state.updated = Date.now();
     const days = Object.keys(state.plans).sort();
     while (days.length > 150) delete state.plans[days.shift()];
@@ -148,14 +203,17 @@
     POS.forEach((pos, i) => { for (let n = 0; n < count(pos[0]); n++) out.push({ key: n ? pos[0] + '#' + (n + 1) : pos[0], pos, n, rank: (5 - n) * 20 + POS.length - i }); });
     return out;
   }
-  /* lunch: over 5 hours gets 30 minutes, starting 2 h after they come in at the earliest and before the 5th hour ends */
+  /* lunch: over 5 hours gets 30 minutes (Developer page rules), starting 2 h after they come in at the earliest and before the 5th hour ends */
   function lunchWindow(p, id) {
     const T = timeOf(p, id), out = [];
-    if (T.h <= 5) return out;
-    for (let t = T.s + S().lunchEarliest; t <= Math.min(T.s + S().lunchLatest, T.e - 30); t += 30) out.push(t);
+    if (T.h <= CFG.lunchOver) return out;
+    for (let t = T.s + S().lunchEarliest; t <= Math.min(T.s + S().lunchLatest, T.e - CFG.lunchMin); t += 30) out.push(t);
     return out;
   }
   const spanOf = (sps, t) => sps.findIndex((sp) => sp.s <= t && t < sp.e);
+  /* a lunch can be 1 hour: these look at every half hour of it (with 30 minutes they are the same as looking at its start) */
+  const lunchHalves = (t) => { const out = []; for (let m = t; m < t + CFG.lunchMin; m += 30) out.push(m); return out; };
+  const lunchInSpan = (t, sp) => t != null && t < sp.e && t + CFG.lunchMin > sp.s;
 
   /* ---------- the matcher: best total assignment (Hungarian algorithm) ---------- */
   function hungarian(cost) {
@@ -189,6 +247,7 @@
     const prev = {}, done = {}, practiced = new Set();
     p.rounds.slice(0, upto).forEach((r, i) => {
       for (const k in r.assign) {
+        if (!posOf(k)) continue;
         const skill = posOf(k)[3], id = r.assign[k];
         (done[id] = done[id] || new Set()).add(skill);
         if (i === upto - 1) prev[id] = skill;
@@ -203,17 +262,17 @@
     const { prev, done, practiced } = dayHistory(p, i);
     const last = i ? p.rounds[i - 1] : null;
     const benched = new Set(last ? pool.filter((id) => here(p, id, sp.s - 30) && Object.values(last.assign).indexOf(id) < 0) : []);
-    const lunchHere = new Set(lunch ? Object.keys(lunch).filter((id) => lunch[id] >= sp.s && lunch[id] < sp.e) : []);
+    const lunchHere = new Set(lunch ? Object.keys(lunch).filter((id) => lunchInSpan(lunch[id], sp)) : []);
     const locked = {};
     (old.locks || []).forEach((k) => { if (pool.indexOf(old.assign[k]) >= 0 && all.some((s) => s.key === k)) locked[k] = old.assign[k]; });
     const value = (id, slot) => {
       const per = person(id), skill = slot.pos[3], r = rating(per, skill);
       if (!r) return 0; // marked No: never there
       if (lunchHere.has(id) && !lunchOk(skill)) return 0; // lunch this rotation: on a shared spot first
-      let v = 1e7 + slot.rank * 10000 + r * (critical(skill) ? 30 : 10);
-      if (critical(skill) && r < S().minKey) v -= 8000; // a slow person only if nobody stronger is free
-      if (prev[id] === skill) v -= 600; else if (done[id] && done[id].has(skill)) v -= 150;
-      if (benched.has(id)) v += 300;
+      let v = 1e7 + slot.rank * 10000 + r * (critical(skill) ? CFG.wKey : CFG.wOther);
+      if (critical(skill) && r < S().minKey) v -= CFG.weak; // a slow person only if nobody stronger is free
+      if (prev[id] === skill) v -= CFG.repeat; else if (done[id] && done[id].has(skill)) v -= CFG.again;
+      if (benched.has(id)) v += CFG.rest;
       return v + rnd();
     };
     const solve = (fixed) => {
@@ -271,8 +330,8 @@
     crew.forEach((id) => { T[id] = timeOf(p, id); });
     const segs = {};
     all.forEach((s) => { segs[s.key] = []; });
-    const atLunch = (id, t) => lunch[id] != null && lunch[id] <= t && t < lunch[id] + 30;
-    const lunchIn = (id, sp) => lunch[id] != null && lunch[id] >= sp.s && lunch[id] < sp.e;
+    const atLunch = (id, t) => lunch[id] != null && lunch[id] <= t && t < lunch[id] + CFG.lunchMin;
+    const lunchIn = (id, sp) => lunchInSpan(lunch[id], sp);
     const byRank = all.slice().sort((a, b) => b.rank - a.rank);
     let now = {};
     sps.forEach((sp, r) => {
@@ -310,29 +369,39 @@
     const tl = timeline(p), out = {}, load = {}, groupOut = {};
     const people = crewOf(p).map((id) => ({ id, w: lunchWindow(p, id) })).filter((x) => x.w.length)
       .sort((a, b) => a.w.length - b.w.length || a.w[a.w.length - 1] - b.w[b.w.length - 1]);
-    const take = (id, t, g) => { out[id] = t; load[t] = (load[t] || 0) + 1; if (g) groupOut[t + '|' + g] = 1; };
+    const take = (id, t) => {
+      out[id] = t;
+      lunchHalves(t).forEach((m) => { const sl = tl.slotAt(id, m); load[m] = (load[m] || 0) + 1; if (sl) groupOut[m + '|' + sl.pos[5]] = 1; });
+    };
     people.forEach(({ id, w }) => {
       const set = p.lunchSet[id];
-      if (set != null && w.indexOf(set) >= 0) { const sl = tl.slotAt(id, set); take(id, set, sl && sl.pos[5]); return; }
+      if (set != null && w.indexOf(set) >= 0) { take(id, set); return; }
       const mid = (w[0] + w[w.length - 1]) / 2;
       let best = null;
       w.forEach((t) => {
-        const sl = tl.slotAt(id, t), g = sl ? sl.pos[5] : null;
-        let score = (load[t] || 0) * 4 + Math.abs(t - mid) / 60 + rnd() * 0.2;
-        if (sl && !lunchOk(sl.pos[3])) score += 6; // would have to move off a key spot
-        if (g && S().onePerGroup && groupOut[t + '|' + g]) score += 10;
-        if (!best || score < best.score) best = { t, g, score };
+        let busy = 0, key = false, clash = false;
+        lunchHalves(t).forEach((m) => {
+          const sl = tl.slotAt(id, m), g = sl ? sl.pos[5] : null;
+          busy = Math.max(busy, load[m] || 0);
+          if (sl && !lunchOk(sl.pos[3])) key = true; // would have to move off a key spot
+          if (g && S().onePerGroup && groupOut[m + '|' + g]) clash = true;
+        });
+        let score = busy * 4 + Math.abs(t - mid) / 60 + rnd() * 0.2;
+        if (key) score += 6;
+        if (clash) score += 10;
+        if (!best || score < best.score) best = { t, score };
       });
-      take(id, best.t, best.g);
+      take(id, best.t);
     });
     return out;
   }
   function findClash(tl) {
     const seen = {};
-    for (const b of tl.lunches) {
-      if (!b.slot || !lunchOk(b.slot.pos[3])) continue;
-      const k = b.t + '|' + b.slot.pos[5];
-      if (seen[k]) return { x: b.id, t: b.t, g: b.slot.pos[5], other: seen[k] };
+    for (const b of tl.lunches) for (const m of lunchHalves(b.t)) {
+      const sl = tl.slotAt(b.id, m);
+      if (!sl || !lunchOk(sl.pos[3])) continue;
+      const k = m + '|' + sl.pos[5];
+      if (seen[k] && seen[k] !== b.id) return { x: b.id, t: b.t, m, g: sl.pos[5], other: seen[k] };
       seen[k] = b.id;
     }
     return null;
@@ -343,21 +412,43 @@
     for (let pass = 0; pass < 20; pass++) {
       const tl = timeline(p), c = findClash(tl);
       if (!c) return;
-      const i = spanOf(tl.spans, c.t), sp = tl.spans[i];
-      const groupOut = (t2) => tl.lunches.some((b) => b.id !== c.x && b.t === t2 && b.slot && b.slot.pos[5] === c.g);
-      const alt = p.lunchSet[c.x] != null ? null : lunchWindow(p, c.x).filter((t2) => t2 !== c.t && t2 >= sp.s && t2 < sp.e && !groupOut(t2)).sort((a, b) => Math.abs(a - c.t) - Math.abs(b - c.t))[0];
+      const i = spanOf(tl.spans, c.m), sp = tl.spans[i]; // the rotation where the two are out together
+      const outAt = (t, m) => lunchHalves(t).indexOf(m) >= 0;
+      const groupAt = (id, m) => { const sl = tl.slotAt(id, m); return sl && sl.pos[5]; };
+      const groupOut = (t2) => tl.lunches.some((b) => b.id !== c.x && lunchHalves(t2).some((m) => outAt(b.t, m) && groupAt(b.id, m) === c.g));
+      // a new time for this lunch, all of it inside this rotation (the next one was planned without it)
+      const alt = p.lunchSet[c.x] != null ? null : lunchWindow(p, c.x).filter((t2) => t2 !== c.t && lunchHalves(t2).every((m) => m >= sp.s && m < sp.e) && !groupOut(t2)).sort((a, b) => Math.abs(a - c.t) - Math.abs(b - c.t))[0];
       if (alt != null) { p.lunch[c.x] = alt; continue; }
-      const r = p.rounds[i], kx = Object.keys(r.assign).find((k) => r.assign[k] === c.x);
+      const r = p.rounds[i], kx = Object.keys(r.assign).find((k) => r.assign[k] === c.x && posOf(k));
       if (kx && r.locks.indexOf(kx) < 0) {
-        const sx = posOf(kx), out = new Set(tl.lunches.filter((b) => b.t === c.t && b.slot).map((b) => b.slot.pos[5]));
+        const sx = posOf(kx), out = new Set(tl.lunches.filter((b) => outAt(b.t, c.m) && groupAt(b.id, c.m)).map((b) => groupAt(b.id, c.m)));
         const ky = Object.keys(r.assign).find((k) => {
           const y = r.assign[k], sy = posOf(k);
-          return y !== c.x && r.locks.indexOf(k) < 0 && lunchOk(sy[3]) && sy[5] !== c.g && !out.has(sy[5]) && level(person(c.x), sy[3]) && level(person(y), sx[3]) && p.lunch[y] !== c.t;
+          return sy && y !== c.x && r.locks.indexOf(k) < 0 && lunchOk(sy[3]) && sy[5] !== c.g && !out.has(sy[5]) && level(person(c.x), sy[3]) && level(person(y), sx[3]) && !outAt(p.lunch[y], c.m);
         });
         if (ky) { const y = r.assign[ky]; r.assign[ky] = c.x; r.assign[kx] = y; continue; }
       }
       return; // cannot fix it: it shows as a warning
     }
+  }
+  /* still two out from one team (mostly with 1-hour lunches): move one of the two lunches anywhere in its window to where its team has nobody out */
+  function spreadLunches(p) {
+    let moved = false;
+    for (let pass = 0; pass < 30; pass++) {
+      const tl = timeline(p), c = findClash(tl);
+      if (!c) break;
+      const groupAt = (id, m) => { const sl = tl.slotAt(id, m); return sl && lunchOk(sl.pos[3]) ? sl.pos[5] : null; };
+      const cost = (id, t2) => lunchHalves(t2).reduce((n, m) => {
+        const g = groupAt(id, m);
+        return n + (g ? tl.lunches.filter((b) => b.id !== id && lunchHalves(b.t).indexOf(m) >= 0 && groupAt(b.id, m) === g).length : 0.5);
+      }, 0);
+      const best = [c.x, c.other].filter((id) => p.lunchSet[id] == null)
+        .flatMap((id) => lunchWindow(p, id).filter((t2) => t2 !== p.lunch[id]).map((t2) => ({ id, t2, n: cost(id, t2) })))
+        .sort((a, b) => a.n - b.n || Math.abs(a.t2 - p.lunch[a.id]) - Math.abs(b.t2 - p.lunch[b.id]))[0];
+      if (!best || best.n >= 1) break;
+      p.lunch[best.id] = best.t2; moved = true;
+    }
+    return moved;
   }
   function fill(reshuffle) {
     const p = plan();
@@ -372,6 +463,17 @@
     rnd = mulberry(p.seed + 1);
     for (let i = 0; i < n; i++) p.rounds[i] = buildRound(p, i, p.lunch); // and the real rotations, with the lunch rules
     fixLunchGroups(p);
+    if (S().onePerGroup && findClash(timeline(p))) { // then plan the rotations again around the moved lunches, and keep the try with the fewest left
+      const clashes = () => { const tl = timeline(p), seen = {}; let n2 = 0; tl.lunches.forEach((b) => lunchHalves(b.t).forEach((m) => { const sl = tl.slotAt(b.id, m); if (!sl || !lunchOk(sl.pos[3])) return; const k = m + '|' + sl.pos[5]; if (seen[k]) n2++; seen[k] = 1; })); return n2; };
+      let best = { n: clashes(), rounds: clone(p.rounds), lunch: clone(p.lunch) };
+      for (let tries = 0; tries < 3 && best.n && spreadLunches(p); tries++) {
+        for (let i = 0; i < n; i++) p.rounds[i] = buildRound(p, i, p.lunch);
+        fixLunchGroups(p);
+        const now = clashes();
+        if (now < best.n) best = { n: now, rounds: clone(p.rounds), lunch: clone(p.lunch) };
+      }
+      p.rounds = best.rounds; p.lunch = best.lunch;
+    }
     p.done = true;
     rnd = Math.random;
     save();
@@ -409,16 +511,19 @@
       if (!critical(s.pos[3])) return;
       tl.segs[s.key].filter((g) => g.r === i && g.id).forEach((g) => { if (rating(person(g.id), s.pos[3]) < S().minKey) out.push(nameOf(g.id) + ' is on ' + s.pos[1] + ' but is not strong there yet: nobody stronger is free.'); });
     });
-    tl.lunches.filter((b) => b.t >= sp.s && b.t < sp.e).forEach((b) => {
-      if (b.slot && !lunchOk(b.slot.pos[3])) out.push(nameOf(b.id) + ' has lunch at ' + hour(b.t) + ' but is on ' + b.slot.pos[1] + '. Move them to a shared spot or change the lunch.');
+    const halvesHere = (b) => lunchHalves(b.t).filter((m) => m >= sp.s && m < sp.e).map((m) => ({ m, sl: tl.slotAt(b.id, m) }));
+    tl.lunches.forEach((b) => {
+      const bad = halvesHere(b).find((x) => x.sl && !lunchOk(x.sl.pos[3]));
+      if (bad) out.push(nameOf(b.id) + ' has lunch at ' + hour(b.t) + ' but is on ' + bad.sl.pos[1] + '. Move them to a shared spot or change the lunch.');
     });
     if (S().onePerGroup) {
-      const seen = {};
-      tl.lunches.filter((b) => b.t >= sp.s && b.t < sp.e && b.slot && lunchOk(b.slot.pos[3])).forEach((b) => {
-        const k = b.t + '|' + b.slot.pos[5];
-        if (seen[k]) out.push(nameOf(seen[k]) + ' and ' + nameOf(b.id) + ' are both out from ' + GROUP_NAME[b.slot.pos[5]] + ' at ' + hour(b.t) + '.');
+      const seen = {}, said = {};
+      tl.lunches.forEach((b) => halvesHere(b).forEach(({ m, sl }) => {
+        if (!sl || !lunchOk(sl.pos[3])) return;
+        const k = m + '|' + sl.pos[5], o = seen[k];
+        if (o && o !== b.id && !said[o + '|' + b.id]) { said[o + '|' + b.id] = 1; out.push(nameOf(o) + ' and ' + nameOf(b.id) + ' are both out from ' + sl.pos[6] + ' at ' + hour(m) + '.'); }
         seen[k] = b.id;
-      });
+      }));
     }
     return out;
   }
@@ -443,15 +548,15 @@
     const p = fixPlan(state.plans[d]), tl = timeline(p);
     const slow = new Set(), allDay = !rv.when.length || rv.when.indexOf('all') >= 0;
     rv.slow.forEach((name) => { const g = REVIEW_SPOTS.find((x) => x[0] === name); if (g) g[1].forEach((k) => slow.add(k)); });
-    const base = { smooth: 1.5, okay: 0.5, rough: 0 }[rv.overall] || 0;
+    const R = CFG.review, base = { smooth: R.smooth, okay: R.okay, rough: R.rough }[rv.overall] || 0;
     tl.slots.forEach((s) => tl.segs[s.key].forEach((g) => {
       const per = g.id && person(g.id);
       if (!per) return;
       const skill = s.pos[3], w = (g.e - g.s) / 120;
       const isSlow = slow.has(skill) && (allDay || rv.when.indexOf(g.r) >= 0);
-      let change = isSlow ? -(critical(skill) ? 3 : 2) * w : base * w;
-      if (!isSlow && p.rounds[g.r] && p.rounds[g.r].practice[s.key] === g.id) change += w; // learning and it went fine
-      per.adj[skill] = Math.round(clamp((per.adj[skill] || 0) + change, -30, 15) * 10) / 10;
+      let change = isSlow ? -(critical(skill) ? R.slowKey : R.slowOther) * w : base * w;
+      if (!isSlow && p.rounds[g.r] && p.rounds[g.r].practice[s.key] === g.id) change += R.learn * w; // learning and it went fine
+      per.adj[skill] = Math.round(clamp((per.adj[skill] || 0) + change, CFG.adjMin, CFG.adjMax) * 10) / 10;
     }));
     p.review = { overall: rv.overall, slow: rv.slow, when: rv.when, short: rv.short, at: Date.now() };
     countPlan(d);
@@ -485,7 +590,7 @@
     if (!stash) stash = { state, date, view };
     const names = 'Ava Ben Cam Dani Eli Finn Gia Hugo Ivy Jax Kira Luca Mila Nico Opal Paz Quinn Remy Sage Tess Uma Vic Wes Zoe'.split(' ');
     const r = mulberry(7);
-    state = norm({ settings: JSON.parse(JSON.stringify(stash.state.settings)), plans: {}, people: names.map((name, i) => {
+    state = norm({ settings: clone(stash.state.settings), config: clone(stash.state.config), plans: {}, people: names.map((name, i) => {
       const sk = {}, home = GROUPS[i % 5][1], second = GROUPS[(i * 2 + 1) % 5][1], rookie = i > 20;
       SKILLS.forEach(([k]) => {
         sk[k] = rookie ? (r() < 0.4 ? 1 : 0) : home.indexOf(k) >= 0 ? 3 : second.indexOf(k) >= 0 ? 2 : ['bnb', 'text'].indexOf(k) >= 0 ? 1 + Math.floor(r() * 3) : Math.floor(r() * 3);
@@ -501,7 +606,7 @@
   }
   function endTest() {
     if (!stash) return;
-    state = stash.state; date = stash.date; view = stash.view; stash = null; rvDraft = null;
+    state = stash.state; applyConfig(state.config); date = stash.date; view = stash.view; stash = null; rvDraft = null;
     stack.length = 0;
     navTo(() => { page = 'home'; showPage(); }, 'back');
   }
@@ -577,7 +682,7 @@
       const r = p.rounds[i] || emptyRound();
       const mine = tl.slots.flatMap((s) => tl.segs[s.key].filter((g) => g.r === i && g.id === id).map((g) => ({ t: g.s, what: s.pos[1] }))).sort((a, b) => a.t - b.t);
       if (!mine.length) {
-        const k = Object.keys(r.shadow).find((q) => r.shadow[q] === id && r.assign[q]);
+        const k = Object.keys(r.shadow).find((q) => r.shadow[q] === id && r.assign[q] && posOf(q));
         mine.push({ t: Math.max(sp.s, T.s), what: k ? 'learn ' + posOf(k)[1] : 'float' });
       } else if (mine[0].t > Math.max(sp.s, T.s)) mine.unshift({ t: Math.max(sp.s, T.s), what: 'float' });
       mine.forEach((m) => { if (!steps.length || steps[steps.length - 1].what !== m.what) steps.push(m); });
@@ -657,6 +762,8 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
     chev: '<path d="M9 5l7 7-7 7"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.4 5l-2.8 14"/>',
+    camera: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/>',
   };
   const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
   function icon(k, cls) { const n = el('span', { className: cls || 'lv-ic' }); n.innerHTML = svg(k); return n; }
@@ -666,7 +773,7 @@
   const madeFor = (d) => { const p = state.plans[d]; return !!(p && p.done && crewOf(fixPlan(p)).length); };
 
   /* pages: like the HOME app, forward pushes in from the right and back pops */
-  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings' };
+  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', import: 'v-import' };
   const stack = [];
   function navTo(change, dir) {
     const root = document.documentElement, done = () => root.removeAttribute('data-nav');
@@ -683,9 +790,20 @@
     Object.entries(PAGES).forEach(([k, id]) => $(id).classList.toggle('active', k === page));
     window.scrollTo(0, 0);
     render();
+    if (page === 'dev') renderDev();
+    if (page === 'import') renderImport();
+    paintDevBar();
   }
   function go(to) { if (to === page) { render(); return; } stack.push(page); navTo(() => { page = to; showPage(); }, 'fwd'); }
-  function back() { const to = stack.pop() || 'home'; navTo(() => { page = to; showPage(); }, 'back'); }
+  function back() {
+    if (page === 'dev' && dev && dev.changes.length) { say('Tap Save or Discard first.'); return; }
+    if (page === 'import') imp = null;
+    const to = stack.pop() || 'home'; navTo(() => { page = to; showPage(); }, 'back');
+  }
+  function swapTo(to) { // forward to a page without coming back to this one
+    while (stack.length && stack[stack.length - 1] === to) stack.pop();
+    navTo(() => { page = to; showPage(); }, 'fwd');
+  }
 
   function chip(text, on, fn, cls) { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: text }); b.setAttribute('aria-pressed', String(!!on)); b.onclick = fn; return b; }
   function toggle(list, v) { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); }
@@ -699,7 +817,7 @@
   function hoursSelect(value, label, fn) {
     const s = el('select');
     s.setAttribute('aria-label', label);
-    [4, 5, 6, 7, 8].forEach((n) => s.append(el('option', { value: n, textContent: n + ' h' })));
+    for (let n = 3; n <= 10; n += 0.5) s.append(el('option', { value: n, textContent: half(n) + ' h' }));
     s.value = String(value); s.onchange = () => fn(Number(s.value));
     return s;
   }
@@ -733,7 +851,7 @@
     if (madeFor(t)) {
       const p = fixPlan(state.plans[t]), tl = timeline(p), sps = tl.spans, i = sps.findIndex((sp) => sp.s <= m && m < sp.e);
       if (i >= 0) {
-        const next = tl.lunches.find((b) => b.t + 30 > m), working = crewOf(p).filter((id) => here(p, id, m)).length;
+        const next = tl.lunches.find((b) => b.t + CFG.lunchMin > m), working = crewOf(p).filter((id) => here(p, id, m)).length;
         title = 'Now · ' + range(sps[i]); sub = 'This rotation ends at ' + clock(sps[i].e); live = true; day = t;
         stats = [[next && next.t <= m ? 'Lunch now' : 'Next lunch', next ? nameOf(next.id) + ' ' + hour(next.t) : 'None left'], ['Up next', sps[i + 1] ? range(sps[i + 1]) : 'Last one'], ['Here now', String(working)]];
       } else if (sps.length && m < sps[0].s) { title = 'Today'; sub = 'First in at ' + clock(sps[0].s); stats = summary(p, tl); day = t; }
@@ -774,9 +892,14 @@
       homeCard({ icon: 'chat', title: 'After shift', sub: due ? 'How did ' + (due === dayFrom(0) ? 'today' : dayWord(due).toLowerCase()) + ' go?' : last ? 'Last: ' + state.plans[last].review.overall.replace(/^./, (x) => x.toUpperCase()) + ' · ' + dayWord(last) : 'Questions after a shift',
         dot: due ? '#ff9f0a' : null, hot: !!due, pillIcon: due ? 'chat' : 'check', pill: due ? 'A few quick taps' : 'All caught up', onTap: () => go('after') }),
       nowCard(),
-      el('div', { className: 'mn-sky' },
-        tile('spark', 'Test shift', stash ? 'Exit test' : 'Try a made-up day', () => (stash ? endTest() : startTest())),
-        tile('gear', 'Settings', 'Spots & lunch rules', () => go('settings'))));
+      role === 'owner'
+        ? el('div', { className: 'mn-sky three' },
+          tile('spark', 'Test', stash ? 'Exit test' : 'Try a day', () => (stash ? endTest() : startTest())),
+          tile('gear', 'Settings', 'Lunch rules', () => go('settings')),
+          tile('code', 'Developer', 'Data & rules', openDev))
+        : el('div', { className: 'mn-sky' },
+          tile('spark', 'Test shift', stash ? 'Exit test' : 'Try a made-up day', () => (stash ? endTest() : startTest())),
+          tile('gear', 'Settings', 'Spots & lunch rules', () => go('settings'))));
   }
 
   /* ---------- shift setup: who works and when ---------- */
@@ -788,10 +911,11 @@
   }
   function renderWorking(p) {
     const box = $('working');
+    const picBtn = () => { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('camera'); b.append('Add from a picture'); b.onclick = () => pickPicture(date); return b; };
     if (!state.people.length) {
       const b = el('button', { className: 'primary', type: 'button', textContent: 'Add your people' });
       b.onclick = () => go('team');
-      box.replaceChildren(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Nobody on the team yet. Add them first, or try a test shift from the home screen.' }), b));
+      box.replaceChildren(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Nobody on the team yet. Add them first, take a picture of the schedule, or try a test shift from the home screen.' }), b, picBtn()));
       return;
     }
     const people = state.people.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -799,7 +923,7 @@
     const every = crewOf(p).length === state.people.length;
     chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small ghosty'));
     const n = crewOf(p).length, need = slots().length;
-    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : ''))));
+    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : '')), picBtn()));
   }
   function renderTimes(p) {
     const box = $('times');
@@ -813,7 +937,7 @@
     setAll.append(apply);
     const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
-      const name = el('span', { textContent: x.name }, el('small', { textContent: 'until ' + clock(t.e) + (t.h > 5 ? '' : ' · no lunch') }));
+      const name = el('span', { textContent: x.name }, el('small', { textContent: 'until ' + clock(t.e) + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
       return el('div', { className: 'trow' }, name,
         timeSelect(t.s, x.name + ' comes in', (v) => { const q = plan(); q.times[x.id] = Object.assign({}, q.times[x.id], { s: v, h: timeOf(q, x.id).h }); changed(); }),
         hoursSelect(t.h, x.name + ' hours', (v) => { const q = plan(); x.hrs = v; q.times[x.id] = Object.assign({}, q.times[x.id], { s: timeOf(q, x.id).s, h: v }); changed(); }));
@@ -829,7 +953,7 @@
       return b;
     }));
     $('modeNote').textContent = m === 'training'
-      ? 'Up to ' + S().learners + ' people try a spot they are still learning each rotation (never shots, milk or 3rd), and it says who is learning.'
+      ? 'Up to ' + S().learners + ' people try a spot they are still learning each rotation (never a key spot: ' + SKILLS.filter(([k]) => critical(k)).map(([, n]) => n).join(', ') + '), and it says who is learning.'
       : 'Everyone goes where they are best. Nobody is learning today.';
     $('make').textContent = p.done && crewOf(p).length ? 'Open the board' : 'Make the board';
     $('make').disabled = !crewOf(p).length;
@@ -878,7 +1002,7 @@
         const from = Object.keys(x.assign).find((o) => o !== k && x.assign[o] === id);
         if (id && from) {
           const other = person(x.assign[k]);
-          if (other && level(other, posOf(from)[3])) x.assign[from] = other.id; else delete x.assign[from];
+          if (other && posOf(from) && level(other, posOf(from)[3])) x.assign[from] = other.id; else delete x.assign[from];
           x.locks = x.locks.filter((l) => l !== from);
         }
         x.locks = x.locks.filter((l) => l !== k);
@@ -900,7 +1024,7 @@
     if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: 'Float and learning (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
     // lunches, all day; each time can be changed
     const lunchBox = el('details', { className: 'card', open: true }, el('summary', { textContent: 'Lunches (' + tl.lunches.length + ')' }));
-    if (!tl.lunches.length) lunchBox.append(el('p', { className: 'note', textContent: 'Nobody works over 5 hours, so no lunches.' }));
+    if (!tl.lunches.length) lunchBox.append(el('p', { className: 'note', textContent: 'Nobody works over ' + hrsText(CFG.lunchOver) + ', so no lunches.' }));
     tl.lunches.forEach((b) => {
       const w = lunchWindow(p, b.id), sel = el('select');
       sel.setAttribute('aria-label', 'Lunch for ' + nameOf(b.id));
@@ -975,7 +1099,13 @@
   /* ---------- settings ---------- */
   function sw(on, label, fn) { const b = el('button', { className: 'sw', type: 'button' }); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(!!on)); b.setAttribute('aria-label', label); b.onclick = fn; return b; }
   function setRow(title, sub, control) { return el('div', { className: 'set' }, el('div', {}, title, sub ? el('small', { textContent: sub }) : null), control); }
-  function select(options, value, label, fn) { const s = el('select'); s.setAttribute('aria-label', label); options.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t }))); s.value = String(value); s.onchange = () => fn(s.value); return s; }
+  function select(options, value, label, fn) {
+    const s = el('select'); s.setAttribute('aria-label', label);
+    if (!options.some(([v]) => String(v) === String(value))) options = options.concat([[value, String(value)]]); // a value set somewhere else still shows
+    options.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t }))); s.value = String(value); s.onchange = () => fn(s.value); return s;
+  }
+  const ROTATE_OPTS = [1.5, 2, 2.5, 3, 4].map((h) => [h, hrsText(h)]);
+  const LATEST_OPTS = [180, 210, 240, 270, 300, 330].map((m) => [m, half(m / 60) + ' h in']);
   const lbl = (t) => el('p', { className: 'au-lbl', textContent: t });
   function renderSettings() {
     const st = S(), box = $('setBody');
@@ -995,12 +1125,12 @@
     out.onclick = () => { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE_KEY); } catch (e) {} ss('shift-pass', ''); code = ''; location.reload(); };
     box.replaceChildren(
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
-      lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select([[2, '2 hours'], [3, '3 hours']], st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
+      lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
       lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board.' }), counts),
       lbl('Lunch'), el('div', { className: 'au-box' },
-        setRow('Lunch starts by', 'Over 5 hours gets 30 minutes, before the 5th hour is over', select([[240, '4 h in'], [270, '4½ h in']], st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
+        setRow('Lunch starts by', 'Over ' + hrsText(CFG.lunchOver) + ' gets ' + CFG.lunchMin + ' minutes', select(LATEST_OPTS.filter(([m]) => m >= st.lunchEarliest), st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
         setRow('One out per team at a time', 'Only one at lunch from BnB, each Text team, Lane or Expo', sw(st.onePerGroup, 'One out per team', () => { st.onePerGroup = !st.onePerGroup; after(); })),
-        setRow('Lunch from DR', 'Allow lunch straight from DR (not decided yet)', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); }))),
+        SKILL_NAME.dr ? setRow('Lunch from DR', 'Allow lunch straight from DR (not decided yet)', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); })) : null),
       lbl('Key spots (only strong people)'), el('div', { className: 'au-box' }, keys,
         setRow('Strong means a score of at least', null, select([[50, '50'], [60, '60'], [70, '70']], st.minKey, 'Minimum score on key spots', (v) => { st.minKey = Number(v); after(); }))),
       lbl('Training'), el('div', { className: 'au-box' }, setRow('People learning per rotation', null, select([[1, '1'], [2, '2'], [3, '3']], st.learners, 'People learning', (v) => { st.learners = Number(v); after(); }))),
@@ -1046,6 +1176,554 @@
     $('people').replaceChildren(...(cards.length ? [el('p', { className: 'note', textContent: cards.length + ' people. Tap a name to set their spots.' }), ...cards] : [el('p', { className: 'note', textContent: 'No one yet. Add names above. To see how it works first, go back and tap Test shift.' })]));
   }
 
+  /* ---------- Developer page: Luis only (the server answers the lead's code with 401 on /api/shift/dev/*) ----------
+     Every stored value as a labelled form. Edits wait in a draft until Save; the server keeps a copy before each save, for undo. */
+  let dev = null;
+  const devOpen = new Set(['team']), devPeopleOpen = new Set();
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const newDraft = () => ({ d: clone({ people: state.people, settings: state.settings, config: state.config }), changes: [], hist: dev ? dev.hist : null, histErr: '' });
+  function openDev() {
+    if (role !== 'owner') return;
+    if (stash) { say('Exit the test shift first.'); return; }
+    if (!dev || !dev.changes.length) dev = newDraft();
+    go('dev'); loadHist();
+  }
+  async function loadHist() {
+    const r = await call('GET', null, '/api/shift/dev/history');
+    if (!dev) return;
+    dev.hist = r.status === 200 ? r.data.items : dev.hist || [];
+    dev.histErr = r.status === 200 ? '' : r.status ? (r.data.error || 'Could not load the change history.') : 'Offline: the change history shows when you are back online.';
+    if (page === 'dev') { redo('hist'); redo('data'); }
+  }
+  const mark = (what) => { if (dev.changes.indexOf(what) < 0) dev.changes.push(what); paintDevBar(); };
+  function paintDevBar() {
+    const n = dev && page === 'dev' ? dev.changes.length : 0;
+    $('devBar').hidden = !n;
+    document.documentElement.classList.toggle('dev-dirty', !!n);
+    if (n) $('devBarText').textContent = n + (n === 1 ? ' change: ' : ' changes: ') + dev.changes.join(', ');
+  }
+  function numIn(value, lo, hi, step, label, fn) {
+    const n = el('input', { type: 'number', value: String(value), min: String(lo), max: String(hi), step: String(step || 1) });
+    n.inputMode = step && step % 1 ? 'decimal' : 'numeric';
+    n.setAttribute('aria-label', label);
+    n.onchange = () => { let v = Number(n.value); if (n.value === '' || !isFinite(v)) v = Number(n.dataset.last || value); v = Math.round(clamp(v, lo, hi) / (step || 1)) * (step || 1); v = Math.round(v * 100) / 100; n.value = String(v); n.dataset.last = v; fn(v); };
+    return n;
+  }
+  function textIn(value, max, label, fn, ph) {
+    const t = el('input', { value: value || '', maxLength: max, placeholder: ph || '' });
+    t.setAttribute('aria-label', label);
+    t.onchange = () => { const v = t.value.trim().slice(0, max); if (!v && !ph) { t.value = value; return; } value = v; t.value = v; fn(v); };
+    return t;
+  }
+  const field = (cap, input, cls) => el('label', { className: 'fld' + (cls ? ' ' + cls : '') }, el('small', { textContent: cap }), input);
+  const mini = (text, label, fn, cls) => { const b = el('button', { className: 'mini' + (cls ? ' ' + cls : ''), type: 'button', textContent: text }); b.setAttribute('aria-label', label); b.onclick = fn; return b; };
+  function sure(b, text, fn) { // tap twice for anything that removes
+    b.onclick = () => {
+      if (b.dataset.sure) { fn(); return; }
+      const was = b.textContent; b.dataset.sure = 1; b.textContent = text;
+      setTimeout(() => { delete b.dataset.sure; b.textContent = was; }, 3000);
+    };
+    return b;
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const scoreRange = (C, l) => [Math.max(1, Math.round(C.base[l] + C.adjMin)), Math.min(100, Math.round(C.base[l] + C.adjMax))];
+
+  const DEV_SECS = [
+    ['team', 'Team & scores', 'People, their level and score on each spot', devTeam],
+    ['spots', 'Spots on the board', 'Names, order, people per spot, lunch teams', devSpots],
+    ['types', 'Spot types: key & shared', 'Where only strong people go, where lunch can start', devTypes],
+    ['lunch', 'Lunch rules', 'Who gets one, how long, when it can start', devLunch],
+    ['rot', 'Rotations & training', 'Rotation length and learners', devRot],
+    ['weights', 'How the board picks', 'Level scores and how much each thing counts', devWeights],
+    ['review', 'After-shift score changes', 'How much scores move after each shift', devReview],
+    ['hist', 'Change history & undo', 'A copy is kept before every save', devHist],
+    ['data', 'Stored data', 'What is saved, and its raw values', devData],
+  ];
+  function devSection(id) {
+    const [, title, sub, fn] = DEV_SECS.find((x) => x[0] === id);
+    const d = el('details', { className: 'card dvsec', open: devOpen.has(id) }, el('summary', {}, title, el('small', { textContent: sub })), ...fn());
+    d.dataset.sec = id;
+    d.ontoggle = () => { if (d.open) devOpen.add(id); else devOpen.delete(id); };
+    return d;
+  }
+  function redo(id) { const old = document.querySelector('#devBody [data-sec="' + id + '"]'); if (old) old.replaceWith(devSection(id)); }
+  function renderDev() {
+    if (!dev) { $('devBody').replaceChildren(); return; }
+    $('devBody').replaceChildren(el('p', { className: 'note', textContent: 'Only you can open this page; the shift lead\'s code cannot. Changes wait here until you tap Save. Each save keeps a copy first, so you can undo it. Boards from tomorrow on are made again with the new rules; today\'s board stays as it is.' }),
+      ...DEV_SECS.map(([id]) => devSection(id)));
+    paintDevBar();
+  }
+
+  function devTeam() {
+    const D = dev.d, C = D.config;
+    const add = el('input', { placeholder: 'New name', maxLength: 40 });
+    add.setAttribute('aria-label', 'New name');
+    const addB = el('button', { type: 'button', textContent: 'Add' });
+    addB.onclick = () => {
+      const n = add.value.trim().slice(0, 40);
+      if (!n) return;
+      const per = { id: newId(), name: n, sk: {}, adj: {}, stats: {} };
+      D.people.push(per); devPeopleOpen.add(per.id); mark('Added ' + n); redo('team');
+    };
+    const ranges = [1, 2, 3].map((l) => LEVEL[l] + ' ' + scoreRange(C, l).join('–')).join(' · ');
+    return [el('p', { className: 'note', textContent: 'Each spot has a level and a score out of 100 that the board uses. The score starts at the level\'s number and moves after each shift. Allowed now: ' + ranges + '.' }),
+      el('div', { className: 'row' }, add, addB),
+      ...(D.people.length ? D.people.slice().sort(byName).map(devPerson) : [el('p', { className: 'note', textContent: 'No one on the team yet.' })])];
+  }
+  function devPerson(per) {
+    const D = dev.d, C = D.config;
+    per.sk = per.sk || {}; per.adj = per.adj || {}; per.stats = per.stats || {};
+    const score = (k) => { const l = per.sk[k] || 0; return l ? Math.round(clamp(C.base[l] + (per.adj[k] || 0), 1, 100)) : 0; };
+    const title = el('b', { textContent: per.name }), info = el('small');
+    const paintInfo = () => {
+      const on = C.skills.filter((x) => per.sk[x.k]);
+      const top = on.slice().sort((a, b) => score(b.k) - score(a.k))[0];
+      info.textContent = on.length ? on.length + ' spots · best ' + top.name + ' ' + score(top.k) : 'No spots yet';
+    };
+    const paints = [];
+    const rows = C.skills.map((x) => {
+      const row = el('div', { className: 'dv-skr' });
+      const lv = select(LEVEL.map((t, i) => [i, t]), per.sk[x.k] || 0, per.name + ', ' + x.name + ' level', (v) => { per.sk[x.k] = Number(v); paint(); paintInfo(); mark(per.name + '\'s levels'); });
+      const sc = numIn(score(x.k) || '', 1, 100, 1, per.name + ', ' + x.name + ' score', (v) => {
+        const l = per.sk[x.k] || 0;
+        if (!l) return;
+        const [lo, hi] = scoreRange(C, l);
+        if (v < lo || v > hi) say(LEVEL[l] + ' can be ' + lo + ' to ' + hi + '. More: change the level.');
+        per.adj[x.k] = Math.round((clamp(v, lo, hi) - C.base[l]) * 10) / 10;
+        paint(); paintInfo(); mark(per.name + '\'s scores');
+      });
+      const st = per.stats[x.k], worked = st && st.n ? el('i', { textContent: st.n + ' rot.' }) : null;
+      const paint = () => { const l = per.sk[x.k] || 0; row.dataset.l = l; sc.disabled = !l; sc.value = l ? String(score(x.k)) : ''; sc.placeholder = l ? '' : '–'; lv.className = 'lv' + l; };
+      paints.push(paint);
+      row.append(el('span', {}, x.name, worked), lv, sc);
+      paint();
+      return row;
+    });
+    const name = textIn(per.name, 40, 'Name', (v) => { per.name = v; title.textContent = v; mark('Names'); });
+    const hrs = select([[0, 'Not set (8 h)']].concat(Array.from({ length: 15 }, (_, i) => [3 + i / 2, half(3 + i / 2) + ' h'])), per.hrs || 0, per.name + ' usual hours', (v) => { if (Number(v)) per.hrs = Number(v); else delete per.hrs; mark(per.name + '\'s hours'); });
+    const reset = mini('Reset scores', 'Reset ' + per.name + '\'s scores to the level starts', null);
+    sure(reset, 'Tap again to reset', () => { per.adj = {}; paints.forEach((f) => f()); paintInfo(); mark(per.name + '\'s scores'); reset.textContent = 'Reset scores'; delete reset.dataset.sure; });
+    const del = mini('Remove', 'Remove ' + per.name, null, 'danger');
+    sure(del, 'Tap again to remove', () => { D.people = D.people.filter((x) => x.id !== per.id); mark('Removed ' + per.name); redo('team'); });
+    paintInfo();
+    const d = el('details', { className: 'dv-person', open: devPeopleOpen.has(per.id) },
+      el('summary', {}, title, info),
+      el('div', { className: 'dv-two' }, field('Name', name), field('Usual hours', hrs)),
+      el('div', { className: 'dv-skh' }, el('span', { textContent: 'Spot' }), el('span', { textContent: 'Level' }), el('span', { textContent: 'Score' })),
+      ...rows,
+      el('div', { className: 'dv-acts' }, reset, del));
+    d.ontoggle = () => { if (d.open) devPeopleOpen.add(per.id); else devPeopleOpen.delete(per.id); };
+    return d;
+  }
+
+  function devSpots() {
+    const D = dev.d, C = D.config, st = D.settings;
+    const types = C.skills.map((x) => [x.k, x.name]);
+    const list = C.spots.map((sp, i) => {
+      const cnt = st.count[sp.key] != null ? st.count[sp.key] : sp.count;
+      const move = (to) => { const a = C.spots; [a[i], a[to]] = [a[to], a[i]]; mark('Spot order'); redo('spots'); };
+      const up = mini('↑', 'Move ' + sp.board + ' up', () => move(i - 1)); up.disabled = i === 0;
+      const down = mini('↓', 'Move ' + sp.board + ' down', () => move(i + 1)); down.disabled = i === C.spots.length - 1;
+      const del = mini('Remove', 'Remove ' + sp.board, null, 'danger');
+      sure(del, 'Sure?', () => { C.spots.splice(i, 1); delete st.count[sp.key]; mark('Removed ' + sp.board); redo('spots'); });
+      return el('div', { className: 'dv-spot' },
+        el('div', { className: 'dv-two' },
+          field('On the board', textIn(sp.board, 14, 'Name on the board', (v) => { sp.board = v; mark('Spot names'); })),
+          field('Full name', textIn(sp.name, 30, 'Full name', (v) => { sp.name = v; mark('Spot names'); }))),
+        el('div', { className: 'dv-two' },
+          field('Spot type', select(types, sp.skill, sp.board + ' type', (v) => { sp.skill = v; mark('Spot types'); })),
+          field('People', select([0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'Off the board' : String(n)]), cnt, sp.board + ' people', (v) => { st.count[sp.key] = Number(v); mark('People per spot'); }))),
+        el('div', { className: 'dv-three' },
+          field('Lunch team', textIn(sp.team, 20, sp.board + ' lunch team', (v) => { sp.team = v; mark('Lunch teams'); }, 'None')),
+          up, down, del));
+    });
+    const add = el('button', { className: 'dv-add', type: 'button', textContent: '+ Add a spot' });
+    add.onclick = () => {
+      let k = 1;
+      while (C.spots.some((x) => x.key === 's' + k)) k++;
+      C.spots.push({ key: 's' + k, board: 'New ' + k, name: 'New spot ' + k, skill: C.skills[0].k, count: 1, team: '' });
+      mark('Added a spot'); redo('spots');
+    };
+    return [el('p', { className: 'note', textContent: 'Top to bottom is the order spots get filled when people are short. People: how many work it at once (0 takes it off the board). Lunch team: spots with the same team name send one person to lunch at a time; leave it empty for none.' }), ...list, add];
+  }
+
+  function devTypes() {
+    const D = dev.d, C = D.config, st = D.settings;
+    const rows = C.skills.map((x) => {
+      const used = C.spots.filter((sp) => sp.skill === x.k).length;
+      const del = used ? null : mini('Remove', 'Remove ' + x.name, null, 'danger');
+      if (del) sure(del, 'Sure?', () => { C.skills = C.skills.filter((y) => y.k !== x.k); delete st.critical[x.k]; delete st.lunchOk[x.k]; mark('Removed ' + x.name); redo('types'); redo('team'); redo('spots'); });
+      const keySw = sw(st.critical[x.k], x.name + ': key spot', () => { st.critical[x.k] = !st.critical[x.k]; keySw.setAttribute('aria-checked', String(!!st.critical[x.k])); mark('Key spots'); });
+      const lunchSw = sw(st.lunchOk[x.k], x.name + ': lunch can start here', () => { st.lunchOk[x.k] = !st.lunchOk[x.k]; lunchSw.setAttribute('aria-checked', String(!!st.lunchOk[x.k])); mark('Shared spots'); });
+      return el('div', { className: 'dv-type' },
+        el('div', { className: 'dv-two' },
+          field('Name', textIn(x.name, 30, 'Spot type name', (v) => { x.name = v; mark('Spot type names'); redo('team'); })),
+          field('After-shift question', textIn(x.review, 30, x.name + ' after-shift question', (v) => { x.review = v; mark('After-shift questions'); }))),
+        el('div', { className: 'dv-sws' }, el('span', {}, 'Key', el('small', { textContent: 'strong only' })), keySw, el('span', {}, 'Shared', el('small', { textContent: 'lunch from here' })), lunchSw),
+        el('div', { className: 'dv-acts' }, el('small', { className: 'used', textContent: used ? 'On ' + used + ' spot' + (used > 1 ? 's' : '') + ' on the board' : 'Not on the board' }), del));
+    });
+    const add = el('input', { placeholder: 'New spot type, e.g. Window', maxLength: 30 });
+    add.setAttribute('aria-label', 'New spot type');
+    const addB = el('button', { type: 'button', textContent: 'Add' });
+    addB.onclick = () => {
+      const n = add.value.trim().slice(0, 30);
+      if (!n) return;
+      let k = n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 14) || 'type';
+      if (C.skills.some((y) => y.k === k)) { let i = 2; while (C.skills.some((y) => y.k === k + i)) i++; k = k + i; }
+      C.skills.push({ k, name: n, review: n });
+      mark('Added ' + n); redo('types'); redo('team'); redo('spots');
+    };
+    return [el('p', { className: 'note', textContent: 'Key: only people with a strong score go there, and nobody learns there in Training mode. Shared: a lunch can start from this spot (keep it off for spots that cannot be left, like shots and milk). Questions with the same name are asked together after the shift.' }),
+      ...rows, el('div', { className: 'row' }, add, addB),
+      el('div', { className: 'au-box flat' }, setRow('Strong means a score of at least', 'On key spots', select([40, 45, 50, 55, 60, 65, 70, 75, 80].map((n) => [n, String(n)]), st.minKey, 'Strong score', (v) => { st.minKey = Number(v); mark('Strong score'); })))];
+  }
+
+  function devLunch() {
+    const D = dev.d, C = D.config, st = D.settings;
+    const latest = select(LATEST_OPTS.concat([[360, '6 h in']]), st.lunchLatest, 'Latest lunch start', (v) => { st.lunchLatest = Math.max(Number(v), st.lunchEarliest); latest.value = String(st.lunchLatest); mark('Lunch times'); });
+    return [el('div', { className: 'au-box flat' },
+      setRow('Lunch for shifts over', 'Shorter shifts get no lunch', select(Array.from({ length: 11 }, (_, i) => [3 + i / 2, hrsText(3 + i / 2)]), C.lunchOver, 'Lunch for shifts over', (v) => { C.lunchOver = Number(v); mark('Lunch cutoff'); })),
+      setRow('Lunch length', C.lunchMin > 30 ? 'With a big crew, two from one team may be out together: the board warns you' : 'The board works in half hours', select([[30, '30 minutes'], [60, '1 hour']], C.lunchMin, 'Lunch length', (v) => { C.lunchMin = Number(v); mark('Lunch length'); redo('lunch'); })),
+      setRow('Earliest start', 'After they come in', select([60, 90, 120, 150, 180].map((m) => [m, half(m / 60) + ' h in']), st.lunchEarliest, 'Earliest lunch start', (v) => { st.lunchEarliest = Number(v); if (st.lunchLatest < st.lunchEarliest) { st.lunchLatest = st.lunchEarliest; latest.value = String(st.lunchLatest); } mark('Lunch times'); })),
+      setRow('Latest start', 'After they come in', latest),
+      setRow('One out per team at a time', 'Uses the lunch team of each spot', sw(st.onePerGroup, 'One out per team', function () { st.onePerGroup = !st.onePerGroup; this.setAttribute('aria-checked', String(st.onePerGroup)); mark('One out per team'); })))];
+  }
+
+  function devRot() {
+    const st = dev.d.settings;
+    return [el('div', { className: 'au-box flat' },
+      setRow('Rotate every', 'A day\'s last rotation takes any time left under an hour', select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); mark('Rotation length'); })),
+      setRow('Usual mode', 'For a new day', select([['safe', 'Safe'], ['training', 'Training']], st.mode, 'Usual mode', (v) => { st.mode = v; mark('Usual mode'); })),
+      setRow('People learning per rotation', 'Training mode', select([1, 2, 3, 4].map((n) => [n, String(n)]), st.learners, 'People learning', (v) => { st.learners = Number(v); mark('Learners'); })))];
+  }
+
+  function devWeights() {
+    const C = dev.d.config;
+    const n = (key, lo, hi, label, what) => numIn(C[key], lo, hi, 1, label, (v) => { C[key] = v; mark(what); });
+    const reset = el('button', { className: 'dv-add', type: 'button', textContent: 'Back to the original numbers' });
+    reset.onclick = () => { ['wKey', 'wOther', 'weak', 'repeat', 'again', 'rest'].forEach((k) => { C[k] = DEF_CONFIG[k]; }); C.base = DEF_CONFIG.base.slice(); mark('Score weights'); redo('weights'); redo('team'); };
+    return [
+      el('p', { className: 'au-lbl', textContent: 'Score each level starts at' }),
+      el('div', { className: 'au-box flat' }, ...[1, 2, 3].map((l) => setRow(LEVEL[l], null, numIn(C.base[l], 1, 100, 1, LEVEL[l] + ' starts at', (v) => { C.base[l] = v; mark('Level scores'); redo('team'); })))),
+      el('p', { className: 'au-lbl', textContent: 'Points the board uses' }),
+      el('p', { className: 'note', textContent: 'Filling every spot always comes first. Then each person on a spot is worth their score × the weight: a score of 80 on a key spot is 80 × ' + C.wKey + ' = ' + (80 * C.wKey).toLocaleString() + ' points. The board picks the plan with the most points, after the changes below.' }),
+      el('div', { className: 'au-box flat' },
+        setRow('Weight on key spots', 'Higher: the strongest person goes there more surely', n('wKey', 0, 200, 'Weight on key spots', 'Score weights')),
+        setRow('Weight on other spots', null, n('wOther', 0, 200, 'Weight on other spots', 'Score weights')),
+        setRow('Weak person on a key spot', 'Points off when the score is under the strong score', n('weak', 0, 50000, 'Weak person on a key spot', 'Score weights')),
+        setRow('Same spot twice in a row', 'Points off: keeps people moving', n('repeat', 0, 9000, 'Same spot twice in a row', 'Variety')),
+        setRow('A spot done earlier today', 'Points off', n('again', 0, 9000, 'A spot done earlier today', 'Variety')),
+        setRow('Sat out last rotation', 'Points on: they get a spot next', n('rest', 0, 9000, 'Sat out last rotation', 'Variety'))),
+      reset];
+  }
+
+  function devReview() {
+    const C = dev.d.config, R = C.review;
+    const n = (key, lo, hi, label) => numIn(R[key], lo, hi, 0.5, label, (v) => { R[key] = v; mark('After-shift changes'); });
+    const reset = el('button', { className: 'dv-add', type: 'button', textContent: 'Back to the original numbers' });
+    reset.onclick = () => { C.review = clone(DEF_CONFIG.review); C.adjMin = DEF_CONFIG.adjMin; C.adjMax = DEF_CONFIG.adjMax; mark('After-shift changes'); redo('review'); redo('team'); };
+    return [
+      el('p', { className: 'note', textContent: 'Score points per 2 hours on a spot, after the shift\'s questions are answered.' }),
+      el('div', { className: 'au-box flat' },
+        setRow('Smooth shift', null, n('smooth', -10, 10, 'Smooth shift')),
+        setRow('Okay shift', null, n('okay', -10, 10, 'Okay shift')),
+        setRow('Rough shift', null, n('rough', -10, 10, 'Rough shift')),
+        setRow('Slow key spot', 'Points off', n('slowKey', 0, 20, 'Slow key spot')),
+        setRow('Slow other spot', 'Points off', n('slowOther', 0, 20, 'Slow other spot')),
+        setRow('Learning, and it went fine', 'Extra points', n('learn', 0, 10, 'Learning went fine'))),
+      el('p', { className: 'au-lbl', textContent: 'How far a score can move from its level start' }),
+      el('div', { className: 'au-box flat' },
+        setRow('Lowest', null, numIn(C.adjMin, -100, 0, 1, 'Lowest change', (v) => { C.adjMin = v; mark('Score limits'); redo('team'); })),
+        setRow('Highest', null, numIn(C.adjMax, 0, 100, 1, 'Highest change', (v) => { C.adjMax = v; mark('Score limits'); redo('team'); }))),
+      reset];
+  }
+
+  function devHist() {
+    const out = [];
+    if (dev.histErr) out.push(el('p', { className: 'note', textContent: dev.histErr }));
+    if (!dev.hist) { out.push(el('p', { className: 'note', textContent: 'Loading…' })); return out; }
+    if (!dev.hist.length) { out.push(el('p', { className: 'note', textContent: 'No saved changes yet. Each Save on this page shows up here, newest first, and can be undone.' })); return out; }
+    const undo = el('button', { className: 'primary', type: 'button', textContent: 'Undo: ' + dev.hist[0].label });
+    if (dev.changes.length) { undo.disabled = true; out.push(el('p', { className: 'note', textContent: 'Save or discard your changes first, then you can undo.' })); }
+    undo.onclick = devUndo;
+    const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    out.push(el('div', { className: 'au-box flat hist' }, ...dev.hist.map((h, i) => el('div', { className: 'line' }, el('span', {}, el('b', { textContent: h.label }), el('small', { textContent: '  ' + when(h.at) })), el('small', { textContent: i ? '' : 'newest' })))),
+      undo, el('p', { className: 'note', textContent: 'Undo puts the team, scores, spots and rules back the way they were before that save. Boards and plans stay. The last 15 saves are kept.' }));
+    return out;
+  }
+
+  function devData() {
+    const days = Object.keys(state.plans).sort(), text = JSON.stringify(state);
+    const reviews = days.filter((d) => state.plans[d].review).length, made = days.filter((d) => state.plans[d].done).length;
+    const raw = (title, obj) => el('details', { className: 'dv-raw' }, el('summary', { textContent: title }), el('pre', { textContent: JSON.stringify(obj, null, 1) }));
+    return [el('div', { className: 'au-box flat' },
+      setRow('Saved version', null, el('b', { textContent: String(version) })),
+      setRow('Size', 'Up to 2,000 KB', el('b', { textContent: Math.ceil(text.length / 1024) + ' KB' })),
+      setRow('People', null, el('b', { textContent: String(state.people.length) })),
+      setRow('Days with a plan', days.length ? shortDate(days[0]) + ' to ' + shortDate(days[days.length - 1]) : null, el('b', { textContent: String(days.length) })),
+      setRow('Boards made', null, el('b', { textContent: String(made) })),
+      setRow('After-shift answers', null, el('b', { textContent: String(reviews) })),
+      setRow('Copies kept for undo', null, el('b', { textContent: dev.hist ? String(dev.hist.length) : '…' })),
+      setRow('Read pictures', picOk ? 'On: ANTHROPIC_API_KEY is set' : 'Off: add ANTHROPIC_API_KEY in Railway', el('b', { textContent: picOk ? 'On' : 'Off' }))),
+    raw('Raw settings', state.settings), raw('Raw rules', state.config), raw('Raw team', state.people),
+    el('p', { className: 'note', textContent: 'Saved on the server in shift.json (never on GitHub). The raw values show what is saved now, not unsaved edits.' })];
+  }
+
+  /* boards from tomorrow on are made again with the rules in use; today's stays as it is */
+  function remakeFuture() {
+    const keep = date, keepView = view, t = dayFrom(0);
+    hold = true;
+    try { Object.keys(state.plans).filter((d) => d > t && state.plans[d].done).forEach((d) => { date = d; refill(); }); }
+    finally { hold = false; date = keep; view = keepView; }
+  }
+  async function devSave() {
+    if (!dev || !dev.changes.length || $('devSave').disabled) return;
+    const label = dev.changes.join(', ').slice(0, 140), before = state;
+    const doc = clone(state);
+    doc.people = clone(dev.d.people); doc.settings = clone(dev.d.settings); doc.config = clone(dev.d.config);
+    state = norm(doc);
+    remakeFuture();
+    $('devSave').disabled = true;
+    while (pushing) await wait(150);
+    clearTimeout(saveTimer);
+    const hadPending = pending;
+    pending = false;
+    const r = await call('PUT', { doc: state, base: version, label }, '/api/shift/dev/state');
+    $('devSave').disabled = false;
+    if (r.status === 200) {
+      version = r.data.version; cache();
+      dev = newDraft(); dev.hist = null;
+      render(); renderDev(); loadHist();
+      say('Saved. You can undo it under Change history.');
+      return;
+    }
+    state = before; applyConfig(state.config); pending = hadPending;
+    if (pending) saveTimer = setTimeout(push, 600);
+    if (r.status === 409 && r.data.doc) { version = r.data.version; state = norm(r.data.doc); pending = false; cache(); render(); say('It changed on another phone. Your edits are still here: check them and tap Save again.'); return; }
+    say(r.data.error || (r.status ? 'Not saved.' : 'Not saved: no connection. Try again.'));
+  }
+  async function devUndo() {
+    if (!dev || dev.changes.length) return;
+    while (pushing) await wait(150);
+    if (pending) { clearTimeout(saveTimer); await push(); }
+    const r = await call('POST', { base: version }, '/api/shift/dev/undo');
+    if (r.status === 200 && r.data.doc) {
+      state = norm(r.data.doc); version = r.data.version;
+      remakeFuture(); cache();
+      if (Object.keys(state.plans).some((d) => d > dayFrom(0) && state.plans[d].done)) save(); // the boards made again
+      dev = newDraft(); dev.hist = null;
+      render(); renderDev(); loadHist();
+      say('Undone: ' + r.data.label);
+      return;
+    }
+    if (r.status === 409 && r.data.doc) { version = r.data.version; state = norm(r.data.doc); cache(); dev = newDraft(); render(); renderDev(); say('It changed on another phone. This is the newest copy: try Undo again.'); return; }
+    say(r.data.error || 'No connection. Try again.');
+  }
+
+  /* ---------- add from a picture: Claude reads names and times; nothing changes until they are checked ---------- */
+  let imp = null;
+  const dayLabel = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + (d === dayFrom(0) ? ' (today)' : d === dayFrom(1) ? ' (tomorrow)' : '');
+  function pickPicture(day) {
+    if (stash) { say('Exit the test shift first.'); return; }
+    const d = day && day >= dayFrom(0) ? day : dayFrom(1);
+    imp = { stage: picOk ? 'pick' : 'nokey', date: d, first: d, rows: [], setWorking: true, replace: true, newIdx: 0 };
+    if (!picOk) { if (page === 'import') renderImport(); else go('import'); return; }
+    if (page === 'import') renderImport();
+    const inp = $('picIn');
+    inp.value = '';
+    inp.click(); // straight from the tap, or iPhone will not open the camera
+  }
+  function shrink(file) { // small enough to read well and cost little: about 3.6 million pixels, JPEG
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const w = img.naturalWidth, h = img.naturalHeight;
+        if (!w || !h) { reject(new Error('empty')); return; }
+        const k = Math.min(1, 2576 / Math.max(w, h), Math.sqrt(3.6e6 / (w * h)));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+      img.src = url;
+    });
+  }
+  async function readPicture() {
+    const f = $('picIn').files && $('picIn').files[0];
+    if (!f || !imp) return;
+    const mine = imp;
+    mine.stage = 'reading';
+    if (page === 'import') renderImport(); else go('import');
+    let image = '';
+    try { image = await shrink(f); } catch (e) { mine.stage = 'error'; mine.msg = 'Could not open that picture. Try another one.'; renderImport(); return; }
+    $('picIn').value = '';
+    const r = await call('POST', { image, media: 'image/jpeg', day: dayLabel(mine.date) }, '/api/shift/picture');
+    image = '';
+    if (imp !== mine) return; // they left the page
+    if (r.status !== 200) {
+      if (r.data.status === 'no_key') { picOk = false; mine.stage = 'nokey'; }
+      else { mine.stage = 'error'; mine.msg = r.status === 401 ? 'Enter your code again, then try the picture again.' : r.data.error || 'No connection. Try again when you are online.'; }
+      renderImport(); return;
+    }
+    mine.res = r.data;
+    mine.rows = (r.data.people || []).map(toRow);
+    mine.stage = 'review';
+    renderImport();
+  }
+  const fold = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function lev(a, b) { // edit distance, for small misreadings
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function matchName(name) { // the team member this name is, only when there is exactly one good match
+    const n = fold(name);
+    if (!n) return null;
+    const people = state.people.map((p) => ({ p, f: fold(p.name) })).filter((x) => x.f);
+    const only = (list) => (list.length === 1 ? list[0].p : null);
+    let hit = people.filter((x) => x.f === n);
+    if (hit.length) return only(hit);
+    const [first, rest] = n.split(' ');
+    hit = people.filter((x) => x.f.split(' ')[0] === first);
+    if (hit.length > 1 && rest) hit = hit.filter((x) => (x.f.split(' ')[1] || '').startsWith(rest[0]));
+    if (hit.length) return only(hit);
+    hit = people.filter((x) => x.f.startsWith(n) || n.startsWith(x.f + ' '));
+    if (hit.length) return only(hit);
+    if (first.length >= 4) return only(people.filter((x) => { const a = x.f.split(' ')[0]; return a.length >= 4 && lev(a, first) <= (first.length > 6 ? 2 : 1); }));
+    return null;
+  }
+  const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  function toRow(x) {
+    const per = matchName(x.name), s0 = toMin(x.start), e0 = toMin(x.end);
+    let h0 = null;
+    if (s0 != null && e0 != null) { let e = e0; while (e <= s0) e += 720; h0 = (e - s0) / 60; }
+    const s = s0 == null ? null : clamp(Math.round(s0 / 30) * 30, 240, 1260), h = h0 == null ? null : clamp(Math.round(h0 * 2) / 2, 3, 10);
+    let flag = '';
+    if (s0 == null) flag = 'No time in the picture: set it here.';
+    else if (h0 == null) flag = 'No end time in the picture' + (s !== s0 ? ', and the start is rounded to the half hour' : '') + ': check it.';
+    else if (s !== s0 || h !== h0) flag = 'Rounded to the half hour: check it.';
+    return { read: x.name, name: x.name, match: per ? per.id : 'new', s: s != null ? s : 360, h: h != null ? h : (per && per.hrs) || 8, flag, seen: x.start && x.end ? x.start + '–' + x.end : x.start || '', sk: {} };
+  }
+  function renderImport() {
+    const box = $('impBody');
+    if (!imp) { box.replaceChildren(); return; }
+    const again = (label) => { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('camera'); b.append(label || 'Try another picture'); b.onclick = () => pickPicture(imp ? imp.date : dayFrom(1)); return b; };
+    const byHand = () => { const b = el('button', { className: 'ghost', type: 'button', textContent: 'Add people by hand' }); b.onclick = () => { imp = null; swapTo('team'); }; return b; };
+    $('impSub').textContent = 'For ' + dayWord(imp.date).toLowerCase() + ', ' + shortDate(imp.date);
+    if (imp.stage === 'nokey') {
+      box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Reading pictures is not on yet' }),
+        el('p', { className: 'note', textContent: role === 'owner'
+          ? 'It uses Claude to read the schedule, so it needs an Anthropic API key in Railway: add a variable named ANTHROPIC_API_KEY. Each picture costs about 5 cents. Until then, add people by hand.'
+          : 'Luis needs to turn it on first. Until then, add people by hand.' }), byHand()));
+      return;
+    }
+    if (imp.stage === 'pick') { box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Take or pick a picture of the schedule' }), again('Choose a picture'))); return; }
+    if (imp.stage === 'reading') {
+      box.replaceChildren(el('div', { className: 'au-box empty' }, el('div', { className: 'spin' }), el('b', { textContent: 'Reading the picture…' }),
+        el('p', { className: 'note', textContent: 'This takes about 15 to 30 seconds. The picture is only read, never kept.' })));
+      return;
+    }
+    if (imp.stage === 'error') { box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Could not read it' }), el('p', { className: 'note', textContent: imp.msg }), again(), byHand())); return; }
+    if (imp.stage === 'new') { renderNewPerson(box); return; }
+    // review: check names and times before anything changes
+    const res = imp.res || {}, rows = imp.rows;
+    const head = el('div', { className: 'au-box' },
+      el('b', { textContent: rows.length ? 'Found ' + rows.length + (rows.length === 1 ? ' person' : ' people') : 'No names found' }),
+      el('p', { className: 'note', textContent: rows.length ? 'Check each name and time. Nothing changes until you tap the button at the bottom.' : 'Try a closer, straighter picture of the schedule.' }));
+    if (res.dayShown) head.append(el('p', { className: 'note', textContent: 'The picture says: ' + res.dayShown }));
+    if (res.notes) head.append(el('p', { className: 'note', textContent: res.notes }));
+    if (role === 'owner' && res.ms) head.append(el('p', { className: 'note small', textContent: 'Read in ' + Math.round(res.ms / 1000) + ' s · about ' + (res.cost * 100).toFixed(1) + '¢' }));
+    const out = [head];
+    if (!rows.length) { box.replaceChildren(head, again(), byHand()); return; }
+    const choices = [dayFrom(0), dayFrom(1)].concat(imp.first > dayFrom(1) ? [imp.first] : []);
+    out.push(el('p', { className: 'au-lbl', textContent: 'Put them on' }), el('div', { className: 'days' + (choices.length > 2 ? ' three' : '') }, ...choices.map((d) => {
+      const b = el('button', { type: 'button' }, dayWord(d), el('small', { textContent: shortDate(d) }));
+      b.setAttribute('aria-pressed', String(imp.date === d)); b.onclick = () => { imp.date = d; renderImport(); };
+      return b;
+    })));
+    const picked = {};
+    rows.forEach((r) => { if (r.match !== 'new' && r.match !== 'skip') picked[r.match] = (picked[r.match] || 0) + 1; });
+    const team = state.people.slice().sort(byName);
+    out.push(el('p', { className: 'au-lbl', textContent: 'Who and when' }));
+    rows.forEach((r, i) => {
+      const who = select([['new', 'New person']].concat(team.map((p) => [p.id, p.name]), [['skip', 'Skip: do not add']]), r.match, 'Who is ' + r.read, (v) => { r.match = v; if (v !== 'new' && v !== 'skip' && person(v) && person(v).hrs && !r.seen) r.h = person(v).hrs; renderImport(); });
+      const card = el('div', { className: 'imp-row' + (r.match === 'skip' ? ' off' : '') + (picked[r.match] > 1 ? ' twice' : '') },
+        el('div', { className: 'imp-top' }, el('b', { textContent: r.read }), el('small', { textContent: r.seen ? r.seen + ' in the picture' : 'no time in the picture' })),
+        field('Who', who));
+      if (r.match === 'new') card.append(field('Name to add', textIn(r.name, 40, 'Name for ' + r.read, (v) => { r.name = v; })));
+      if (r.match !== 'skip') {
+        const until = el('small', { className: 'until', textContent: 'until ' + clock(r.s + r.h * 60) });
+        card.append(el('div', { className: 'imp-time' },
+          field('Comes in', timeSelect(r.s, r.read + ' comes in', (v) => { r.s = v; until.textContent = 'until ' + clock(r.s + r.h * 60); })),
+          field('Hours', hoursSelect(r.h, r.read + ' hours', (v) => { r.h = v; until.textContent = 'until ' + clock(r.s + r.h * 60); })), until));
+        if (picked[r.match] > 1) card.append(el('p', { className: 'imp-flag', textContent: nameOf(r.match) + ' is picked more than once.' }));
+        else if (r.flag) card.append(el('p', { className: 'imp-flag', textContent: r.flag }));
+      }
+      out.push(card);
+    });
+    const more = el('button', { className: 'dv-add', type: 'button', textContent: '+ Someone it missed' });
+    more.onclick = () => { imp.rows.push({ read: 'Added by hand', name: '', match: team[0] ? team[0].id : 'new', s: 360, h: 8, flag: '', seen: '', sk: {} }); renderImport(); };
+    out.push(more);
+    const q = state.plans[imp.date], already = q ? crewOf(fixPlan(q)).length : 0;
+    const swWork = sw(imp.setWorking, 'Set who works', () => { imp.setWorking = !imp.setWorking; renderImport(); });
+    const opts = el('div', { className: 'au-box' }, setRow('Set who works ' + dayWord(imp.date).toLowerCase(), 'With these times', swWork));
+    if (imp.setWorking && already) opts.append(setRow('Replace the ' + already + ' already picked', 'Off: add these to them', sw(imp.replace, 'Replace who is picked', () => { imp.replace = !imp.replace; renderImport(); })));
+    out.push(opts);
+    const live = rows.filter((r) => r.match !== 'skip'), fresh = live.filter((r) => r.match === 'new');
+    const twice = Object.values(picked).some((n) => n > 1);
+    const go1 = el('button', { className: 'primary', type: 'button', textContent: fresh.length ? 'Next: ' + fresh.length + ' new ' + (fresh.length === 1 ? 'person' : 'people') : imp.setWorking ? 'Put them on ' + dayWord(imp.date).toLowerCase() : 'Done' });
+    go1.disabled = !live.length || twice || fresh.some((r) => !r.name.trim());
+    go1.onclick = () => { if (fresh.length) { imp.stage = 'new'; imp.newIdx = 0; renderImport(); window.scrollTo(0, 0); } else finishImport(); };
+    out.push(go1);
+    if (twice) out.push(el('p', { className: 'note', textContent: 'Someone is picked twice: fix it above.' }));
+    box.replaceChildren(...out);
+  }
+  function renderNewPerson(box) { // the same questions as adding someone by hand: name, then how good they are on each spot
+    const fresh = imp.rows.filter((r) => r.match === 'new'), i = Math.min(imp.newIdx, fresh.length - 1), r = fresh[i];
+    const name = textIn(r.name, 40, 'Name', (v) => { r.name = v; });
+    const grid = el('div', { className: 'skills' }, ...SKILLS.map(([k, label]) => {
+      const b = el('button', { className: 'sk', type: 'button' });
+      const paint = () => { const l = r.sk[k] || 0; b.dataset.l = l; b.replaceChildren(el('span', { textContent: label }), el('b', { textContent: LEVEL[l] })); };
+      b.onclick = () => { r.sk[k] = ((r.sk[k] || 0) + 1) % 4; paint(); };
+      paint();
+      return b;
+    }));
+    const prev = el('button', { className: 'ghost', type: 'button', textContent: i ? 'Back' : 'Back to the list' });
+    prev.onclick = () => { if (i) imp.newIdx = i - 1; else imp.stage = 'review'; renderImport(); window.scrollTo(0, 0); };
+    const next = el('button', { className: 'primary', type: 'button', textContent: i < fresh.length - 1 ? 'Next person' : imp.setWorking ? 'Add and put them on ' + dayWord(imp.date).toLowerCase() : 'Add them' });
+    next.onclick = () => { if (!r.name.trim()) { say('Type a name first.'); return; } if (i < fresh.length - 1) { imp.newIdx = i + 1; renderImport(); window.scrollTo(0, 0); } else finishImport(); };
+    box.replaceChildren(el('div', { className: 'au-box' },
+      el('p', { className: 'au-lbl inbox', textContent: 'New person ' + (i + 1) + ' of ' + fresh.length }),
+      field('Name', name),
+      el('p', { className: 'note', textContent: 'Read as "' + r.read + '". Tap a spot to set how good they are there: No → OK → Good → Best. You can change it later on Team.' }),
+      grid), next, prev);
+  }
+  function finishImport() {
+    const rows = imp.rows.filter((r) => r.match !== 'skip'), put = [];
+    let added = 0;
+    rows.forEach((r) => {
+      let per = r.match === 'new' ? null : person(r.match);
+      if (r.match === 'new') { per = { id: newId(), name: r.name.trim().slice(0, 40) || r.read, sk: r.sk, adj: {}, stats: {}, hrs: r.h }; state.people.push(per); added++; }
+      if (per) put.push([per.id, r]);
+    });
+    if (imp.setWorking) {
+      date = imp.date; view = null;
+      const q = plan();
+      if (imp.replace) q.working = [];
+      put.forEach(([id, r]) => { if (q.working.indexOf(id) < 0) q.working.push(id); q.times[id] = { s: r.s, h: r.h }; });
+      refill();
+    }
+    save();
+    const setW = imp.setWorking, d = imp.date;
+    imp = null;
+    say((added ? added + ' new ' + (added === 1 ? 'person' : 'people') + ' added. ' : '') + (setW ? put.length + ' working ' + dayWord(d).toLowerCase() + '.' : 'Done.'));
+    swapTo(setW ? 'shift' : 'team');
+  }
+
   function renderShift() { renderSetup(); renderBoard(); renderHome(); }
   function render() {
     $('banner').hidden = !stash;
@@ -1079,10 +1757,12 @@
   async function open() {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
-    if (cached && cached.doc && !loaded) { useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); }
+    if (cached && cached.doc && !loaded) { setAccess({ role: cached.role, picture: cached.picOk }); useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); }
     const r = await call('GET');
     if (r.status === 200) {
-      if (loaded && !pending && r.data.version === version) return; // nothing new
+      const was = role + picOk;
+      setAccess(r.data);
+      if (loaded && !pending && r.data.version === version) { if (was !== role + picOk) { cache(); renderHome(); } return; } // nothing new
       if (cached && cached.pending && cached.version === r.data.version) { pending = true; push(); return; }
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
       return;
@@ -1101,6 +1781,7 @@
     const r = await call('GET');
     $('lgBtn').disabled = false;
     if (r.status === 200) {
+      setAccess(r.data);
       if (fromHome) ss('shift-pass', code); else { try { localStorage.setItem(CODE_KEY, code); } catch (x) {} }
       $('lgCode').value = '';
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
@@ -1115,6 +1796,10 @@
     $('homeBack').onclick = () => { ss('shift-from', ''); ss('shift-pass', ''); location.href = '/'; };
   }
   $('add').onclick = addPeople;
+  $('addPic').onclick = () => pickPicture(dayFrom(1));
+  $('picIn').onchange = readPicture;
+  $('devSave').onclick = devSave;
+  $('devDiscard').onclick = () => { if (!dev) return; dev = newDraft(); renderDev(); say('Changes discarded.'); };
   $('newName').onkeydown = (e) => { if (e.key === 'Enter') addPeople(); };
   $('make').onclick = () => { const p = peek(); if (!crewOf(p).length) return; if (!p.done) fill(false); view = null; go('board'); };
   $('exitTest').onclick = endTest;

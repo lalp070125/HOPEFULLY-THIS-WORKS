@@ -73,6 +73,7 @@
     <p class="au-sub">Strengths, scores and progress</p>
     <p class="au-lbl">Add people</p>
     <div class="row"><input id="newName" placeholder="Name, or several: Ana, Leo, Mia" autocomplete="off" aria-label="New names"><button id="add" type="button">Add</button></div>
+    <button class="pic-btn" id="addPic" type="button"><svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>Add from a picture of the schedule</button>
     <p class="note">Tap a spot to set how good someone is there: <b>No → OK → Good → Best</b>. Nobody is ever put on a spot marked No. Scores out of 100 start from these and change a little after each shift; they stay in this app and never go on the board picture.</p>
     <div id="people"></div>
   </section>
@@ -92,9 +93,27 @@
     <p class="au-sub">Spots, lunch rules and training</p>
     <div id="setBody"></div>
   </section>
+
+  <!-- Luis only: every stored value as a form, with undo. The server refuses the shift lead's code here. -->
+  <section id="v-dev" class="view sub" aria-label="Developer">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Developer</h1>
+    <p class="au-sub">Everything Shift Board stores, and its rules</p>
+    <div id="devBody"></div>
+  </section>
+
+  <!-- Add from a picture: names and times read from a photo, checked here before anything changes -->
+  <section id="v-import" class="view sub" aria-label="From a picture">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">From a picture</h1>
+    <p class="au-sub" id="impSub">Names and times from the schedule</p>
+    <div id="impBody"></div>
+  </section>
 </main>
 
 <div class="banner" id="banner" hidden><span>Test shift · nothing is saved</span><button id="exitTest" type="button">Exit</button></div>
+<div class="devbar" id="devBar" hidden><span id="devBarText"></span><button id="devDiscard" type="button">Discard</button><button id="devSave" class="save" type="button">Save</button></div>
+<input type="file" id="picIn" accept="image/*" hidden>
 <p class="toast" id="status" role="status" aria-live="polite"></p>
 
 <div id="pics" hidden>

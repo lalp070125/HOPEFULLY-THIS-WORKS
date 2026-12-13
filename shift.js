@@ -145,7 +145,7 @@
   }
   let saveTimer = null, pending = false, pushing = false, hold = false;
   let role = 'lead', picOk = false; // from the server: 'owner' is Luis (Developer page); picOk: ANTHROPIC_API_KEY is set
-  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; if (d && 'picture' in d) picOk = !!d.picture; }
+  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; if (d && 'picture' in d) picOk = !!d.picture; paintAsk(); }
   function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, picOk })); } catch (e) {} } // a test shift never reaches it
   /* the server came back with no Shift Board data at all (its volume was lost) but this phone has a copy with people: put it back */
   function putBackPhoneCopy(r, cached) {
@@ -807,6 +807,7 @@
     board: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3.5h6v2H9zM8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
     team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9.5" r="2.6"/><path d="M15.8 14.3A4.6 4.6 0 0 1 21 18.5"/>',
     chat: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8.5 11l2.2 2.2L15.5 8.5"/>',
+    ask: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9.8 9.2a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.4v.2"/><path d="M12 15.3v.01"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8 8"/>',
@@ -1843,6 +1844,72 @@
     save(); render();
     say(names.length + (names.length === 1 ? ' person' : ' people') + ' added. Tap each name to set their spots.');
   }
+
+  /* ---------- Ask Luis: the lead types a fix request or question; Luis reads it in his HOME app and marks it done ----------
+     Only the lead's code shows the button (top right of every page). The server keeps the requests in their own
+     file (safe saving like shift.json); this side only ever sees what was sent from Shift Board and whether it is done. */
+  const ASK_DRAFT = 'shift-ask-draft';
+  let asks = null, asking = false, askFrom = '';
+  const when = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Tijuana', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function askWhere() { // which page she was on, so Luis knows what she means
+    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', import: 'From a picture' };
+    let w = names[page] || 'Shift Board';
+    if (page === 'shift' || page === 'board') { const dw = dayWord(date); w += ' · ' + dw + (dw === shortDate(date) ? '' : ', ' + shortDate(date)); }
+    return (stash ? 'Test shift · ' : '') + w;
+  }
+  function askButton(cls) {
+    const b = el('button', { className: 'ask-btn' + (cls ? ' ' + cls : ''), type: 'button', hidden: true });
+    b.setAttribute('aria-label', 'Ask Luis: a fix or a question');
+    b.innerHTML = svg('ask');
+    b.onclick = openAsk;
+    return b;
+  }
+  function paintAsk() { document.querySelectorAll('.ask-btn').forEach((b) => { b.hidden = role !== 'lead'; }); }
+  function paintSend() { const b = $('askSend'); b.disabled = asking || !$('askText').value.trim(); b.textContent = asking ? 'Sending\u2026' : 'Send to Luis'; }
+  function renderAsks(msg) {
+    const box = $('askList');
+    if (!asks) { box.replaceChildren(el('p', { className: 'note', textContent: msg || 'Loading\u2026' })); return; }
+    if (!asks.length) { box.replaceChildren(el('p', { className: 'note', textContent: 'Nothing sent yet.' })); return; }
+    box.replaceChildren(el('div', { className: 'card ask-list' }, ...asks.map((x) => el('div', { className: 'ask-row' + (x.done ? ' done' : '') },
+      el('p', { className: 'ask-t', textContent: x.text }),
+      el('small', {}, when(x.at) + ' \u00b7 ', el('b', { textContent: x.done ? 'Done' : 'Waiting' }))))));
+  }
+  async function openAsk() {
+    askFrom = askWhere();
+    $('askWhere').textContent = 'Luis will see it came from: ' + askFrom;
+    if (!$('askText').value) { try { $('askText').value = localStorage.getItem(ASK_DRAFT) || ''; } catch (e) {} }
+    paintSend(); renderAsks();
+    $('ask').hidden = false;
+    $('askText').focus();
+    const r = await call('GET', null, '/api/shift/requests');
+    if (r.status === 200 && Array.isArray(r.data.items)) { asks = r.data.items; renderAsks(); }
+    else if (r.status === 401 || r.status === 503) { closeAsk(); showLogin(r.data.error || 'Enter your code again.'); }
+    else if (!asks) renderAsks(r.status ? 'Could not load what you sent.' : 'No connection: what you sent shows here when you are back online.');
+  }
+  function closeAsk() { $('askText').blur(); $('ask').hidden = true; }
+  async function sendAsk() {
+    const t = $('askText').value.trim();
+    if (!t || asking) return;
+    asking = true; paintSend();
+    const r = await call('POST', { text: t, where: askFrom }, '/api/shift/requests');
+    asking = false;
+    if (r.status === 200) {
+      $('askText').value = ''; $('askText').blur();
+      try { localStorage.removeItem(ASK_DRAFT); } catch (e) {}
+      if (Array.isArray(r.data.items)) asks = r.data.items;
+      renderAsks(); paintSend();
+      say('Sent to Luis.');
+      return;
+    }
+    paintSend();
+    if (r.status === 401 || r.status === 503) { closeAsk(); showLogin(r.data.error || 'Enter your code again.'); return; }
+    say(r.status ? (r.data.error || 'Not sent. Try again.') : 'Not sent: no connection. Your words are kept here; try again.');
+  }
+  document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
+  $('v-home').prepend(askButton('home-ask'));
+  $('askClose').onclick = closeAsk;
+  $('askSend').onclick = sendAsk;
+  $('askText').oninput = () => { try { localStorage.setItem(ASK_DRAFT, $('askText').value); } catch (e) {} paintSend(); };
 
   /* ---------- login and start ---------- */
   function showLogin(msg) {

@@ -465,6 +465,7 @@
     if ($('view-stats').classList.contains('active')) loadServer();
     if (['view-lights', 'view-main', 'view-auto'].some(function (v) { return $(v).classList.contains('active'); })) loadLights({ silent: true });
     if (sky) { sky.at = {}; skyLoadMain(); }
+    loadRequests(true);
   }
   async function faceLogin() { // asks Face ID, returns a session token
     var o = await (await fetch('/api/passkey/options', { method: 'POST' })).json();
@@ -662,7 +663,8 @@
     plane: '<path d="M12 2.8c.8 0 1.4.8 1.4 1.8v4.6l7.1 4.3v2l-7.1-2.2v4.4l2.3 1.7v1.8L12 20.1l-3.7 1.1v-1.8l2.3-1.7v-4.4l-7.1 2.2v-2l7.1-4.3V4.6c0-1 .6-1.8 1.4-1.8z"/>',
     rocket: '<path d="M12 2.5c2.9 2.2 4.4 5.4 4.4 9.3V16H7.6v-4.2c0-3.9 1.5-7.1 4.4-9.3z"/><circle cx="12" cy="9.6" r="1.6"/><path d="M7.6 12.6 5 15.3V19l2.6-1.6M16.4 12.6 19 15.3V19l-2.6-1.6M10.2 18.6 12 21.5l1.8-2.9"/>',
     sat: '<path d="M2.5 12h19"/><rect x="3" y="6.5" width="4.2" height="11" rx=".6"/><rect x="16.8" y="6.5" width="4.2" height="11" rx=".6"/><rect x="9.6" y="9.3" width="4.8" height="5.4" rx="1.2"/>',
-    music: '<path d="M9 18V5.6l11-2.1V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'
+    music: '<path d="M9 18V5.6l11-2.1V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    inbox: '<path d="M4 13.5 6.3 6.2A1.8 1.8 0 0 1 8 5h8a1.8 1.8 0 0 1 1.7 1.2l2.3 7.3V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13.5h4.5l1.2 2h4.6l1.2-2H20"/>'
   };
   function ico(k) { var s = el('span', 'lv-ic'); s.innerHTML = '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>'; return s; }
 
@@ -1086,6 +1088,7 @@
   function showMain() {
     homeView('view-main');
     renderMain();
+    loadRequests();
     if (getPin() && !lights.length) loadLights({ silent: true });
     loadMainEnergy();
     if (getPin() && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
@@ -1200,22 +1203,106 @@
   }
   // Main page: a slim bar at the bottom that opens Shift Board. It hands this app's sign-in (PIN or Face ID
   // session) to Shift Board for this visit only (sessionStorage, same tab), so there is no second login.
+  // Once the shift lead has sent a request, a pill on the right (its own button, above the bar's) opens the
+  // Requests page, with the number still waiting.
   function shiftBar() {
-    var b = el('button', 'mn-card mn-wide mn-shift');
-    b.type = 'button';
-    b.setAttribute('aria-label', 'Open Shift Board');
-    b.appendChild(ico('board'));
-    var t = el('span', 'mn-ct');
-    t.appendChild(el('b', '', 'Shift Board'));
-    t.appendChild(el('small', '', 'Rotations, lunches & team'));
-    b.appendChild(t);
-    var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; b.appendChild(chev);
-    b.addEventListener('click', function () {
+    var c = el('div', 'mn-card mn-wide mn-shift');
+    var hit = el('button', 'mn-hit');
+    hit.type = 'button';
+    hit.setAttribute('aria-label', 'Open Shift Board');
+    hit.addEventListener('click', function () {
       try { sessionStorage.setItem('shift-pass', getPin() || ''); sessionStorage.setItem('shift-from', 'home'); } catch (e) {}
       location.href = '/shift';
     });
-    return b;
+    c.appendChild(hit);
+    c.appendChild(ico('board'));
+    var n = reqOpen();
+    var t = el('span', 'mn-ct');
+    t.appendChild(el('b', '', 'Shift Board'));
+    t.appendChild(el('small', '', n ? n + (n === 1 ? ' request waiting' : ' requests waiting') : 'Rotations, lunches & team'));
+    c.appendChild(t);
+    if (reqs && reqs.length) {
+      var q = el('button', 'sb-req' + (n ? ' hot' : ''));
+      q.type = 'button';
+      q.setAttribute('aria-label', n ? 'Requests from Shift Board, ' + n + ' waiting' : 'Requests from Shift Board, all done');
+      q.innerHTML = '<svg viewBox="0 0 24 24">' + ICO.inbox + '</svg>';
+      if (n) q.appendChild(el('span', '', String(n)));
+      q.addEventListener('click', function () { navTo(showRequests, 'fwd'); });
+      c.appendChild(q);
+    }
+    var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; c.appendChild(chev);
+    if (reqs === null && !reqsAt && getPin()) loadRequests();
+    return c;
   }
+
+  /* ---------- Requests from Shift Board: fix requests and questions the shift lead sends (Shift Board's "Ask Luis"),
+     read here and marked done. /api/requests is behind this app's PIN; the Shift Board code cannot open it. ---------- */
+  var reqs = null, reqsAt = 0, reqAll = false;
+  function reqOpen() { return reqs ? reqs.filter(function (x) { return !x.done; }).length : 0; }
+  function reqWhen(iso) { return new Date(iso).toLocaleString('en-US', { timeZone: 'America/Tijuana', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  async function loadRequests(force) {
+    if (!getPin() || (!force && reqsAt && Date.now() - reqsAt < 20000)) return;
+    reqsAt = Date.now();
+    var r = await api('/api/requests', { quiet: true });
+    if (r.status === 200 && r.data && Array.isArray(r.data.items)) { reqs = r.data.items; renderMain(); renderRequests(); }
+  }
+  function showRequests() {
+    homeView('view-requests');
+    reqAll = false;
+    renderRequests();
+    loadRequests(true);
+  }
+  function reqRow(x) {
+    var row = el('div', 'rq-row' + (x.done ? ' done' : ''));
+    row.appendChild(el('p', 'rq-t', x.text));
+    var meta = el('div', 'rq-meta');
+    var info = el('small', '', reqWhen(x.at) + (x.where ? ' \u00b7 from ' + x.where : '') + (x.done ? ' \u00b7 done ' + reqWhen(x.done) : ''));
+    meta.appendChild(info);
+    var b = el('button', 'rq-btn', x.done ? 'Undo' : 'Mark done');
+    b.type = 'button';
+    b.setAttribute('aria-label', (x.done ? 'Put back on the list: ' : 'Mark done: ') + x.text.slice(0, 60));
+    b.addEventListener('click', function () { markRequest(x.id, !x.done); });
+    meta.appendChild(b);
+    row.appendChild(meta);
+    return row;
+  }
+  function renderRequests() {
+    if (!$('view-requests').classList.contains('active')) return;
+    var body = $('rqBody');
+    body.textContent = '';
+    if (!reqs) { $('rqSub').textContent = 'Fixes and questions sent from Shift Board'; body.appendChild(el('p', 'au-empty', getPin() ? 'Loading\u2026' : 'Sign in to see the requests.')); return; }
+    var open = reqs.filter(function (x) { return !x.done; });
+    var done = reqs.filter(function (x) { return x.done; }).sort(function (a, b) { return a.done < b.done ? 1 : -1; });
+    $('rqSub').textContent = open.length ? open.length + (open.length === 1 ? ' waiting' : ' waiting, newest first') : reqs.length ? 'All done' : 'Fixes and questions sent from Shift Board';
+    body.appendChild(el('p', 'au-lbl', 'Waiting'));
+    var box = el('div', 'au-box au-list');
+    if (!open.length) box.appendChild(el('p', 'au-empty', reqs.length ? 'Nothing waiting. New ones show up here and on the Shift Board bar.' : 'Nothing yet. When the shift lead sends a fix request or a question from Shift Board, it shows up here.'));
+    open.forEach(function (x) { box.appendChild(reqRow(x)); });
+    body.appendChild(box);
+    if (!done.length) return;
+    body.appendChild(el('p', 'au-lbl', 'Done'));
+    var dbox = el('div', 'au-box au-list');
+    (reqAll ? done : done.slice(0, 10)).forEach(function (x) { dbox.appendChild(reqRow(x)); });
+    if (!reqAll && done.length > 10) {
+      var more = el('button', 'rq-more', 'Show all ' + done.length);
+      more.type = 'button';
+      more.addEventListener('click', function () { reqAll = true; renderRequests(); });
+      dbox.appendChild(more);
+    }
+    body.appendChild(dbox);
+  }
+  async function markRequest(id, done) {
+    var x = (reqs || []).filter(function (r) { return r.id === id; })[0];
+    if (!x) return;
+    var was = x.done;
+    x.done = done ? new Date().toISOString() : null;
+    renderRequests(); renderMain();
+    var r = await api('/api/requests', { method: 'POST', body: { id: id, done: done } });
+    if (r.status === 200 && r.data && r.data.item) { x.done = r.data.item.done; say(done ? 'Marked done' : 'Back on the list'); }
+    else { x.done = was; say(r.data.error || 'Could not save that'); }
+    renderRequests(); renderMain();
+  }
+  $('rqBack').addEventListener('click', function () { navTo(showMain, 'back'); });
   async function loadMainEnergy() {
     if (!lights.length || Date.now() - mainEnergyAt < 60000) return;
     mainEnergyAt = Date.now();
@@ -1401,7 +1488,8 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     renderMain(); renderAuto(); renderWx(); renderPlanes(); renderLaunch(); renderIss();
-    if ($('view-main').classList.contains('active')) { loadMainEnergy(); skyLoadMain(); }
+    if ($('view-main').classList.contains('active')) { loadMainEnergy(); skyLoadMain(); loadRequests(); }
+    if ($('view-requests').classList.contains('active')) loadRequests(true);
     if ($('view-auto').classList.contains('active') && getPin()) { skyLoad('fx', 0, true); loadSpotifyNow(); } // back from the Spotify sign-in
     if (($('view-main').classList.contains('active') || $('view-wx').classList.contains('active')) && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
   });
@@ -2502,6 +2590,7 @@
     var open = ['view-lights', 'view-main', 'view-auto'].some(function (v) { return $(v).classList.contains('active'); });
     var dragging = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (open && !document.hidden && !dragging && getPin() && lights.length) loadLights({ silent: true });
+    if (!document.hidden && ($('view-main').classList.contains('active') || $('view-requests').classList.contains('active'))) loadRequests(); // new Shift Board requests
   }, 30000);
 
   /* ---------- widget tiles: Home quick access + Stats ---------- */

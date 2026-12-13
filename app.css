@@ -941,13 +941,33 @@ html:has(#view-iss.active), html:has(#view-iss.active) body { background: #0b081
 
 /* ---- Shift Board bar: the last row of the main page, opens /shift ---- */
 .mn-shift { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 24px; }
-.mn-shift:active { transform: scale(0.98); }
 .mn-shift .lv-ic { width: 40px; height: 40px; }
 .mn-shift .lv-ic svg { width: 20px; height: 20px; }
 .mn-shift .mn-ct { flex: 1; min-width: 0; margin: 0; padding: 0; }
 .mn-shift .mn-ct b { font-size: 17px; }
 .mn-shift .mn-ct small { margin-top: 1px; }
 .mn-shift .mn-chev { margin-top: 0; }
+/* requests sent from Shift Board: a pill on the bar, orange while some are waiting */
+.sb-req { position: relative; z-index: 2; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: rgba(255,255,255,0.12); color: #fff; font: inherit; font-size: 16px; font-weight: 700; -webkit-tap-highlight-color: transparent; }
+.sb-req::before { content: ''; position: absolute; inset: -6px -4px; }
+.sb-req svg { width: 18px; height: 18px; stroke-width: 2; color: #cbbcff; }
+.sb-req.hot { background: #ff9f0a; color: #1d1300; }
+.sb-req.hot svg { color: #1d1300; }
+.sb-req:active { transform: scale(0.94); }
+/* Requests page (#view-requests) */
+html:has(#view-requests.active), html:has(#view-requests.active) body { background: #0b0816; }
+.rqp .au-box { margin-top: 0; }
+.rq-row { padding: 12px 0; }
+.rq-row + .rq-row { border-top: 1px solid rgba(255,255,255,0.08); }
+.rq-t { margin: 0; font-size: 16px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rq-meta { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.rq-meta small { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; color: rgba(221,214,254,0.6); }
+.rq-btn { flex: none; height: 36px; padding: 0 15px; border: 0; border-radius: 999px; background: #f5f3ff; color: #140f24; font: inherit; font-size: 15px; font-weight: 700; }
+.rq-btn:active, .rq-more:active { transform: scale(0.96); }
+.rq-row.done .rq-t { color: rgba(255,255,255,0.62); }
+.rq-row.done .rq-btn { background: rgba(255,255,255,0.12); color: #fff; }
+.rq-more { display: block; width: 100%; margin: 4px 0 8px; height: 40px; border: 0; border-radius: 14px; background: rgba(255,255,255,0.08); color: #fff; font: inherit; font-size: 15px; font-weight: 600; }
 /* going to Shift Board and back fades like a page change (iOS 18.2+ / browsers with cross-document View Transitions) */
 @view-transition { navigation: auto; }
 

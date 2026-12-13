@@ -7,6 +7,9 @@
  *   PUT  /api/shift/state            { doc, base } -> { version }  (409 with the current document if base is old)
  *                                    A lead's save never changes doc.config (the Developer page's rules).
  *   POST /api/shift/picture          { image, media, day } -> { people, dayShown, notes }  (needs ANTHROPIC_API_KEY)
+ *   GET  /api/shift/requests         { items: [{ id, at, text, done }] }  the requests sent from Shift Board, newest first
+ *   POST /api/shift/requests         { text, where } -> { item, items }  a fix request or question for Luis (he reads and
+ *                                    marks them done in his HOME app, /api/requests, which this code cannot open)
  * Owner only (the lead's code gets 401):
  *   GET  /api/shift/dev/history      { items: [{ id, at, label, people }], backups: {...} }  undo copies newest first, safety copies
  *   PUT  /api/shift/dev/state        { doc, base, label } -> { version }  saves a copy first, for undo
@@ -31,6 +34,19 @@ module.exports = (ctx) => async (req, res, urlPath) => {
       const r = store.put(b.doc, b.base);
       if (r.ok) sendJson(res, 200, { version: r.version, savedAt: r.savedAt });
       else sendJson(res, r.status, Object.assign({ error: r.error }, r.current || {}));
+      return true;
+    }
+  }
+
+  if (urlPath === '/api/shift/requests') {
+    const reqs = ctx.shiftRequests;
+    if (req.method === 'GET') { sendJson(res, 200, { items: reqs.sent() }); return true; }
+    if (req.method === 'POST') {
+      const b = await readJson(req, 20000);
+      if (!b || typeof b.text !== 'string') { sendJson(res, 400, { error: 'Send {text}' }); return true; }
+      const r = reqs.add(b.text, typeof b.where === 'string' ? b.where : '');
+      if (r.ok) sendJson(res, 200, { item: { id: r.item.id, at: r.item.at, text: r.item.text, done: null }, items: reqs.sent() });
+      else sendJson(res, r.status, { error: r.error });
       return true;
     }
   }

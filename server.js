@@ -121,6 +121,8 @@ const passkeys = new Passkeys({ file: path.join(path.dirname(sessionFile), 'pass
 
 const { ShiftStore } = require('./shiftstore');
 const shift = new ShiftStore({ file: path.join(path.dirname(sessionFile), 'shift.json') });
+const { RequestStore } = require('./shiftrequests');
+const shiftRequests = new RequestStore({ file: path.join(path.dirname(sessionFile), 'shift-requests.json') }); // the lead's fix requests and questions for Luis
 
 const backups = new Backups({
   dataDir: path.dirname(sessionFile),
@@ -133,7 +135,7 @@ const backups = new Backups({
     'health.json': () => healthStore.reload(),
     'cars.json': () => cars.reload(), 'tasks.json': () => tasks.reload(),
     'history.json': () => history.reload(),
-    'shift.json': () => shift.reload(), 'shift-history.json': () => shift.reload(),
+    'shift.json': () => shift.reload(), 'shift-history.json': () => shift.reload(), 'shift-requests.json': () => shiftRequests.reload(),
   },
 });
 const rawSnap = backups.snapshot.bind(backups);
@@ -260,10 +262,10 @@ const fx = new LightFx({
 fx.start();
 backups.reload['fx.json'] = () => fx.reload();
 
-const ctx = { shift, planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { shift, shiftRequests, planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
-const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'sky', 'push', 'passkey'].map((n) => require('./routes/' + n)(ctx));
+const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'sky', 'push', 'requests', 'passkey'].map((n) => require('./routes/' + n)(ctx));
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 const shiftRoute = require('./routes/shift')(ctx);

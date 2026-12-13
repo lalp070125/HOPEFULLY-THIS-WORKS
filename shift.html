@@ -123,6 +123,18 @@
     <p class="note">Tap Save, then Save Image. Or press and hold a picture and choose Save to Photos.</p>
   </div>
 </div>
+<!-- Ask Luis: the shift lead's fix requests and questions (Luis reads them in his HOME app and marks them done). Only the lead's code shows its button. -->
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle" hidden>
+  <div class="pics-in">
+    <div class="pics-top"><b id="askTitle">Ask Luis</b><button id="askClose" type="button">Close</button></div>
+    <p class="note">Something on the board to fix, or a question about it? Type it here. Luis sees it on his phone and marks it done.</p>
+    <textarea id="askText" rows="5" maxlength="1000" placeholder="For example: the lunch times on tomorrow's board look off" aria-label="Your fix request or question"></textarea>
+    <p class="note ask-where" id="askWhere"></p>
+    <button class="primary" id="askSend" type="button" disabled>Send to Luis</button>
+    <p class="au-lbl">What you sent</p>
+    <div id="askList"></div>
+  </div>
+</div>
 <script src="/shift.js"></script>
 </body>
 </html>

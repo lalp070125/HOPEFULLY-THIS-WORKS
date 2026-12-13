@@ -226,4 +226,4 @@ function check(doc) {
   return null;
 }
 
-module.exports = { ShiftStore, check, writeAtomic };
+module.exports = { ShiftStore, check, writeAtomic, keepAside };

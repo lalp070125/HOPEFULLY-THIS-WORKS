@@ -689,6 +689,7 @@ html.lights-active .ind { box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), in
 
 /* App-like: no pinch zoom or double-tap zoom */
 html, body { touch-action: pan-x pan-y; }
+button, a, input, select, textarea, label, summary, [role="button"] { touch-action: manipulation; } /* no double-tap zoom on anything tapped often */
 input, select, textarea { font-size: max(16px, 1em); } /* iOS zooms into smaller fields on focus */
 
 /* Top bar reorder arrows (Edit widgets sheet) */

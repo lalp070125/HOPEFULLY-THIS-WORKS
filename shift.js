@@ -6,6 +6,10 @@
  * Data lives on the server (/api/shift/state, its own code); names never go in the code or the repo.
  */
 (() => {
+  /* no pinch zoom: Safari ignores user-scalable=no, so block the gesture itself (as on HOME) */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault(), { passive: false }));
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
   /* ---------- the shop: spots, how many people each needs, and the rules ----------
      The rules live in the saved data (doc.config, changed on Luis's Developer page); these are the defaults. */
   const DEF_CONFIG = {
@@ -28,6 +32,7 @@
   const LEVEL = ['No', 'OK', 'Good', 'Best'];
   const DEFAULTS = {
     count: {}, rotate: 2, lunchEarliest: 120, lunchLatest: 270, onePerGroup: true,
+    shiftStart: 360, shiftHours: 8, // the shift: 6:00 AM, 8 hours (anyone without their own usual times)
     lunchOk: { bnb: true, text: true, lane: true, expo: true, dr: false }, // spots a lunch can start from (shared spots); never a key spot
     critical: { fs: true, fm: true, bs: true, bm: true, m3: true }, minKey: 60, mode: 'safe', learners: 2,
   };
@@ -116,6 +121,7 @@
     s.settings.count = s.settings.count || {};
     s.people.forEach((p) => { p.sk = p.sk || {}; p.adj = p.adj || {}; p.stats = p.stats || {}; });
     s.config = applyConfig(s.config);
+    Object.values(s.plans).forEach((p) => { if (p && p.done) freezeTimes(p, s.people, s.settings); });
     return s;
   }
   const S = () => state.settings;
@@ -184,10 +190,25 @@
   const peek = () => fixPlan(state.plans[date] || blank());
   const modeOf = (p) => p.mode || S().mode;
   const crewOf = (p) => p.working.filter(person);
-  function timeOf(p, id) {
-    const t = p.times[id] || {}, per = person(id) || {};
-    const h = t.h || per.hrs || 8, s = t.s != null ? t.s : p.start != null ? p.start : 360;
+  /* when someone comes in and for how long: that day's time, else their usual time, else the day's "everyone", else the shift */
+  function timeFor(p, id, per, st) {
+    const t = (p.times && p.times[id]) || {};
+    per = per || {};
+    const s = t.s != null ? t.s : per.start != null ? per.start : p.start != null ? p.start : st.shiftStart;
+    const h = t.h || per.hrs || st.shiftHours;
     return { s, h, e: s + h * 60 };
+  }
+  const timeOf = (p, id) => timeFor(p, id, person(id), S());
+  /* a board that is made keeps its times when the shift hours or someone's usual times change later */
+  function freezeTimes(p, people, st) {
+    (p.working || []).forEach((id) => {
+      const per = people.find((x) => x.id === id);
+      if (!per) return;
+      const t = (p.times = p.times || {})[id] || {};
+      if (t.s != null && t.h) return;
+      const x = timeFor(p, id, per, st);
+      p.times[id] = Object.assign({}, t, { s: x.s, h: x.h });
+    });
   }
   const here = (p, id, t) => { const x = timeOf(p, id); return x.s <= t && t < x.e; };
   function spans(p) {
@@ -461,6 +482,7 @@
     const p = plan();
     if (!crewOf(p).length) return;
     if (reshuffle || !p.seed) p.seed = Math.floor(Math.random() * 1e9);
+    freezeTimes(p, state.people, S());
     const n = spans(p).length;
     rnd = mulberry(p.seed);
     p.lunch = {};
@@ -828,6 +850,25 @@
     s.value = String(value); s.onchange = () => fn(Number(s.value));
     return s;
   }
+  /* a person's usual times (blank = the shift's): used for any day where nobody set their time yet */
+  function usualStartSelect(per, st, fn) {
+    const s = el('select');
+    s.setAttribute('aria-label', per.name + ' usually comes in');
+    s.append(el('option', { value: '', textContent: 'Shift start (' + clock(st.shiftStart) + ')' }));
+    for (let m = 240; m <= 1260; m += 30) s.append(el('option', { value: m, textContent: clock(m) }));
+    s.value = per.start != null ? String(per.start) : '';
+    s.onchange = () => { if (s.value === '') delete per.start; else per.start = Number(s.value); fn(); };
+    return s;
+  }
+  function usualHoursSelect(per, st, fn) {
+    const s = el('select');
+    s.setAttribute('aria-label', per.name + ' usually works');
+    s.append(el('option', { value: '', textContent: 'Shift length (' + half(st.shiftHours) + ' h)' }));
+    for (let n = 3; n <= 10; n += 0.5) s.append(el('option', { value: n, textContent: half(n) + ' h' }));
+    s.value = per.hrs ? String(per.hrs) : '';
+    s.onchange = () => { if (s.value === '') delete per.hrs; else per.hrs = Number(s.value); fn(); };
+    return s;
+  }
   const changed = () => { refill(); save(); renderShift(); };
 
   /* ---------- home: four big cards, a wide card for right now, a small strip ---------- */
@@ -936,7 +977,7 @@
     const box = $('times');
     const crew = crewOf(p).map(person).sort((a, b) => timeOf(p, a.id).s - timeOf(p, b.id).s || a.name.localeCompare(b.name));
     if (!crew.length) { box.replaceChildren(el('p', { className: 'note', textContent: 'Pick who is working first.' })); return; }
-    let allS = p.start != null ? p.start : 360, allH = 8;
+    let allS = p.start != null ? p.start : S().shiftStart, allH = S().shiftHours;
     const setAll = el('div', { className: 'setall' }, 'Everyone',
       timeSelect(allS, 'Everyone starts', (v) => { allS = v; }), hoursSelect(allH, 'Everyone works', (v) => { allH = v; }));
     const apply = el('button', { type: 'button', textContent: 'Set all' });
@@ -947,9 +988,10 @@
       const name = el('span', { textContent: x.name }, el('small', { textContent: 'until ' + clock(t.e) + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
       return el('div', { className: 'trow' }, name,
         timeSelect(t.s, x.name + ' comes in', (v) => { const q = plan(); q.times[x.id] = Object.assign({}, q.times[x.id], { s: v, h: timeOf(q, x.id).h }); changed(); }),
-        hoursSelect(t.h, x.name + ' hours', (v) => { const q = plan(); x.hrs = v; q.times[x.id] = Object.assign({}, q.times[x.id], { s: timeOf(q, x.id).s, h: v }); changed(); }));
+        hoursSelect(t.h, x.name + ' hours', (v) => { const q = plan(); q.times[x.id] = Object.assign({}, q.times[x.id], { s: timeOf(q, x.id).s, h: v }); changed(); }));
     }));
-    box.replaceChildren(setAll, list);
+    const st = S();
+    box.replaceChildren(el('p', { className: 'note small', textContent: 'Shift: ' + clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60) + ' (Settings). Each person\'s usual times are on their Team card; changes here are for this day only.' }), setAll, list);
   }
   function renderMode(p) {
     const box = $('mode'), m = modeOf(p);
@@ -1031,6 +1073,8 @@
     if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: 'Float and learning (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
     // lunches, all day; each time can be changed
     const lunchBox = el('details', { className: 'card', open: true }, el('summary', { textContent: 'Lunches (' + tl.lunches.length + ')' }));
+    const noLunch = crewOf(p).filter((id) => timeOf(p, id).h <= CFG.lunchOver).map(nameOf).sort();
+    lunchBox.append(el('p', { className: 'note small', textContent: 'Everyone working over ' + hrsText(CFG.lunchOver) + ' that day, all day, in time order. The times you can pick run from ' + half(S().lunchEarliest / 60) + ' h to ' + half(S().lunchLatest / 60) + ' h after they come in. Picking one keeps it and plans the rest around it.' }));
     if (!tl.lunches.length) lunchBox.append(el('p', { className: 'note', textContent: 'Nobody works over ' + hrsText(CFG.lunchOver) + ', so no lunches.' }));
     tl.lunches.forEach((b) => {
       const w = lunchWindow(p, b.id), sel = el('select');
@@ -1040,6 +1084,7 @@
       sel.onchange = () => { const q = plan(); q.lunchSet[b.id] = Number(sel.value); view = i; fill(false); renderShift(); };
       lunchBox.append(el('div', { className: 'line' }, el('span', {}, nameOf(b.id), el('small', { textContent: b.slot ? '  from ' + b.slot.pos[1] : '  float' })), sel));
     });
+    if (noLunch.length) lunchBox.append(el('p', { className: 'note small', textContent: 'No lunch (' + hrsText(CFG.lunchOver) + ' or less): ' + noLunch.join(', ') + '.' }));
     box.append(lunchBox);
     const h = p.lens[i] || S().rotate || 2;
     const len = el('button', { type: 'button', textContent: 'Make this rotation ' + (h === 2 ? 3 : 2) + ' h' });
@@ -1130,7 +1175,14 @@
     const keys = el('div', { className: 'chips' }, ...SKILLS.map(([k, name]) => chip(name, critical(k), () => { st.critical[k] = !critical(k); after(); }, 'small')));
     const out = el('button', { className: 'out', type: 'button', textContent: 'Log out' });
     out.onclick = () => { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE_KEY); } catch (e) {} ss('shift-pass', ''); code = ''; location.reload(); };
+    const shiftSub = () => clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60);
+    const shiftNote = el('small', { textContent: shiftSub() });
+    const shiftChanged = () => { shiftNote.textContent = shiftSub(); save(); renderShift(); };
     box.replaceChildren(
+      lbl('Shift hours'), el('div', { className: 'au-box' },
+        setRow('Shift starts', null, timeSelect(st.shiftStart, 'Shift starts', (v) => { st.shiftStart = v; shiftChanged(); })),
+        setRow('Shift length', null, hoursSelect(st.shiftHours, 'Shift length', (v) => { st.shiftHours = v; shiftChanged(); })),
+        el('p', { className: 'note' }, el('b', { textContent: 'The shift runs ' }), shiftNote, el('br'), 'Anyone without usual times on their Team card comes in at the start and works the length. Boards already made keep their times.')),
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
       lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
       lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board.' }), counts),
@@ -1176,7 +1228,10 @@
         return b;
       }));
       paintProfile();
-      const d = el('details', { className: 'card pcard', open: openCards.has(per.id) }, el('summary', {}, title, tagEl, usual), grid, prof, el('div', { className: 'prow' }, name, del));
+      const times = el('div', { className: 'ptimes' },
+        el('label', {}, el('span', { textContent: 'Usually comes in' }), usualStartSelect(per, S(), () => { save(); renderShift(); })),
+        el('label', {}, el('span', { textContent: 'Usually works' }), usualHoursSelect(per, S(), () => { save(); renderShift(); })));
+      const d = el('details', { className: 'card pcard', open: openCards.has(per.id) }, el('summary', {}, title, tagEl, usual), grid, times, prof, el('div', { className: 'prow' }, name, del));
       d.ontoggle = () => { if (d.open) openCards.add(per.id); else openCards.delete(per.id); };
       return d;
     });
@@ -1308,7 +1363,8 @@
       return row;
     });
     const name = textIn(per.name, 40, 'Name', (v) => { per.name = v; title.textContent = v; mark('Names'); });
-    const hrs = select([[0, 'Not set (8 h)']].concat(Array.from({ length: 15 }, (_, i) => [3 + i / 2, half(3 + i / 2) + ' h'])), per.hrs || 0, per.name + ' usual hours', (v) => { if (Number(v)) per.hrs = Number(v); else delete per.hrs; mark(per.name + '\'s hours'); });
+    const hrs = usualHoursSelect(per, D.settings, () => mark(per.name + '\'s hours'));
+    const start = usualStartSelect(per, D.settings, () => mark(per.name + '\'s hours'));
     const reset = mini('Reset scores', 'Reset ' + per.name + '\'s scores to the level starts', null);
     sure(reset, 'Tap again to reset', () => { per.adj = {}; paints.forEach((f) => f()); paintInfo(); mark(per.name + '\'s scores'); reset.textContent = 'Reset scores'; delete reset.dataset.sure; });
     const del = mini('Remove', 'Remove ' + per.name, null, 'danger');
@@ -1316,7 +1372,8 @@
     paintInfo();
     const d = el('details', { className: 'dv-person', open: devPeopleOpen.has(per.id) },
       el('summary', {}, title, info),
-      el('div', { className: 'dv-two' }, field('Name', name), field('Usual hours', hrs)),
+      field('Name', name),
+      el('div', { className: 'dv-two' }, field('Usually comes in', start), field('Usually works', hrs)),
       el('div', { className: 'dv-skh' }, el('span', { textContent: 'Spot' }), el('span', { textContent: 'Level' }), el('span', { textContent: 'Score' })),
       ...rows,
       el('div', { className: 'dv-acts' }, reset, del));
@@ -1627,7 +1684,7 @@
     if (s0 == null) flag = 'No time in the picture: set it here.';
     else if (h0 == null) flag = 'No end time in the picture' + (s !== s0 ? ', and the start is rounded to the half hour' : '') + ': check it.';
     else if (s !== s0 || h !== h0) flag = 'Rounded to the half hour: check it.';
-    return { read: x.name, name: x.name, match: per ? per.id : 'new', s: s != null ? s : 360, h: h != null ? h : (per && per.hrs) || 8, flag, seen: x.start && x.end ? x.start + '–' + x.end : x.start || '', sk: {} };
+    return { read: x.name, name: x.name, match: per ? per.id : 'new', s: s != null ? s : per && per.start != null ? per.start : S().shiftStart, h: h != null ? h : (per && per.hrs) || S().shiftHours, flag, seen: x.start && x.end ? x.start + '–' + x.end : x.start || '', sk: {} };
   }
   function renderImport() {
     const box = $('impBody');
@@ -1687,7 +1744,7 @@
       out.push(card);
     });
     const more = el('button', { className: 'dv-add', type: 'button', textContent: '+ Someone it missed' });
-    more.onclick = () => { imp.rows.push({ read: 'Added by hand', name: '', match: team[0] ? team[0].id : 'new', s: 360, h: 8, flag: '', seen: '', sk: {} }); renderImport(); };
+    more.onclick = () => { imp.rows.push({ read: 'Added by hand', name: '', match: team[0] ? team[0].id : 'new', s: S().shiftStart, h: S().shiftHours, flag: '', seen: '', sk: {} }); renderImport(); };
     out.push(more);
     const q = state.plans[imp.date], already = q ? crewOf(fixPlan(q)).length : 0;
     const swWork = sw(imp.setWorking, 'Set who works', () => { imp.setWorking = !imp.setWorking; renderImport(); });

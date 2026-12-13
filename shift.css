@@ -13,6 +13,9 @@ button, input, select { font: inherit; color: inherit; letter-spacing: inherit; 
 button { cursor: pointer; border: 0; background: rgba(255,255,255,0.1); border-radius: 14px; padding: 10px 14px; -webkit-tap-highlight-color: transparent; }
 button:active { transform: scale(0.97); }
 button:disabled { opacity: 0.45; }
+/* no zoom: no pinch or double-tap zoom anywhere (with the viewport tag and the gesture block in shift.js); fields stay at 16px or more so tapping one does not zoom in */
+html, body { touch-action: pan-x pan-y; }
+button, a, input, select, textarea, label, summary, [role="button"] { touch-action: manipulation; }
 input, select { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 10px 12px; min-width: 0; font-size: 16px; color: #fff; color-scheme: dark; }
 input::placeholder { color: var(--faint); }
 select option { color: #000; }
@@ -154,7 +157,7 @@ html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
 .trow select { padding: 8px 6px; border-radius: 12px; }
 .trow small { display: block; font-weight: 500; font-size: 12px; color: var(--mute); }
 .setall { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--mute); }
-.setall select { padding: 7px 6px; font-size: 15px; border-radius: 12px; }
+.setall select { padding: 7px 6px; font-size: 16px; border-radius: 12px; }
 .setall button { padding: 8px 12px; font-weight: 600; }
 
 /* mode switch */
@@ -183,7 +186,7 @@ html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
 .line { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .line:last-child { border-bottom: 0; }
 .line small { color: var(--mute); }
-.line select { padding: 6px 8px; font-size: 15px; border-radius: 12px; }
+.line select { padding: 6px 8px; font-size: 16px; border-radius: 12px; }
 .minis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .minis button { font-size: 14px; font-weight: 600; padding: 12px; border-radius: 16px; }
 .empty { text-align: center; padding: 26px 18px; }
@@ -358,3 +361,8 @@ html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .view.nav-in { animation: none; }
 }
+
+/* a person's usual times on their Team card */
+.ptimes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.ptimes label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; color: var(--mute); }
+.ptimes select { width: 100%; padding: 9px 10px; border-radius: 12px; }

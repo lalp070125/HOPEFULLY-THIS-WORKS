@@ -1417,14 +1417,9 @@
       homeCard({ icon: 'chat', title: 'After shift', sub: due ? 'How did ' + (due === dayFrom(0) ? 'today' : dayWord(due).toLowerCase()) + ' go?' : last ? 'Last: ' + state.plans[last].review.overall.replace(/^./, (x) => x.toUpperCase()) + ' · ' + dayWord(last) : 'Questions after a shift',
         dot: due ? '#ff9f0a' : null, hot: !!due, pillIcon: due ? 'chat' : 'check', pill: due ? 'A few quick taps' : 'All caught up', onTap: () => go('after') }),
       nowCard(),
-      role === 'owner'
-        ? el('div', { className: 'mn-sky three' },
-          tile('spark', 'Test', stash ? 'Exit test' : 'Try a day', () => (stash ? endTest() : startTest())),
-          tile('gear', 'Settings', 'Lunch rules', () => go('settings')),
-          tile('code', 'Developer', 'Data & rules', openDev))
-        : el('div', { className: 'mn-sky' },
-          tile('spark', 'Test shift', stash ? 'Exit test' : 'Try a made-up day', () => (stash ? endTest() : startTest())),
-          tile('gear', 'Settings', 'Spots & lunch rules', () => go('settings'))));
+      el('div', { className: 'mn-sky' }, // the same for Luis and the lead (Luis asked); his Developer is the button at the top right
+        tile('spark', 'Test shift', stash ? 'Exit test' : 'Try a made-up day', () => (stash ? endTest() : startTest())),
+        tile('gear', 'Settings', 'Spots & lunch rules', () => go('settings'))));
   }
 
   /* ---------- shift setup: who works and when ---------- */
@@ -2192,7 +2187,7 @@
     b.onclick = openAsk;
     return b;
   }
-  function paintAsk() { document.querySelectorAll('.ask-btn').forEach((b) => { b.hidden = role !== 'lead'; }); }
+  function paintAsk() { document.querySelectorAll('.ask-btn').forEach((b) => { b.hidden = role !== 'lead'; }); const d = $('devBtn'); if (d) d.hidden = role !== 'owner'; }
   function paintSend() { const b = $('askSend'); b.disabled = asking || !$('askText').value.trim(); b.textContent = asking ? 'Sending\u2026' : 'Send to Luis'; }
   function renderAsks(msg) {
     const box = $('askList');
@@ -2235,6 +2230,13 @@
   }
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
   document.querySelector('#v-home .home-top').append(askButton('home-ask')); // in the top row, under the status bar
+  { // Luis's Developer button: in the lead's Ask spot, so the rest of his home page is the same as hers (Luis asked)
+    const d = el('button', { className: 'ask-btn dev-btn', id: 'devBtn', type: 'button', hidden: true });
+    d.setAttribute('aria-label', 'Developer: data and rules');
+    d.innerHTML = svg('code');
+    d.onclick = openDev;
+    document.querySelector('#v-home .home-top').append(d);
+  }
   document.querySelectorAll('.view .au-top, #v-home .home-top').forEach((t) => t.append(offPill())); // shown only while offline
   $('askClose').onclick = closeAsk;
   ['ask', 'pics'].forEach((id) => { const e = $(id); e.addEventListener('scroll', () => e.classList.toggle('scrolled', e.scrollTop > 4), { passive: true }); }); // frosted top bar once scrolled

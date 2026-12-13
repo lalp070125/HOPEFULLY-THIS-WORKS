@@ -290,9 +290,6 @@ html.offline .home-top .mn-app { display: none; }
 .out { margin-top: 26px; width: 100%; padding: 14px; color: var(--warn); font-weight: 600; border-radius: 18px; }
 
 /* test banner and toast */
-/* home strip with a third tile (Luis: Developer) */
-.mn-sky.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.mn-sky.three .sk-v { font-size: 15px; }
 .ghost { display: block; width: 100%; margin-top: 8px; background: transparent; color: var(--mute); padding: 12px; }
 .pic-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 13px; border-radius: 16px; font-weight: 700; font-size: 15px;
   background: rgba(185,168,255,0.14); border: 1px solid rgba(185,168,255,0.28); color: #ece6ff; }

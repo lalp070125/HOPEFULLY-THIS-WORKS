@@ -268,7 +268,8 @@ const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 const shiftRoute = require('./routes/shift')(ctx);
 
-/* Shift Board's own gate: SHIFT_PIN (the shift lead) or APP_PIN (Luis). Wrong codes count toward the same lockout as the app PIN. */
+/* Shift Board's own gate: SHIFT_PIN (the shift lead), or Luis's APP_PIN or Face ID session (handed over by the HOME app's Shift Board bar).
+   Wrong codes count toward the same lockout as the app PIN. */
 function sameText(a, b) {
   const x = crypto.createHash('sha256').update(String(a)).digest();
   const y = crypto.createHash('sha256').update(String(b)).digest();
@@ -281,7 +282,7 @@ function shiftGate(req, res) {
   if (f && f.until > now) { sendJson(res, 429, { error: 'Too many wrong codes. Wait 10 minutes.' }); return false; }
   const given = String(req.headers['x-shift-code'] || '');
   const shiftReady = SHIFT_PIN && SHIFT_PIN !== APP_PIN; // the same code as the app PIN would open everything, so it is refused
-  if (given && ((APP_PIN && sameText(given, APP_PIN)) || (shiftReady && sameText(given, SHIFT_PIN)))) { fails.delete(ip); return true; }
+  if (given && ((APP_PIN && sameText(given, APP_PIN)) || (shiftReady && sameText(given, SHIFT_PIN)) || passkeys.sessionValid(given))) { fails.delete(ip); return true; }
   if (given) { // a wrong code counts toward the lockout, so this cannot be used to guess the app PIN either
     failTotal++;
     const n = ((f && f.n) || 0) + 1;

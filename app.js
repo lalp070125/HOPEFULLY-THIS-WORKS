@@ -640,6 +640,7 @@
   }
 
   var ICO = {
+    board: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3.5h6v2H9zM8.5 10h7M8.5 13.5h7M8.5 17h4"/>',
     power: '<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
     therm: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
@@ -1194,6 +1195,26 @@
     g.appendChild(skyStrip());
     // 6. Pilot weather (full width)
     g.appendChild(wxCard());
+    // 7. Shift Board, the shift tool for the coffee shop lead (/shift)
+    g.appendChild(shiftBar());
+  }
+  // Main page: a slim bar at the bottom that opens Shift Board. It hands this app's sign-in (PIN or Face ID
+  // session) to Shift Board for this visit only (sessionStorage, same tab), so there is no second login.
+  function shiftBar() {
+    var b = el('button', 'mn-card mn-wide mn-shift');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Open Shift Board');
+    b.appendChild(ico('board'));
+    var t = el('span', 'mn-ct');
+    t.appendChild(el('b', '', 'Shift Board'));
+    t.appendChild(el('small', '', 'Rotations, lunches & team'));
+    b.appendChild(t);
+    var chev = el('span', 'mn-chev'); chev.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'; b.appendChild(chev);
+    b.addEventListener('click', function () {
+      try { sessionStorage.setItem('shift-pass', getPin() || ''); sessionStorage.setItem('shift-from', 'home'); } catch (e) {}
+      location.href = '/shift';
+    });
+    return b;
   }
   async function loadMainEnergy() {
     if (!lights.length || Date.now() - mainEnergyAt < 60000) return;

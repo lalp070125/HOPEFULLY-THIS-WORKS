@@ -45,6 +45,10 @@
   const CODE_KEY = 'shift-code', CACHE_KEY = 'shift-cache';
   let code = '';
   try { code = localStorage.getItem(CODE_KEY) || ''; } catch (e) {}
+  // Opened from Luis's HOME app: it hands over its sign-in for this visit only (never saved on disk here)
+  const ss = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k) || ''; if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} return ''; };
+  const fromHome = ss('shift-from') === 'home';
+  if (!code && ss('shift-pass')) code = ss('shift-pass');
   let state = norm(null), version = 0, loaded = false, stash = null;
   let date = dayFrom(1), view = null, page = 'home', rvDraft = null;
   const openCards = new Set();
@@ -988,7 +992,7 @@
     }));
     const keys = el('div', { className: 'chips' }, ...SKILLS.map(([k, name]) => chip(name, critical(k), () => { st.critical[k] = !critical(k); after(); }, 'small')));
     const out = el('button', { className: 'out', type: 'button', textContent: 'Log out' });
-    out.onclick = () => { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE_KEY); } catch (e) {} code = ''; location.reload(); };
+    out.onclick = () => { try { localStorage.removeItem(CODE_KEY); localStorage.removeItem(CACHE_KEY); } catch (e) {} ss('shift-pass', ''); code = ''; location.reload(); };
     box.replaceChildren(
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
       lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select([[2, '2 hours'], [3, '3 hours']], st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
@@ -1083,7 +1087,7 @@
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
       return;
     }
-    if (r.status === 401) { try { localStorage.removeItem(CODE_KEY); } catch (e) {} code = ''; showLogin('Enter your code.'); return; }
+    if (r.status === 401) { try { localStorage.removeItem(CODE_KEY); } catch (e) {} ss('shift-pass', ''); code = ''; showLogin('Enter your code.'); return; }
     if (r.status === 429 || r.status === 503) { showLogin(r.data.error); return; }
     if (cached && cached.doc) say('Offline: showing the last copy on this phone.');
     else showLogin('No connection. Try again in a moment.');
@@ -1097,7 +1101,7 @@
     const r = await call('GET');
     $('lgBtn').disabled = false;
     if (r.status === 200) {
-      try { localStorage.setItem(CODE_KEY, code); } catch (x) {}
+      if (fromHome) ss('shift-pass', code); else { try { localStorage.setItem(CODE_KEY, code); } catch (x) {} }
       $('lgCode').value = '';
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
       return;
@@ -1106,6 +1110,10 @@
     $('lgMsg').textContent = r.status === 401 ? 'That code is not right.' : r.status ? (r.data.error || 'Could not open it.') : 'No connection. Try again.';
   };
   document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
+  if (fromHome) { // back to the HOME app it was opened from
+    $('homeBack').hidden = false;
+    $('homeBack').onclick = () => { ss('shift-from', ''); ss('shift-pass', ''); location.href = '/'; };
+  }
   $('add').onclick = addPeople;
   $('newName').onkeydown = (e) => { if (e.key === 'Enter') addPeople(); };
   $('make').onclick = () => { const p = peek(); if (!crewOf(p).length) return; if (!p.done) fill(false); view = null; go('board'); };

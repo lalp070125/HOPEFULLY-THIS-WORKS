@@ -938,6 +938,18 @@ html:has(#view-iss.active), html:has(#view-iss.active) body { background: #0b081
 .fx-note { margin: 4px 0 10px; font-size: 12.5px; line-height: 1.4; color: rgba(221,214,254,0.55); }
 .skp .fx-box .fx-note { margin-left: 50px; }
 
+/* ---- Shift Board bar: the last row of the main page, opens /shift ---- */
+.mn-shift { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 24px; }
+.mn-shift:active { transform: scale(0.98); }
+.mn-shift .lv-ic { width: 40px; height: 40px; }
+.mn-shift .lv-ic svg { width: 20px; height: 20px; }
+.mn-shift .mn-ct { flex: 1; min-width: 0; margin: 0; padding: 0; }
+.mn-shift .mn-ct b { font-size: 17px; }
+.mn-shift .mn-ct small { margin-top: 1px; }
+.mn-shift .mn-chev { margin-top: 0; }
+/* going to Shift Board and back fades like a page change (iOS 18.2+ / browsers with cross-document View Transitions) */
+@view-transition { navigation: auto; }
+
 /* ---- HOME app fit: the main page is exactly one screen, like a native app (no page scroll) ----
    Safe areas come from the notch / Dynamic Island and the home bar; --sat/--sab let tests fake them. */
 :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
@@ -949,7 +961,7 @@ html:has(#view-main.active), html:has(#view-main.active) body { height: 100%; ov
 #view-main .mn-app { margin: 4px 0 0; }
 #view-main .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); }
 #view-main .mn-date { margin: 6px 0 clamp(14px, 2.6vh, 28px); }
-#view-main .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
+#view-main .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto auto; }
 #view-main .mn-card { min-height: 0; }
 /* Every iPhone but the Max/Plus sizes (and Safari with toolbars): tighter cards so the main page fits one screen */
 @media (max-height: 899px) {
@@ -973,6 +985,10 @@ html:has(#view-main.active), html:has(#view-main.active) body { height: 100%; ov
   #view-main .mn-date { display: none; }
   #view-main .mn-hi { margin-top: 4px; margin-bottom: 14px; }
   #view-main .sk-s { display: none; } /* the live strip keeps its label and value */
+  #view-main .mn-shift { padding-top: 7px; padding-bottom: 7px; }
+  #view-main .mn-shift .lv-ic { width: 34px; height: 34px; }
+  #view-main .mn-shift .mn-ct small { display: none; }
+  #view-main .mn-grid > .mn-card:not(.mn-wide) .mn-ct small { display: none; } /* room for the Shift Board bar: the value pills stay */
 }
 
 /* ---- Page transitions (navTo in app.js): iOS-style push forward, pop back ---- */

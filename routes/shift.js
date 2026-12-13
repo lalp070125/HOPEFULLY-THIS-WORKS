@@ -8,7 +8,7 @@
  *                                    A lead's save never changes doc.config (the Developer page's rules).
  *   POST /api/shift/picture          { image, media, day } -> { people, dayShown, notes }  (needs ANTHROPIC_API_KEY)
  * Owner only (the lead's code gets 401):
- *   GET  /api/shift/dev/history      { items: [{ id, at, label, people }] }  newest first
+ *   GET  /api/shift/dev/history      { items: [{ id, at, label, people }], backups: {...} }  undo copies newest first, safety copies
  *   PUT  /api/shift/dev/state        { doc, base, label } -> { version }  saves a copy first, for undo
  *   POST /api/shift/dev/undo         { base } -> { version, label, doc }
  */
@@ -52,7 +52,7 @@ module.exports = (ctx) => async (req, res, urlPath) => {
 
   if (urlPath.startsWith('/api/shift/dev/')) { // Luis's Developer page: never the shift lead's code
     if (!owner) { sendJson(res, 401, { status: 'owner_only', error: 'Only Luis can open the Developer page.' }); return true; }
-    if (urlPath === '/api/shift/dev/history' && req.method === 'GET') { sendJson(res, 200, { items: store.history() }); return true; }
+    if (urlPath === '/api/shift/dev/history' && req.method === 'GET') { sendJson(res, 200, { items: store.history(), backups: store.backupStatus() }); return true; }
     if (urlPath === '/api/shift/dev/state' && req.method === 'PUT') {
       const b = await readJson(req, 2 * 1024 * 1024);
       if (!b || typeof b !== 'object') { sendJson(res, 400, { error: 'Send JSON' }); return true; }

@@ -140,7 +140,14 @@
   let saveTimer = null, pending = false, pushing = false, hold = false;
   let role = 'lead', picOk = false; // from the server: 'owner' is Luis (Developer page); picOk: ANTHROPIC_API_KEY is set
   function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; if (d && 'picture' in d) picOk = !!d.picture; }
-  function cache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, picOk })); } catch (e) {} }
+  function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, picOk })); } catch (e) {} } // a test shift never reaches it
+  /* the server came back with no Shift Board data at all (its volume was lost) but this phone has a copy with people: put it back */
+  function putBackPhoneCopy(r, cached) {
+    if (r.data.doc || !cached || !cached.doc || !Array.isArray(cached.doc.people) || !cached.doc.people.length) return false;
+    useDoc(cached.doc, r.data.version); pending = true; cache(); showApp(); push();
+    say('The server had no Shift Board data, so this phone put its copy back.');
+    return true;
+  }
   function save() {
     if (stash || hold) return; // test shift: never saved; hold: the Developer page saves everything at once
     state.updated = Date.now();
@@ -1192,6 +1199,7 @@
     const r = await call('GET', null, '/api/shift/dev/history');
     if (!dev) return;
     dev.hist = r.status === 200 ? r.data.items : dev.hist || [];
+    if (r.status === 200) dev.backups = r.data.backups || null;
     dev.histErr = r.status === 200 ? '' : r.status ? (r.data.error || 'Could not load the change history.') : 'Offline: the change history shows when you are back online.';
     if (page === 'dev') { redo('hist'); redo('data'); }
   }
@@ -1465,8 +1473,21 @@
       setRow('After-shift answers', null, el('b', { textContent: String(reviews) })),
       setRow('Copies kept for undo', null, el('b', { textContent: dev.hist ? String(dev.hist.length) : '…' })),
       setRow('Read pictures', picOk ? 'On: ANTHROPIC_API_KEY is set' : 'Off: add ANTHROPIC_API_KEY in Railway', el('b', { textContent: picOk ? 'On' : 'Off' }))),
+    ...safetyCopies(),
     raw('Raw settings', state.settings), raw('Raw rules', state.config), raw('Raw team', state.people),
     el('p', { className: 'note', textContent: 'Saved on the server in shift.json (never on GitHub). The raw values show what is saved now, not unsaved edits.' })];
+  }
+  /* the server's safety copies (shiftstore.js): the last saves and one a day, used by itself if shift.json breaks */
+  function safetyCopies() {
+    const b = dev.backups;
+    if (!b) return [];
+    const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/Tijuana', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const out = [el('p', { className: 'au-lbl', textContent: 'Safety copies' }), el('div', { className: 'au-box flat' },
+      setRow('Last saves', b.newest ? 'Newest ' + when(b.newest) : 'Starts with the next save', el('b', { textContent: b.saves + ' of ' + b.savesKept })),
+      setRow('One a day', b.oldestDay ? 'Since ' + shortDate(b.oldestDay) : 'Starts tomorrow', el('b', { textContent: b.days + ' of ' + b.daysKept })))];
+    if (b.recovered) out.push(el('p', { className: 'note', textContent: 'On ' + when(b.recovered.at) + ' shift.json was ' + b.recovered.why + ', so Shift Board loaded the newest good copy' + (b.recovered.savedAt ? ' (saved ' + when(b.recovered.savedAt) + ')' : '') + ' by itself.' }));
+    out.push(el('p', { className: 'note', textContent: 'If shift.json is ever missing or broken, the newest good copy loads by itself. These copies are on the same Railway volume as the data, so they do not help if the whole volume is lost.' }));
+    return out;
   }
 
   /* boards from tomorrow on are made again with the rules in use; today's stays as it is */
@@ -1762,6 +1783,7 @@
     if (r.status === 200) {
       const was = role + picOk;
       setAccess(r.data);
+      if (putBackPhoneCopy(r, cached)) return;
       if (loaded && !pending && r.data.version === version) { if (was !== role + picOk) { cache(); renderHome(); } return; } // nothing new
       if (cached && cached.pending && cached.version === r.data.version) { pending = true; push(); return; }
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
@@ -1784,6 +1806,9 @@
       setAccess(r.data);
       if (fromHome) ss('shift-pass', code); else { try { localStorage.setItem(CODE_KEY, code); } catch (x) {} }
       $('lgCode').value = '';
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (x) {}
+      if (putBackPhoneCopy(r, cached)) return;
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
       return;
     }

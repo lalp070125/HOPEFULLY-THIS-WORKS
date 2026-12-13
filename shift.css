@@ -62,9 +62,8 @@ html.testing .view { padding-bottom: calc(var(--sab) + 86px); }
 .mn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #v-home.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--sab) + 14px); }
-html.testing #v-home.active { padding-bottom: calc(var(--sab) + 74px); }
 #v-home .mn-app { margin: 0; }
-#v-home .mn-hi { margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line: fitHi in shift.js makes a long name smaller */
+#v-home .mn-hi { flex: none; margin-top: clamp(10px, 2.6vh, 30px); font-size: clamp(28px, 4.2vh, 36px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line: fitHi in shift.js makes a long name smaller */
 #v-home .mn-date { margin: 6px 0 clamp(14px, 2.6vh, 28px); }
 #v-home .mn-grid { flex: 1 0 auto; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
 .mn-card { position: relative; min-height: 0; padding: 14px; border-radius: 30px; text-align: left; color: #fff; display: flex; flex-direction: column;
@@ -290,6 +289,33 @@ html.offline .home-top .mn-app { display: none; }
 .out { margin-top: 26px; width: 100%; padding: 14px; color: var(--warn); font-weight: 600; border-radius: 18px; }
 
 /* test banner and toast */
+/* home strip: three tiles (Test shift, Settings, Study) */
+.mn-sky.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sk-tile.sk-one { flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 15px; font-weight: 700; white-space: nowrap; text-align: center; }
+#v-home .sk-tile.sk-one { padding: 7px 6px 8px; }
+.sk-one svg { flex: none; width: 17px; height: 17px; color: var(--lav); stroke-width: 2; }
+.sk-one span { max-width: 100%; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 700px) { #v-home .mn-hi { margin-bottom: 8px; } }
+/* a test shift: on the home page the greeting says "Test shift" (orange) and the first tile is Exit test, so the orange banner is
+   left out there and the page keeps its height; other pages keep the banner */
+#v-home .mn-hi.mn-test { color: #ffb340; }
+#v-home .mn-ct small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a second line would push the home page past the screen */
+html.testing:has(#v-home.active) .banner { display: none; }
+/* Study page (renderStudy) and its Developer section (devStudy) */
+.study-card { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px; border-radius: 22px; color: #fff; text-decoration: none;
+  background: rgba(255,255,255,0.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
+.study-card:active { background: rgba(255,255,255,0.12); }
+.study-card .lv-ic { flex: none; }
+.study-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.study-t b { font-size: 17px; line-height: 1.25; }
+.study-t small { color: var(--mute); font-size: 14px; line-height: 1.35; }
+.study-t .study-h { color: var(--faint); font-size: 13px; }
+.study-go { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); }
+.study-go svg { width: 18px; height: 18px; stroke-width: 2; }
+.study-off { margin-top: 12px; }
+.dv-study { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.dv-study .mini { justify-self: start; }
+.dv-bad { color: #ff9f8f; font-size: 13px; }
 .ghost { display: block; width: 100%; margin-top: 8px; background: transparent; color: var(--mute); padding: 12px; }
 .pic-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 13px; border-radius: 16px; font-weight: 700; font-size: 15px;
   background: rgba(185,168,255,0.14); border: 1px solid rgba(185,168,255,0.28); color: #ece6ff; }

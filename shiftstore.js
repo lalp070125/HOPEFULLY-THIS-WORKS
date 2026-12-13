@@ -222,6 +222,8 @@ function check(doc) {
     if (c.spots != null && (!Array.isArray(c.spots) || c.spots.length > 40)) return 'config.spots must be a list of up to 40';
     if (c.skills != null && (!Array.isArray(c.skills) || c.skills.length > 30)) return 'config.skills must be a list of up to 30';
     for (const x of (c.spots || []).concat(c.skills || [])) if (!x || typeof x !== 'object' || JSON.stringify(x).length > 400) return 'Each spot needs a short description';
+    if (c.study != null && (!Array.isArray(c.study) || c.study.length > 10)) return 'config.study must be a list of up to 10';
+    for (const x of c.study || []) if (!x || typeof x !== 'object' || JSON.stringify(x).length > 900) return 'Each study page needs a short title and link';
   }
   return null;
 }

@@ -58,6 +58,7 @@
   const clone = (v) => JSON.parse(JSON.stringify(v));
 
   /* check the saved rules and fill gaps with the defaults, so a bad value can never break the board */
+  const STUDY_URL = /^https:\/\/[^\s<>"']+$/i;
   function mergeConfig(c) {
     c = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
     const num = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
@@ -79,6 +80,9 @@
       wKey: num(c.wKey, DEF_CONFIG.wKey, 0, 200), wOther: num(c.wOther, DEF_CONFIG.wOther, 0, 200),
       weak: num(c.weak, DEF_CONFIG.weak, 0, 50000), repeat: num(c.repeat, DEF_CONFIG.repeat, 0, 9000), again: num(c.again, DEF_CONFIG.again, 0, 9000), rest: num(c.rest, DEF_CONFIG.rest, 0, 9000),
       review: { smooth: num(rv.smooth, R.smooth, -10, 10), okay: num(rv.okay, R.okay, -10, 10), rough: num(rv.rough, R.rough, -10, 10), slowKey: num(rv.slowKey, R.slowKey, 0, 20), slowOther: num(rv.slowOther, R.slowOther, 0, 20), learn: num(rv.learn, R.learn, 0, 10) },
+      // study pages (Luis asked): links to practice tests, set on the Developer page; they live only in the data, never in the repo
+      study: (Array.isArray(c.study) ? c.study : []).filter((x) => x && typeof x.url === 'string' && STUDY_URL.test(x.url.trim())).slice(0, 10)
+        .map((x) => ({ title: str(x.title, 'Study page', 60), url: x.url.trim().slice(0, 500), note: str(x.note, '', 140) })),
     };
   }
   /* turn the rules into the lists the board uses */
@@ -241,6 +245,7 @@
     if (offline === on) return;
     offline = on;
     paintOffline();
+    if (page === 'study') renderStudy();
     if (!on && loaded && !stash) { say(pending ? 'Back online. Sending your changes\u2026' : 'Back online.'); if (pending && !pushing) setTimeout(push, 0); }
   }
   function retry() { if (!loaded || stash) return; if (pending) push(); else open(); }
@@ -1214,6 +1219,8 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
     chev: '<path d="M9 5l7 7-7 7"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    book: '<path d="M4.5 5.5A2 2 0 0 1 6.5 3.5H19v15H6.5a2 2 0 0 0-2 2z"/><path d="M4.5 20.5v-15M8.5 7.5h6.5M8.5 11h4.5"/>',
+    ext: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/>',
     code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.4 5l-2.8 14"/>',
     offline: '<path d="M3 9a14 14 0 0 1 4.3-2.7M10.4 5.1A14 14 0 0 1 21 9"/><path d="M6 12.6a9 9 0 0 1 3-1.8M14.2 10.5A9 9 0 0 1 18 12.6"/><path d="M9 16.1a4.4 4.4 0 0 1 6 0"/><path d="M12 19.6v.01"/><path d="M4 4l16 16"/>',
     send: '<path d="M20.5 3.5L10 14"/><path d="M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z"/>',
@@ -1227,7 +1234,7 @@
   const madeFor = (d) => { const p = state.plans[d]; return !!(p && p.done && crewOf(fixPlan(p)).length); };
 
   /* pages: like the HOME app, forward pushes in from the right and back pops */
-  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy' };
+  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy', study: 'v-study' };
   const stack = [];
   function navTo(change, dir) {
     const root = document.documentElement, done = () => root.removeAttribute('data-nav');
@@ -1380,6 +1387,12 @@
     if (stats.length) c.append(el('div', { className: 'wxc-grid' }, ...stats.map(([a, b]) => el('div', { className: 'wxc-s' }, el('small', { textContent: a }), el('b', { textContent: b })))));
     return c;
   }
+  function tileOne(ic, label, fn) { // one line: icon and name, three to a row
+    const b = el('button', { className: 'sk-tile sk-one', type: 'button' });
+    b.innerHTML = svg(ic); b.append(el('span', { textContent: label }));
+    b.onclick = fn;
+    return b;
+  }
   function tile(ic, label, value, fn) {
     const b = el('button', { className: 'sk-tile', type: 'button' });
     const h = el('span', { className: 'sk-h' }); h.innerHTML = svg(ic); h.append(label);
@@ -1399,7 +1412,8 @@
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(fitHi).observe($('hi')); // also when the home page comes back on screen
   function renderHome() {
-    $('hi').textContent = greeting() + (S().lead ? ', ' + S().lead : '');
+    $('hi').textContent = stash ? 'Test shift' : greeting() + (S().lead ? ', ' + S().lead : ''); // a test shift says so here, in place of the banner
+    $('hi').classList.toggle('mn-test', !!stash);
     fitHi();
     $('today').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     const tm = dayFrom(1), pt = fixPlan(state.plans[tm] || blank()), nT = crewOf(pt).length;
@@ -1409,7 +1423,7 @@
     const openText = (n) => n + (n === 1 ? ' spot' : ' spots') + ' open';
     const g = $('homeGrid');
     g.replaceChildren(
-      homeCard({ icon: 'cal', title: 'Tomorrow', sub: shortDate(tm) + (nT ? ' · ' + nT + ' working' : ''), pillIcon: madeFor(tm) ? (gT ? 'board' : 'check') : 'plus', hot: !!gT,
+      homeCard({ icon: 'cal', title: 'Tomorrow', sub: (nT ? shortDate(tm).replace(/^\w+, /, '') + ' · ' + nT + ' working' : shortDate(tm)), // one line, even with 24 working pillIcon: madeFor(tm) ? (gT ? 'board' : 'check') : 'plus', hot: !!gT,
         pill: madeFor(tm) ? (gT ? openText(gT) : 'Board ready') : nT ? 'Make the board' : 'Pick who works', onTap: () => { date = tm; view = null; go(gT ? 'board' : 'shift'); } }),
       homeCard({ icon: 'board', title: 'Board', sub: made ? dayWord(bd) + ' · ' + spans(fixPlan(state.plans[bd])).length + ' rotations' : 'No board yet', pillIcon: 'image', hot: !!gB,
         pill: made ? (gB ? openText(gB) : 'Save pictures') : 'Not made yet', onTap: () => { date = bd; view = null; go('board'); } }),
@@ -1417,9 +1431,34 @@
       homeCard({ icon: 'chat', title: 'After shift', sub: due ? 'How did ' + (due === dayFrom(0) ? 'today' : dayWord(due).toLowerCase()) + ' go?' : last ? 'Last: ' + state.plans[last].review.overall.replace(/^./, (x) => x.toUpperCase()) + ' · ' + dayWord(last) : 'Questions after a shift',
         dot: due ? '#ff9f0a' : null, hot: !!due, pillIcon: due ? 'chat' : 'check', pill: due ? 'A few quick taps' : 'All caught up', onTap: () => go('after') }),
       nowCard(),
-      el('div', { className: 'mn-sky' }, // the same for Luis and the lead (Luis asked); his Developer is the button at the top right
-        tile('spark', 'Test shift', stash ? 'Exit test' : 'Try a made-up day', () => (stash ? endTest() : startTest())),
-        tile('gear', 'Settings', 'Spots & lunch rules', () => go('settings'))));
+      el('div', { className: 'mn-sky three' }, // the same for Luis and the lead (Luis asked); his Developer is the button at the top right
+        tileOne('spark', stash ? 'Exit test' : 'Test shift', () => (stash ? endTest() : startTest())),
+        tileOne('gear', 'Settings', () => go('settings')),
+        tileOne('book', 'Study', () => go('study'))));
+  }
+
+  /* ---------- study (Luis asked): practice tests and study sheets for the crew, the same for Luis and the lead.
+     Each opens in the browser on top of Shift Board; the links come from the Developer page (config.study) */
+  function renderStudy() {
+    const box = $('studyBody');
+    if (!box) return;
+    const list = (CFG.study || []).filter((x) => STUDY_URL.test(x.url));
+    const kids = [];
+    if (offline) kids.push(el('p', { className: 'cov bad study-off', textContent: 'No connection: study pages need the internet. They open again once you are back online.' }));
+    if (!list.length) {
+      kids.push(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: role === 'owner' ? 'No study pages yet. Add one on the Developer page, under Study pages.' : 'No study pages yet. Luis adds them.' })));
+      if (role === 'owner') { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('code'); b.append('Open Developer'); b.onclick = openDev; kids.push(b); }
+    }
+    list.forEach((x) => {
+      let host = '';
+      try { host = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) {}
+      const a = el('a', { className: 'study-card', href: x.url, target: '_blank', rel: 'noopener noreferrer' });
+      const go = el('span', { className: 'study-go' }); go.innerHTML = svg('ext');
+      a.append(icon('book'), el('span', { className: 'study-t' }, el('b', { textContent: x.title }), x.note ? el('small', { textContent: x.note }) : null, el('small', { className: 'study-h', textContent: host })), go);
+      kids.push(a);
+    });
+    if (list.length) kids.push(el('p', { className: 'note small', textContent: 'Opens on top of Shift Board; tap Done to come back. Your answers there are not saved here.' }));
+    box.replaceChildren(...kids);
   }
 
   /* ---------- shift setup: who works and when ---------- */
@@ -1775,6 +1814,7 @@
     ['rot', 'Rotations & training', 'Rotation length and learners', devRot],
     ['weights', 'How the board picks', 'Level scores and how much each thing counts', devWeights],
     ['review', 'After-shift score changes', 'How much scores move after each shift', devReview],
+    ['study', 'Study pages', 'Practice tests the lead opens from Study', devStudy],
     ['hist', 'Change history & undo', 'A copy is kept before every save', devHist],
     ['data', 'Stored data', 'What is saved, and its raw values', devData],
   ];
@@ -1979,6 +2019,30 @@
       reset];
   }
 
+  /* study pages: a title and a link each (https only); kept in the rules, so only this page changes them */
+  function devStudy() {
+    const C = dev.d.config;
+    C.study = Array.isArray(C.study) ? C.study : [];
+    const rows = C.study.map((x, i) => {
+      const t = el('input', { value: x.title || '', placeholder: 'Title', maxLength: 60 }), u = el('input', { value: x.url || '', placeholder: 'https://…', maxLength: 500, type: 'url' });
+      const n = el('input', { value: x.note || '', placeholder: 'What is in it (optional)', maxLength: 140 });
+      t.setAttribute('aria-label', 'Study page ' + (i + 1) + ' title'); u.setAttribute('aria-label', 'Study page ' + (i + 1) + ' link'); n.setAttribute('aria-label', 'Study page ' + (i + 1) + ' note');
+      u.autocapitalize = 'off'; u.spellcheck = false;
+      const bad = el('small', { className: 'dv-bad', textContent: 'Paste a link that starts with https://' });
+      const paint = () => { bad.hidden = !u.value.trim() || STUDY_URL.test(u.value.trim()); };
+      t.onchange = () => { x.title = t.value.trim().slice(0, 60); mark('Study pages'); };
+      u.onchange = () => { x.url = u.value.trim().slice(0, 500); paint(); mark('Study pages'); };
+      n.onchange = () => { x.note = n.value.trim().slice(0, 140); mark('Study pages'); };
+      const rm = el('button', { className: 'mini', type: 'button', textContent: 'Remove' });
+      rm.onclick = () => { C.study.splice(i, 1); mark('Study pages'); redo('study'); };
+      paint();
+      return el('div', { className: 'dv-study' }, t, u, bad, n, rm);
+    });
+    const add = el('button', { className: 'dv-add', type: 'button', textContent: 'Add a study page' });
+    add.onclick = () => { if (C.study.length >= 10) { say('Up to 10 study pages.'); return; } C.study.push({ title: '', url: '', note: '' }); redo('study'); };
+    return [el('p', { className: 'note', textContent: 'Links to practice tests and study sheets (a Claude artifact link works). Both of you see them under Study on the home page. They are saved with your data, never in the code, so a private or confidential sheet stays off GitHub. A link that does not start with https:// is left out.' }),
+      ...rows, add];
+  }
   function devHist() {
     const out = [];
     if (dev.histErr) out.push(el('p', { className: 'note', textContent: dev.histErr }));
@@ -2157,7 +2221,7 @@
   function render() {
     $('banner').hidden = !stash;
     document.documentElement.classList.toggle('testing', !!stash);
-    renderHome(); renderSetup(); renderBoard(); renderReview(); renderHistory(); renderSettings(); renderTeam();
+    renderHome(); renderSetup(); renderBoard(); renderReview(); renderHistory(); renderSettings(); renderTeam(); renderStudy();
   }
   function addPeople() {
     const names = $('newName').value.split(',').map((s) => s.trim().slice(0, 40)).filter(Boolean);
@@ -2175,7 +2239,7 @@
   let asks = null, asking = false, askFrom = '';
   const when = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Tijuana', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   function askWhere() { // which page she was on, so Luis knows what she means
-    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', copy: 'Copy a past day' };
+    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', copy: 'Copy a past day', study: 'Study' };
     let w = names[page] || 'Shift Board';
     if (page === 'shift' || page === 'board') { const dw = dayWord(date); w += ' · ' + dw + (dw === shortDate(date) ? '' : ', ' + shortDate(date)); }
     return (stash ? 'Test shift · ' : '') + w;

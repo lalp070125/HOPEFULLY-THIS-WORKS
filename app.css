@@ -969,6 +969,9 @@ html:has(#view-requests.active), html:has(#view-requests.active) body { backgrou
 .rq-meta small { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; color: rgba(221,214,254,0.6); }
 .rq-btn { flex: none; height: 36px; padding: 0 15px; border: 0; border-radius: 999px; background: #f5f3ff; color: #140f24; font: inherit; font-size: 15px; font-weight: 700; }
 .rq-btn:active, .rq-more:active { transform: scale(0.96); }
+.rq-del { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255,69,58,0.14); color: #ff6961; font: inherit; font-size: 15px; font-weight: 700; transition: background-color 150ms, color 150ms; }
+.rq-del.arm { background: #ff453a; color: #fff; }
+.rq-del:active { transform: scale(0.96); }
 .rq-row.done .rq-t { color: rgba(255,255,255,0.62); }
 .rq-row.done .rq-btn { background: rgba(255,255,255,0.12); color: #fff; }
 .rq-more { display: block; width: 100%; margin: 4px 0 8px; height: 40px; border: 0; border-radius: 14px; background: rgba(255,255,255,0.08); color: #fff; font: inherit; font-size: 15px; font-weight: 600; }

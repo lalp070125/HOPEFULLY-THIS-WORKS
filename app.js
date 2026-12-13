@@ -1276,6 +1276,17 @@
     b.setAttribute('aria-label', (x.done ? 'Put back on the list: ' : 'Mark done: ') + x.text.slice(0, 60));
     b.addEventListener('click', function () { markRequest(x.id, !x.done); });
     meta.appendChild(b);
+    // Delete (Luis asked): the first tap asks ("Delete?", red, for 4 s), the second takes it off the list for good
+    var del = el('button', 'rq-del', 'Delete');
+    del.type = 'button';
+    del.setAttribute('aria-label', 'Delete: ' + x.text.slice(0, 60));
+    var armed = null;
+    del.addEventListener('click', function () {
+      if (armed) { clearTimeout(armed); armed = null; deleteRequest(x.id); return; }
+      del.classList.add('arm'); del.textContent = 'Delete?'; del.setAttribute('aria-label', 'Tap again to delete: ' + x.text.slice(0, 60));
+      armed = setTimeout(function () { armed = null; del.classList.remove('arm'); del.textContent = 'Delete'; del.setAttribute('aria-label', 'Delete: ' + x.text.slice(0, 60)); }, 4000);
+    });
+    meta.appendChild(del);
     row.appendChild(meta);
     return row;
   }
@@ -1313,6 +1324,16 @@
     var r = await api('/api/requests', { method: 'POST', body: { id: id, done: done } });
     if (r.status === 200 && r.data && r.data.item) { x.done = r.data.item.done; say(done ? 'Marked done' : 'Back on the list'); }
     else { x.done = was; say(r.data.error || 'Could not save that'); }
+    renderRequests(); renderMain();
+  }
+  async function deleteRequest(id) {
+    var i = (reqs || []).findIndex(function (r) { return r.id === id; });
+    if (i < 0) return;
+    var x = reqs.splice(i, 1)[0];
+    renderRequests(); renderMain();
+    var r = await api('/api/requests', { method: 'POST', body: { id: id, delete: true } });
+    if (r.status === 200 || r.status === 404) say('Deleted'); // 404: already gone
+    else { reqs.splice(Math.min(i, reqs.length), 0, x); say((r.data && r.data.error) || 'Could not delete that'); }
     renderRequests(); renderMain();
   }
   $('rqBack').addEventListener('click', function () { navTo(showMain, 'back'); });

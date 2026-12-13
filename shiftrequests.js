@@ -138,6 +138,13 @@ class RequestStore {
     if (!this.save(items)) return { status: 500, error: 'Could not save it. Try again.' };
     return { ok: true, item: Object.assign({}, items[i]) };
   }
+
+  /* take one off the list for good (Luis asked, e.g. a test request); older copies in shift-backups/ age out as usual */
+  remove(id) {
+    if (!this.items.some((x) => x.id === id)) return { status: 404, error: 'No such request' };
+    if (!this.save(this.items.filter((x) => x.id !== id))) return { status: 500, error: 'Could not save it. Try again.' };
+    return { ok: true };
+  }
 }
 
 module.exports = { RequestStore, MAX_TEXT };

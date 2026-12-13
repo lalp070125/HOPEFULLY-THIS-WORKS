@@ -1,4 +1,5 @@
 [
+  { "v": 111, "title": "Delete a request", "text": "On the Requests page each request has a Delete button: tap it, then tap \"Delete?\" to remove it for good." },
   { "v": 110, "title": "Bigger Requests button", "text": "On HOME the Shift Board bar now has a big orange \"Requests · 2\" button that opens the lead's requests, and HOME always fits one screen." },
   { "v": 109, "title": "Shift Board fills the screen", "text": "The purple background now reaches the very bottom on every iPhone, with no black band, and the home page fits on one screen even in Safari with a board made." },
   { "v": 108, "title": "Ask button fixed", "text": "On Shift Board the lead's Ask button now sits fully on screen under the status bar, at the same size and height as the back buttons." },

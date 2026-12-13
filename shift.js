@@ -144,9 +144,9 @@
     } catch (e) { return { status: 0, data: {} }; }
   }
   let saveTimer = null, pending = false, pushing = false, hold = false;
-  let role = 'lead', picOk = false; // from the server: 'owner' is Luis (Developer page); picOk: ANTHROPIC_API_KEY is set
-  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; if (d && 'picture' in d) picOk = !!d.picture; paintAsk(); }
-  function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, picOk })); } catch (e) {} } // a test shift never reaches it
+  let role = 'lead'; // from the server: 'owner' is Luis (Developer page)
+  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; paintAsk(); }
+  function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role })); } catch (e) {} } // a test shift never reaches it
   /* the server came back with no Shift Board data at all (its volume was lost) but this phone has a copy with people: put it back */
   function putBackPhoneCopy(r, cached) {
     if (r.data.doc || !cached || !cached.doc || !Array.isArray(cached.doc.people) || !cached.doc.people.length) return false;
@@ -818,7 +818,7 @@
     chev: '<path d="M9 5l7 7-7 7"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.4 5l-2.8 14"/>',
-    camera: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/>',
+    copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
   };
   const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
   function icon(k, cls) { const n = el('span', { className: cls || 'lv-ic' }); n.innerHTML = svg(k); return n; }
@@ -828,7 +828,7 @@
   const madeFor = (d) => { const p = state.plans[d]; return !!(p && p.done && crewOf(fixPlan(p)).length); };
 
   /* pages: like the HOME app, forward pushes in from the right and back pops */
-  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', import: 'v-import' };
+  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy' };
   const stack = [];
   function navTo(change, dir) {
     const root = document.documentElement, done = () => root.removeAttribute('data-nav');
@@ -846,13 +846,13 @@
     window.scrollTo(0, 0);
     render();
     if (page === 'dev') renderDev();
-    if (page === 'import') renderImport();
+    if (page === 'copy') renderCopy();
     paintDevBar();
   }
   function go(to) { if (to === page) { render(); return; } stack.push(page); navTo(() => { page = to; showPage(); }, 'fwd'); }
   function back() {
     if (page === 'dev' && dev && dev.changes.length) { say('Tap Save or Discard first.'); return; }
-    if (page === 'import') imp = null;
+    if (page === 'copy') cp = null;
     const to = stack.pop() || 'home'; navTo(() => { page = to; showPage(); }, 'back');
   }
   function swapTo(to) { // forward to a page without coming back to this one
@@ -985,11 +985,11 @@
   }
   function renderWorking(p) {
     const box = $('working');
-    const picBtn = () => { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('camera'); b.append('Add from a picture'); b.onclick = () => pickPicture(date); return b; };
+    const copyBtn = () => { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('copy'); b.append('Copy a past day'); b.onclick = openCopy; return b; };
     if (!state.people.length) {
       const b = el('button', { className: 'primary', type: 'button', textContent: 'Add your people' });
       b.onclick = () => go('team');
-      box.replaceChildren(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Nobody on the team yet. Add them first, take a picture of the schedule, or try a test shift from the home screen.' }), b, picBtn()));
+      box.replaceChildren(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Nobody on the team yet. Add them first, or try a test shift from the home screen.' }), b));
       return;
     }
     const people = state.people.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -997,7 +997,7 @@
     const every = crewOf(p).length === state.people.length;
     chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small ghosty'));
     const n = crewOf(p).length, need = slots().length;
-    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : '')), picBtn()));
+    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : '')), copyBtn()));
   }
   function renderTimes(p) {
     const box = $('times');
@@ -1556,8 +1556,7 @@
       setRow('Days with a plan', days.length ? shortDate(days[0]) + ' to ' + shortDate(days[days.length - 1]) : null, el('b', { textContent: String(days.length) })),
       setRow('Boards made', null, el('b', { textContent: String(made) })),
       setRow('After-shift answers', null, el('b', { textContent: String(reviews) })),
-      setRow('Copies kept for undo', null, el('b', { textContent: dev.hist ? String(dev.hist.length) : '…' })),
-      setRow('Read pictures', picOk ? 'On: ANTHROPIC_API_KEY is set' : 'Off: add ANTHROPIC_API_KEY in Railway', el('b', { textContent: picOk ? 'On' : 'Off' }))),
+      setRow('Copies kept for undo', null, el('b', { textContent: dev.hist ? String(dev.hist.length) : '…' }))),
     ...safetyCopies(),
     raw('Raw settings', state.settings), raw('Raw rules', state.config), raw('Raw team', state.people),
     el('p', { className: 'note', textContent: 'Saved on the server in shift.json (never on GitHub). The raw values show what is saved now, not unsaved edits.' })];
@@ -1626,208 +1625,87 @@
     say(r.data.error || 'No connection. Try again.');
   }
 
-  /* ---------- add from a picture: Claude reads names and times; nothing changes until they are checked ---------- */
-  let imp = null;
-  const dayLabel = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + (d === dayFrom(0) ? ' (today)' : d === dayFrom(1) ? ' (tomorrow)' : '');
-  function pickPicture(day) {
-    if (stash) { say('Exit the test shift first.'); return; }
-    const d = day && day >= dayFrom(0) ? day : dayFrom(1);
-    imp = { stage: picOk ? 'pick' : 'nokey', date: d, first: d, rows: [], setWorking: true, replace: true, newIdx: 0 };
-    if (!picOk) { if (page === 'import') renderImport(); else go('import'); return; }
-    if (page === 'import') renderImport();
-    const inp = $('picIn');
-    inp.value = '';
-    inp.click(); // straight from the tap, or iPhone will not open the camera
+  /* ---------- copy a past day: who worked an earlier day and when, as a draft; nothing changes until Save ----------
+     Opens from the Tomorrow page for the day shown there. The source day starts as the same weekday a week before. */
+  let cp = null;
+  const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return iso(x); };
+  const dayName = (d) => { const w = dayWord(d); return w === shortDate(d) ? w : w.toLowerCase() + ', ' + shortDate(d); }; // "tomorrow, Mon, Dec 14" or "Mon, Dec 7"
+  const crewOn = (d) => (state.plans[d] ? crewOf(fixPlan(state.plans[d])) : []);
+  const pastDays = (target) => Object.keys(state.plans).filter((d) => d < target && crewOn(d).length).sort().reverse(); // newest first
+  function copyFrom(d) { // that day's people with that day's times (removed people are left out and counted)
+    const p = state.plans[d] ? fixPlan(state.plans[d]) : null;
+    const rows = p ? crewOf(p).map((id) => { const t = timeOf(p, id); return { id, s: t.s, h: t.h }; }) : [];
+    return { from: d, rows, gone: p ? p.working.length - rows.length : 0 };
   }
-  function shrink(file) { // small enough to read well and cost little: about 3.6 million pixels, JPEG
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file), img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const w = img.naturalWidth, h = img.naturalHeight;
-        if (!w || !h) { reject(new Error('empty')); return; }
-        const k = Math.min(1, 2576 / Math.max(w, h), Math.sqrt(3.6e6 / (w * h)));
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-        const g = c.getContext('2d');
-        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
-      img.src = url;
-    });
+  function openCopy() {
+    cp = Object.assign({ target: date }, copyFrom(addDays(date, -7)));
+    go('copy');
   }
-  async function readPicture() {
-    const f = $('picIn').files && $('picIn').files[0];
-    if (!f || !imp) return;
-    const mine = imp;
-    mine.stage = 'reading';
-    if (page === 'import') renderImport(); else go('import');
-    let image = '';
-    try { image = await shrink(f); } catch (e) { mine.stage = 'error'; mine.msg = 'Could not open that picture. Try another one.'; renderImport(); return; }
-    $('picIn').value = '';
-    const r = await call('POST', { image, media: 'image/jpeg', day: dayLabel(mine.date) }, '/api/shift/picture');
-    image = '';
-    if (imp !== mine) return; // they left the page
-    if (r.status !== 200) {
-      if (r.data.status === 'no_key') { picOk = false; mine.stage = 'nokey'; }
-      else { mine.stage = 'error'; mine.msg = r.status === 401 ? 'Enter your code again, then try the picture again.' : r.data.error || 'No connection. Try again when you are online.'; }
-      renderImport(); return;
-    }
-    mine.res = r.data;
-    mine.rows = (r.data.people || []).map(toRow);
-    mine.stage = 'review';
-    renderImport();
-  }
-  const fold = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  function lev(a, b) { // edit distance, for small misreadings
-    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-    for (let j = 1; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    return d[a.length][b.length];
-  }
-  function matchName(name) { // the team member this name is, only when there is exactly one good match
-    const n = fold(name);
-    if (!n) return null;
-    const people = state.people.map((p) => ({ p, f: fold(p.name) })).filter((x) => x.f);
-    const only = (list) => (list.length === 1 ? list[0].p : null);
-    let hit = people.filter((x) => x.f === n);
-    if (hit.length) return only(hit);
-    const [first, rest] = n.split(' ');
-    hit = people.filter((x) => x.f.split(' ')[0] === first);
-    if (hit.length > 1 && rest) hit = hit.filter((x) => (x.f.split(' ')[1] || '').startsWith(rest[0]));
-    if (hit.length) return only(hit);
-    hit = people.filter((x) => x.f.startsWith(n) || n.startsWith(x.f + ' '));
-    if (hit.length) return only(hit);
-    if (first.length >= 4) return only(people.filter((x) => { const a = x.f.split(' ')[0]; return a.length >= 4 && lev(a, first) <= (first.length > 6 ? 2 : 1); }));
-    return null;
-  }
-  const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
-  function toRow(x) {
-    const per = matchName(x.name), s0 = toMin(x.start), e0 = toMin(x.end);
-    let h0 = null;
-    if (s0 != null && e0 != null) { let e = e0; while (e <= s0) e += 720; h0 = (e - s0) / 60; }
-    const s = s0 == null ? null : clamp(Math.round(s0 / 30) * 30, 240, 1260), h = h0 == null ? null : clamp(Math.round(h0 * 2) / 2, 3, 10);
-    let flag = '';
-    if (s0 == null) flag = 'No time in the picture: set it here.';
-    else if (h0 == null) flag = 'No end time in the picture' + (s !== s0 ? ', and the start is rounded to the half hour' : '') + ': check it.';
-    else if (s !== s0 || h !== h0) flag = 'Rounded to the half hour: check it.';
-    return { read: x.name, name: x.name, match: per ? per.id : 'new', s: s != null ? s : per && per.start != null ? per.start : S().shiftStart, h: h != null ? h : (per && per.hrs) || S().shiftHours, flag, seen: x.start && x.end ? x.start + '–' + x.end : x.start || '', sk: {} };
-  }
-  function renderImport() {
-    const box = $('impBody');
-    if (!imp) { box.replaceChildren(); return; }
-    const again = (label) => { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('camera'); b.append(label || 'Try another picture'); b.onclick = () => pickPicture(imp ? imp.date : dayFrom(1)); return b; };
-    const byHand = () => { const b = el('button', { className: 'ghost', type: 'button', textContent: 'Add people by hand' }); b.onclick = () => { imp = null; swapTo('team'); }; return b; };
-    $('impSub').textContent = 'For ' + dayWord(imp.date).toLowerCase() + ', ' + shortDate(imp.date);
-    if (imp.stage === 'nokey') {
-      box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Reading pictures is not on yet' }),
-        el('p', { className: 'note', textContent: role === 'owner'
-          ? 'It uses Claude to read the schedule, so it needs an Anthropic API key in Railway: add a variable named ANTHROPIC_API_KEY. Each picture costs about 5 cents. Until then, add people by hand.'
-          : 'Luis needs to turn it on first. Until then, add people by hand.' }), byHand()));
-      return;
-    }
-    if (imp.stage === 'pick') { box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Take or pick a picture of the schedule' }), again('Choose a picture'))); return; }
-    if (imp.stage === 'reading') {
-      box.replaceChildren(el('div', { className: 'au-box empty' }, el('div', { className: 'spin' }), el('b', { textContent: 'Reading the picture…' }),
-        el('p', { className: 'note', textContent: 'This takes about 15 to 30 seconds. The picture is only read, never kept.' })));
-      return;
-    }
-    if (imp.stage === 'error') { box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Could not read it' }), el('p', { className: 'note', textContent: imp.msg }), again(), byHand())); return; }
-    if (imp.stage === 'new') { renderNewPerson(box); return; }
-    // review: check names and times before anything changes
-    const res = imp.res || {}, rows = imp.rows;
-    const head = el('div', { className: 'au-box' },
-      el('b', { textContent: rows.length ? 'Found ' + rows.length + (rows.length === 1 ? ' person' : ' people') : 'No names found' }),
-      el('p', { className: 'note', textContent: rows.length ? 'Check each name and time. Nothing changes until you tap the button at the bottom.' : 'Try a closer, straighter picture of the schedule.' }));
-    if (res.dayShown) head.append(el('p', { className: 'note', textContent: 'The picture says: ' + res.dayShown }));
-    if (res.notes) head.append(el('p', { className: 'note', textContent: res.notes }));
-    if (role === 'owner' && res.ms) head.append(el('p', { className: 'note small', textContent: 'Read in ' + Math.round(res.ms / 1000) + ' s · about ' + (res.cost * 100).toFixed(1) + '¢' }));
-    const out = [head];
-    if (!rows.length) { box.replaceChildren(head, again(), byHand()); return; }
-    const choices = [dayFrom(0), dayFrom(1)].concat(imp.first > dayFrom(1) ? [imp.first] : []);
-    out.push(el('p', { className: 'au-lbl', textContent: 'Put them on' }), el('div', { className: 'days' + (choices.length > 2 ? ' three' : '') }, ...choices.map((d) => {
-      const b = el('button', { type: 'button' }, dayWord(d), el('small', { textContent: shortDate(d) }));
-      b.setAttribute('aria-pressed', String(imp.date === d)); b.onclick = () => { imp.date = d; renderImport(); };
+  function renderCopy() {
+    const box = $('cpBody');
+    if (!cp) { box.replaceChildren(); return; }
+    $('cpSub').textContent = 'Into ' + dayName(cp.target);
+    const week = addDays(cp.target, -7), past = pastDays(cp.target);
+    const choices = [...new Set([week, cp.from].concat(past.slice(0, 6)))].sort().reverse().slice(0, 6);
+    if (choices.indexOf(cp.from) < 0) choices[choices.length - 1] = cp.from;
+    const out = [el('p', { className: 'au-lbl', textContent: 'Copy from' }), el('div', { className: 'days cp-days' }, ...choices.map((d) => {
+      const n = crewOn(d).length;
+      const byDay = d !== week && dayWord(d) === shortDate(d); // the button names the weekday itself
+      const b = el('button', { type: 'button' }, d === week ? 'A week ago' : byDay ? new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' }) : dayWord(d),
+        el('small', { textContent: (byDay ? new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : shortDate(d)) + ' \u00b7 ' + (n ? n + ' working' : 'nobody') }));
+      b.setAttribute('aria-pressed', String(cp.from === d));
+      b.onclick = () => { if (cp.from !== d) { Object.assign(cp, copyFrom(d)); renderCopy(); } };
       return b;
+    }))];
+    const other = el('input', { type: 'date', value: cp.from, max: addDays(cp.target, -1) });
+    other.setAttribute('aria-label', 'Another day to copy');
+    other.onchange = () => { const v = other.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v < cp.target) { Object.assign(cp, copyFrom(v)); renderCopy(); } };
+    out.push(el('div', { className: 'au-box' }, setRow('Another day', null, other)));
+    if (!cp.rows.length) {
+      out.push(el('div', { className: 'au-box empty' }, el('b', { textContent: 'Nobody was picked for ' + dayName(cp.from) }),
+        el('p', { className: 'note', textContent: past.length ? 'Pick another day above.' : 'There are no earlier days with people picked yet. Pick who works on the Tomorrow page instead.' })));
+      box.replaceChildren(...out);
+      return;
+    }
+    // who works: the same chips as the Tomorrow page; someone added here starts at their usual times
+    const ids = cp.rows.map((r) => r.id);
+    const chips = el('div', { className: 'chips' }, ...state.people.slice().sort(byName).map((x) => chip(x.name, ids.indexOf(x.id) >= 0, () => {
+      const i = cp.rows.findIndex((r) => r.id === x.id);
+      if (i >= 0) cp.rows.splice(i, 1);
+      else { const t = timeFor(blank(), x.id, x, S()); cp.rows.push({ id: x.id, s: t.s, h: t.h }); }
+      renderCopy();
     })));
-    const picked = {};
-    rows.forEach((r) => { if (r.match !== 'new' && r.match !== 'skip') picked[r.match] = (picked[r.match] || 0) + 1; });
-    const team = state.people.slice().sort(byName);
-    out.push(el('p', { className: 'au-lbl', textContent: 'Who and when' }));
-    rows.forEach((r, i) => {
-      const who = select([['new', 'New person']].concat(team.map((p) => [p.id, p.name]), [['skip', 'Skip: do not add']]), r.match, 'Who is ' + r.read, (v) => { r.match = v; if (v !== 'new' && v !== 'skip' && person(v) && person(v).hrs && !r.seen) r.h = person(v).hrs; renderImport(); });
-      const card = el('div', { className: 'imp-row' + (r.match === 'skip' ? ' off' : '') + (picked[r.match] > 1 ? ' twice' : '') },
-        el('div', { className: 'imp-top' }, el('b', { textContent: r.read }), el('small', { textContent: r.seen ? r.seen + ' in the picture' : 'no time in the picture' })),
-        field('Who', who));
-      if (r.match === 'new') card.append(field('Name to add', textIn(r.name, 40, 'Name for ' + r.read, (v) => { r.name = v; })));
-      if (r.match !== 'skip') {
-        const until = el('small', { className: 'until', textContent: 'until ' + clock(r.s + r.h * 60) });
-        card.append(el('div', { className: 'imp-time' },
-          field('Comes in', timeSelect(r.s, r.read + ' comes in', (v) => { r.s = v; until.textContent = 'until ' + clock(r.s + r.h * 60); })),
-          field('Hours', hoursSelect(r.h, r.read + ' hours', (v) => { r.h = v; until.textContent = 'until ' + clock(r.s + r.h * 60); })), until));
-        if (picked[r.match] > 1) card.append(el('p', { className: 'imp-flag', textContent: nameOf(r.match) + ' is picked more than once.' }));
-        else if (r.flag) card.append(el('p', { className: 'imp-flag', textContent: r.flag }));
-      }
-      out.push(card);
-    });
-    const more = el('button', { className: 'dv-add', type: 'button', textContent: '+ Someone it missed' });
-    more.onclick = () => { imp.rows.push({ read: 'Added by hand', name: '', match: team[0] ? team[0].id : 'new', s: S().shiftStart, h: S().shiftHours, flag: '', seen: '', sk: {} }); renderImport(); };
-    out.push(more);
-    const q = state.plans[imp.date], already = q ? crewOf(fixPlan(q)).length : 0;
-    const swWork = sw(imp.setWorking, 'Set who works', () => { imp.setWorking = !imp.setWorking; renderImport(); });
-    const opts = el('div', { className: 'au-box' }, setRow('Set who works ' + dayWord(imp.date).toLowerCase(), 'With these times', swWork));
-    if (imp.setWorking && already) opts.append(setRow('Replace the ' + already + ' already picked', 'Off: add these to them', sw(imp.replace, 'Replace who is picked', () => { imp.replace = !imp.replace; renderImport(); })));
-    out.push(opts);
-    const live = rows.filter((r) => r.match !== 'skip'), fresh = live.filter((r) => r.match === 'new');
-    const twice = Object.values(picked).some((n) => n > 1);
-    const go1 = el('button', { className: 'primary', type: 'button', textContent: fresh.length ? 'Next: ' + fresh.length + ' new ' + (fresh.length === 1 ? 'person' : 'people') : imp.setWorking ? 'Put them on ' + dayWord(imp.date).toLowerCase() : 'Done' });
-    go1.disabled = !live.length || twice || fresh.some((r) => !r.name.trim());
-    go1.onclick = () => { if (fresh.length) { imp.stage = 'new'; imp.newIdx = 0; renderImport(); window.scrollTo(0, 0); } else finishImport(); };
-    out.push(go1);
-    if (twice) out.push(el('p', { className: 'note', textContent: 'Someone is picked twice: fix it above.' }));
+    const lead = el('p', { className: 'note', textContent: 'From ' + dayName(cp.from) + '. Change anything here; nothing is saved until you tap Save.' });
+    out.push(el('p', { className: 'au-lbl', textContent: 'Who is working' }), el('div', { className: 'au-box' }, lead, chips,
+      el('p', { className: 'count' }, el('b', { textContent: cp.rows.length + ' working' }), cp.gone ? ' \u00b7 ' + cp.gone + (cp.gone === 1 ? ' person' : ' people') + ' from that day ' + (cp.gone === 1 ? 'is' : 'are') + ' no longer on the team' : '')));
+    const rows = cp.rows.slice().sort((a, b) => a.s - b.s || nameOf(a.id).localeCompare(nameOf(b.id)));
+    out.push(el('p', { className: 'au-lbl', textContent: 'When they come in' }), el('div', { className: 'au-box' }, ...rows.map((r) => {
+      const until = el('small', { textContent: 'until ' + clock(r.s + r.h * 60) + (r.h > CFG.lunchOver ? '' : ' \u00b7 no lunch') });
+      const paint = () => { until.textContent = 'until ' + clock(r.s + r.h * 60) + (r.h > CFG.lunchOver ? '' : ' \u00b7 no lunch'); };
+      return el('div', { className: 'trow' }, el('span', { textContent: nameOf(r.id) }, until),
+        timeSelect(r.s, nameOf(r.id) + ' comes in', (v) => { r.s = v; paint(); }),
+        hoursSelect(r.h, nameOf(r.id) + ' hours', (v) => { r.h = v; paint(); }));
+    })));
+    const now = crewOn(cp.target).length, made = madeFor(cp.target), word = dayWord(cp.target) === shortDate(cp.target) ? shortDate(cp.target) : dayWord(cp.target).toLowerCase();
+    if (now || made) out.push(el('p', { className: 'note', textContent: (now ? 'Saving replaces the ' + now + (now === 1 ? ' person' : ' people') + ' picked for ' + word + ' now.' : '') + (made ? (now ? ' ' : '') + 'The board for ' + word + ' is made already, so it will be made again.' : '') }));
+    const saveBtn = el('button', { className: 'primary', type: 'button', textContent: 'Save: ' + cp.rows.length + ' working ' + word });
+    saveBtn.onclick = saveCopy;
+    const cancel = el('button', { className: 'ghost', type: 'button', textContent: 'Cancel' });
+    cancel.onclick = back;
+    out.push(saveBtn, cancel);
     box.replaceChildren(...out);
   }
-  function renderNewPerson(box) { // the same questions as adding someone by hand: name, then how good they are on each spot
-    const fresh = imp.rows.filter((r) => r.match === 'new'), i = Math.min(imp.newIdx, fresh.length - 1), r = fresh[i];
-    const name = textIn(r.name, 40, 'Name', (v) => { r.name = v; });
-    const grid = el('div', { className: 'skills' }, ...SKILLS.map(([k, label]) => {
-      const b = el('button', { className: 'sk', type: 'button' });
-      const paint = () => { const l = r.sk[k] || 0; b.dataset.l = l; b.replaceChildren(el('span', { textContent: label }), el('b', { textContent: LEVEL[l] })); };
-      b.onclick = () => { r.sk[k] = ((r.sk[k] || 0) + 1) % 4; paint(); };
-      paint();
-      return b;
-    }));
-    const prev = el('button', { className: 'ghost', type: 'button', textContent: i ? 'Back' : 'Back to the list' });
-    prev.onclick = () => { if (i) imp.newIdx = i - 1; else imp.stage = 'review'; renderImport(); window.scrollTo(0, 0); };
-    const next = el('button', { className: 'primary', type: 'button', textContent: i < fresh.length - 1 ? 'Next person' : imp.setWorking ? 'Add and put them on ' + dayWord(imp.date).toLowerCase() : 'Add them' });
-    next.onclick = () => { if (!r.name.trim()) { say('Type a name first.'); return; } if (i < fresh.length - 1) { imp.newIdx = i + 1; renderImport(); window.scrollTo(0, 0); } else finishImport(); };
-    box.replaceChildren(el('div', { className: 'au-box' },
-      el('p', { className: 'au-lbl inbox', textContent: 'New person ' + (i + 1) + ' of ' + fresh.length }),
-      field('Name', name),
-      el('p', { className: 'note', textContent: 'Read as "' + r.read + '". Tap a spot to set how good they are there: No → OK → Good → Best. You can change it later on Team.' }),
-      grid), next, prev);
-  }
-  function finishImport() {
-    const rows = imp.rows.filter((r) => r.match !== 'skip'), put = [];
-    let added = 0;
-    rows.forEach((r) => {
-      let per = r.match === 'new' ? null : person(r.match);
-      if (r.match === 'new') { per = { id: newId(), name: r.name.trim().slice(0, 40) || r.read, sk: r.sk, adj: {}, stats: {}, hrs: r.h }; state.people.push(per); added++; }
-      if (per) put.push([per.id, r]);
-    });
-    if (imp.setWorking) {
-      date = imp.date; view = null;
-      const q = plan();
-      if (imp.replace) q.working = [];
-      put.forEach(([id, r]) => { if (q.working.indexOf(id) < 0) q.working.push(id); q.times[id] = { s: r.s, h: r.h }; });
-      refill();
-    }
-    save();
-    const setW = imp.setWorking, d = imp.date;
-    imp = null;
-    say((added ? added + ' new ' + (added === 1 ? 'person' : 'people') + ' added. ' : '') + (setW ? put.length + ' working ' + dayWord(d).toLowerCase() + '.' : 'Done.'));
-    swapTo(setW ? 'shift' : 'team');
+  function saveCopy() {
+    if (!cp || !cp.rows.length) return;
+    const n = cp.rows.length, from = cp.from;
+    date = cp.target; view = null;
+    const q = plan();
+    q.working = cp.rows.map((r) => r.id);
+    cp.rows.forEach((r) => { q.times[r.id] = { s: r.s, h: r.h }; });
+    refill(); save();
+    cp = null;
+    say(n + (n === 1 ? ' person' : ' people') + ' copied from ' + dayName(from) + '.');
+    back();
   }
 
   function renderShift() { renderSetup(); renderBoard(); renderHome(); }
@@ -1852,7 +1730,7 @@
   let asks = null, asking = false, askFrom = '';
   const when = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Tijuana', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   function askWhere() { // which page she was on, so Luis knows what she means
-    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', import: 'From a picture' };
+    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', copy: 'Copy a past day' };
     let w = names[page] || 'Shift Board';
     if (page === 'shift' || page === 'board') { const dw = dayWord(date); w += ' · ' + dw + (dw === shortDate(date) ? '' : ', ' + shortDate(date)); }
     return (stash ? 'Test shift · ' : '') + w;
@@ -1929,13 +1807,13 @@
   async function open() {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
-    if (cached && cached.doc && !loaded) { setAccess({ role: cached.role, picture: cached.picOk }); useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); }
+    if (cached && cached.doc && !loaded) { setAccess({ role: cached.role }); useDoc(cached.doc, cached.version); pending = !!cached.pending; showApp(); }
     const r = await call('GET');
     if (r.status === 200) {
-      const was = role + picOk;
+      const was = role;
       setAccess(r.data);
       if (putBackPhoneCopy(r, cached)) return;
-      if (loaded && !pending && r.data.version === version) { if (was !== role + picOk) { cache(); renderHome(); } return; } // nothing new
+      if (loaded && !pending && r.data.version === version) { if (was !== role) { cache(); renderHome(); } return; } // nothing new
       if (cached && cached.pending && cached.version === r.data.version) { pending = true; push(); return; }
       useDoc(r.data.doc, r.data.version); pending = false; cache(); showApp();
       return;
@@ -1972,8 +1850,6 @@
     $('homeBack').onclick = () => { ss('shift-from', ''); ss('shift-pass', ''); location.href = '/'; };
   }
   $('add').onclick = addPeople;
-  $('addPic').onclick = () => pickPicture(dayFrom(1));
-  $('picIn').onchange = readPicture;
   $('devSave').onclick = devSave;
   $('devDiscard').onclick = () => { if (!dev) return; dev = newDraft(); renderDev(); say('Changes discarded.'); };
   $('newName').onkeydown = (e) => { if (e.key === 'Enter') addPeople(); };

@@ -11,10 +11,14 @@ module.exports = (ctx) => async (req, res) => {
   const skySummary = () => { // cached values only: planes, next launch, ISS passes, light modes
     const { planes, launches, iss, fx, spotify } = ctx;
     if (!fx) return null;
+    if (!planes.cache) planes.get().catch(() => {}); // fetched on demand: the next call shows them
+    if (!iss.live) iss.get().catch(() => {}); // and the check of the orbit model against the live position
     const pc = planes.cache && planes.cache.data, n = launches.next(), p = iss.tle ? iss.upcoming() : [];
+    const lc = launches.cache && launches.cache.data;
     return {
       planes: pc ? { count: pc.planes.length, at: pc.at, error: pc.error || null, nearest: pc.planes[0] ? (pc.planes[0].callsign || pc.planes[0].hex) + ' ' + pc.planes[0].altFt + ' ft ' + pc.planes[0].nm.toFixed(1) + ' nm' : null } : null,
       nextLaunch: n ? { name: n.name, net: new Date(n.net).toISOString(), status: n.status } : null,
+      launches: lc ? { count: lc.launches.length, at: lc.at, error: lc.error || null } : null,
       iss: { tleEpoch: iss.tle ? new Date(iss.tle.epoch).toISOString() : null, error: iss.tle ? null : iss.tleError, check: iss.live, nextPasses: p.slice(0, 3).map((x) => ({ start: new Date(x.start).toISOString(), maxEl: x.maxEl, visible: x.visible })) },
       lightModes: fx.status(), spotify: spotify.status(),
     };

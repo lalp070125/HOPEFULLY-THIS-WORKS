@@ -103,6 +103,15 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'add_shift_people',
+    description: 'Add people to the Shift Board team (the shift lead\'s Team page) with no levels picked, so she picks them herself; until then each spot counts as OK. Names already on the team are skipped. Saved like a Developer change, so Luis can undo it under Developer > Change history. Only when Luis asks.',
+    inputSchema: {
+      type: 'object',
+      properties: { names: { type: 'array', items: { type: 'string' }, description: 'Full names, one per person (up to 40)' } },
+      required: ['names'],
+    },
+  },
+  {
     name: 'set_light',
     description: 'Turn a light on or off, or change its brightness (0 to 100). Get ids from get_dashboard. Confirm with the user before changing anything.',
     inputSchema: {
@@ -174,6 +183,11 @@ async function handle(msg, deps) {
         if (p.name === 'get_dashboard') {
           const lights = await deps.getLights();
           return ok(text({ lights, openTasks: deps.tasks.openCount(), ...deps.snapshot() }));
+        }
+        if (p.name === 'add_shift_people') {
+          if (!Array.isArray(a.names) || !a.names.length || a.names.length > 40 || a.names.some((x) => typeof x !== 'string')) return ok(text('names must be a list of 1 to 40 names', true));
+          const r = deps.addShiftPeople(a.names);
+          return ok(text(r, !!r.error));
         }
         if (p.name === 'set_light') {
           if (!a.id || typeof a.id !== 'string') return ok(text('id is required', true));

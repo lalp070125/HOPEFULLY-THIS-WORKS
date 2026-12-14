@@ -41,7 +41,30 @@ module.exports = (ctx) => async (req, res) => {
       };
     } catch (e) { return { error: e.message }; }
   };
+  /* add_shift_people: the names go on the Team with no levels picked (unset, as Developer > Test day > Add to the team does),
+     names already there are skipped, and it is saved through devPut, so a copy is kept first and Undo takes it back */
+  const addShiftPeople = (names) => {
+    const { shift } = ctx;
+    if (!shift || !shift.get) return { error: 'Shift Board is not set up' };
+    const cur = shift.get(), doc = JSON.parse(JSON.stringify(cur.doc || {}));
+    if (!Array.isArray(doc.people) || !doc.plans) return { error: 'No Shift Board data yet' };
+    const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();
+    const added = [], had = [];
+    names.forEach((raw) => {
+      const n = String(raw).replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim()
+        .replace(/[\s,(-]+(stand manager|store manager|manager|shift lead|lead)\)?$/i, '').replace(/[\s,:]*\d.*$/, '').trim().slice(0, 40);
+      if (!n) return;
+      if (doc.people.some((x) => x && typeof x.name === 'string' && same(x.name, n))) { if (!had.some((x) => same(x, n))) had.push(n); return; }
+      doc.people.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: n, sk: {}, adj: {}, stats: {}, unset: true });
+      added.push(n);
+    });
+    if (!added.length) return { added: [], alreadyOnTeam: had, people: doc.people.length };
+    const r = shift.devPut(doc, cur.version, 'Added ' + added.length + (added.length === 1 ? ' person' : ' people') + ' (levels not picked)');
+    if (!r.ok) return { error: r.error || 'Could not save' };
+    return { added, alreadyOnTeam: had, people: doc.people.length };
+  };
   const deps = {
+    addShiftPeople,
     log: claudeLog,
     usage: usageStore,
     health: healthStore,

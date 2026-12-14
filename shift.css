@@ -130,12 +130,15 @@ html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow
 }
 
 /* home top row, in the page flow under the status bar and Dynamic Island (safe area + 14px, like the other pages):
-   back to HOME on the left (Luis, from his HOME app), the name, and Ask Luis on the right (the shift lead) */
+   back to HOME on the left (Luis, from his HOME app), the name, and Ask Luis on the right (both of them) */
 .home-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; min-height: 44px; margin-top: 8px; }
 .home-top > * { grid-row: 1; }
 .home-top .home-back { grid-column: 1; }
 .home-top .mn-app { grid-column: 2; }
-.home-top .ask-btn { grid-column: 3; margin: 0; }
+.home-top .ask-btn { grid-column: 3; justify-self: end; margin: 0; }
+/* Luis: his Developer button goes just left of Ask; both side columns widen so the name stays centred */
+.home-top.dev { grid-template-columns: 96px minmax(0, 1fr) 96px; }
+.home-top .dev-btn { justify-self: start; }
 /* offline (no data or bad WiFi): a pill at the top of every page says so and when the copy on the phone is from;
    solid orange while changes made offline wait to be sent. Tap: what it means, and try again (paintOffline in shift.js) */
 .off-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 0; max-width: 100%; padding: 0 12px; border-radius: 999px;

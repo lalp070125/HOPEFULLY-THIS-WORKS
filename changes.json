@@ -1,4 +1,5 @@
 [
+  { "v": 133, "title": "Same Shift Board for both", "text": "Your Shift Board is now exactly what the shift lead sees, plus your Developer button: you get the Ask button too, and the new-version card and the Study page hint no longer show only for you." },
   { "v": 132, "title": "Add a crew to the team", "text": "On the Developer page, Add to the team puts the names from the test day list on the real Team with no levels picked: each card shows Pick levels and a ? on every spot, and until she picks one it counts as OK." },
   { "v": 131, "title": "Cleaner board picture", "text": "The whole-day board picture is now a grid with spots down the side and rotations across, so it fits a phone screen: empty spots are left out, shared start and end times show once at the top, and lunches have their own coloured row." },
   { "v": 130, "title": "Lead runs the floor", "text": "On the test day the stand manager (or the shift lead when he is off) runs the floor and only takes a spot when nobody else can, each person has their own mix of strong and OK spots, and when someone leaves two people can swap so a spot doesn't sit empty." },

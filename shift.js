@@ -180,7 +180,7 @@
   let offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   let syncedAt = 0, baseDoc = null; // when this phone last had the server's copy, and that copy (JSON) for merging
   let role = 'lead'; // from the server: 'owner' is Luis (Developer page)
-  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; paintAsk(); if (role === 'owner' && window.whatsNew) window.whatsNew(); } // Luis: "You're on the new version" once per update (whatsnew.js)
+  function setAccess(d) { if (d && d.role) role = d.role === 'owner' ? 'owner' : 'lead'; paintAsk(); } // the role only adds Luis's Developer button: both see the same Shift Board
   function cache() { if (stash) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ doc: state, version, pending, role, syncedAt, base: baseDoc })); } catch (e) {} paintOffline(); } // a test shift never reaches it
   /* the server came back with no Shift Board data at all (its volume was lost) but this phone has a copy with people: put it back */
   function putBackPhoneCopy(r, cached) {
@@ -1979,9 +1979,6 @@
     brew.onclick = openBrew;
     const kids = [brew];
     if (offline && list.length) kids.push(el('p', { className: 'cov bad study-off', textContent: 'No connection: the pages below need the internet.' }));
-    if (!list.length && role === 'owner') { // more study links are Luis's to add
-      const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('code'); b.append('Add study links (Developer)'); b.onclick = openDev; kids.push(b);
-    }
     list.forEach((x) => {
       let host = '';
       try { host = new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) {}
@@ -3053,13 +3050,14 @@
     return (stash ? 'Test shift · ' : '') + w;
   }
   function askButton(cls) {
-    const b = el('button', { className: 'ask-btn' + (cls ? ' ' + cls : ''), type: 'button', hidden: true });
+    const b = el('button', { className: 'ask-btn' + (cls ? ' ' + cls : ''), type: 'button' });
     b.setAttribute('aria-label', 'Ask Luis: a fix or a question');
     b.innerHTML = svg('ask');
     b.onclick = openAsk;
     return b;
   }
-  function paintAsk() { document.querySelectorAll('.ask-btn').forEach((b) => { b.hidden = role !== 'lead'; }); const d = $('devBtn'); if (d) d.hidden = role !== 'owner'; }
+  /* Luis's Shift Board is hers plus the Developer button, nothing else (Luis asked): the role shows or hides only that */
+  function paintAsk() { const d = $('devBtn'); if (d) { d.hidden = role !== 'owner'; d.parentNode.classList.toggle('dev', role === 'owner'); } }
   function paintSend() { const b = $('askSend'); b.disabled = asking || !$('askText').value.trim(); b.textContent = asking ? 'Sending\u2026' : 'Send to Luis'; }
   function renderAsks(msg) {
     const box = $('askList');
@@ -3102,7 +3100,7 @@
   }
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
   document.querySelector('#v-home .home-top').append(askButton('home-ask')); // in the top row, under the status bar
-  { // Luis's Developer button: in the lead's Ask spot, so the rest of his home page is the same as hers (Luis asked)
+  { // Luis's Developer button: just left of Ask, so everything else on his home page is where it is on hers (Luis asked)
     const d = el('button', { className: 'ask-btn dev-btn', id: 'devBtn', type: 'button', hidden: true });
     d.setAttribute('aria-label', 'Developer: data and rules');
     d.innerHTML = svg('code');

@@ -466,6 +466,11 @@ html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
 #askText { display: block; width: 100%; min-height: 132px; margin-top: 10px; resize: vertical; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 12px 14px;
   font: inherit; font-size: 17px; line-height: 1.4; color: #fff; color-scheme: dark; }
 #askText::placeholder { color: var(--faint); }
+/* Developer: the test day's crew list */
+.dv-crew { display: block; box-sizing: border-box; width: calc(100% - 28px); min-height: 168px; margin-top: 8px; resize: vertical; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; padding: 10px 12px;
+  font: inherit; font-size: 16px; line-height: 1.4; color: #fff; color-scheme: dark; }
+.dv-crew::placeholder { color: var(--faint); }
+p.dv-bad { white-space: pre-line; color: var(--warn); font-size: 14px; margin: 4px 2px; }
 .ask-where { font-size: 13px; }
 .ask-list { padding: 4px 16px; }
 .ask-row { padding: 12px 0; }

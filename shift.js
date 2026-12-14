@@ -1281,9 +1281,24 @@
     return { tag, rated, best, weak: rated.filter((x) => x.r < 55), usual: best.length ? 'Best at: ' + best.slice(0, 3).map((x) => x.n).join(', ') : 'No strong spot yet' };
   }
 
-  /* ---------- test shift: made-up people, nothing saved ---------- */
-  function startTest() {
+  /* ---------- test shift: made-up people (or a crew pasted on Luis's Developer page), nothing saved ---------- */
+  function startTest(crew) {
     if (!stash) stash = { state, date, view };
+    if (crew) { // a test day: everyone Good on every spot, the times as pasted
+      state = norm({ settings: clone(stash.state.settings), config: clone(stash.state.config), plans: {}, people: crew.people.map((c, i) => {
+        const sk = {};
+        SKILLS.forEach(([k]) => { sk[k] = 2; });
+        return { id: 'test' + i, name: c.name, sk, adj: {}, stats: {} };
+      }) });
+      date = crew.date || dayFrom(1); view = null;
+      const p = plan();
+      p.working = state.people.map((x) => x.id);
+      crew.people.forEach((c, i) => { p.times['test' + i] = { s: c.s, h: c.h }; });
+      p.seed = 1214; fill(false); // the same board each time it opens; Shuffle again still works
+      stack.length = 0; dev = null; // Back goes home, never to the Developer page with the real team
+      swapTo('board');
+      return;
+    }
     const names = 'Ava Ben Cam Dani Eli Finn Gia Hugo Ivy Jax Kira Luca Mila Nico Opal Paz Quinn Remy Sage Tess Uma Vic Wes Zoe'.split(' ');
     const r = mulberry(7);
     state = norm({ settings: clone(stash.state.settings), config: clone(stash.state.config), plans: {}, people: names.map((name, i) => {
@@ -2224,7 +2239,7 @@
   /* ---------- Developer page: Luis only (the server answers the lead's code with 401 on /api/shift/dev/*) ----------
      Every stored value as a labelled form. Edits wait in a draft until Save; the server keeps a copy before each save, for undo. */
   let dev = null;
-  const devOpen = new Set(['team']), devPeopleOpen = new Set();
+  const devOpen = new Set(['testday', 'team']), devPeopleOpen = new Set();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const newDraft = () => ({ d: clone({ people: state.people, settings: state.settings, config: state.config }), changes: [], hist: dev ? dev.hist : null, histErr: '' });
   function openDev() {
@@ -2275,6 +2290,7 @@
   const scoreRange = (C, l) => [Math.max(1, Math.round(C.base[l] + C.adjMin)), Math.min(100, Math.round(C.base[l] + C.adjMax))];
 
   const DEV_SECS = [
+    ['testday', 'Test day', 'Paste a real crew and try it; nothing is saved', devTestDay],
     ['team', 'Team & scores', 'People, their level and score on each spot', devTeam],
     ['spots', 'Spots on the board', 'Names, order, people per spot, lunch teams', devSpots],
     ['types', 'Spot types: key & shared', 'Where only strong people go, where lunch can start', devTypes],
@@ -2510,6 +2526,79 @@
     add.onclick = () => { if (C.study.length >= 10) { say('Up to 10 study pages.'); return; } C.study.push({ title: '', url: '', note: '' }); redo('study'); };
     return [el('p', { className: 'note', textContent: 'Brewista 101 & Scoops Test is built in (first under Study, works offline). Add other practice tests and study sheets here as links (a Claude artifact link works); both of you see them under it. Links are saved with your data, never in the code, so a private sheet stays off GitHub. A link that does not start with https:// is left out.' }),
       ...rows, add];
+  }
+  /* Test day: Luis pastes a real crew (one person a line with their times, and a date line if he likes). It stays on this
+     phone only (localStorage, never the server or the repo) and opens as a test shift, so the lead's board never changes. */
+  const TESTDAY_KEY = 'shift-testday', MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  function parseCrew(text) {
+    const out = { date: null, people: [], bad: [] };
+    const ap = (x) => (x ? x[0].toLowerCase() : '');
+    const at = (h, m, a, guess) => { // minutes after midnight; no AM/PM: 4 to 11 is morning, 12 to 3 afternoon
+      h = Number(h); m = Number(m || 0);
+      if (h > 12 || m > 59) return null;
+      const pm = a ? a === 'p' : guess && (h === 12 || h < 4);
+      return (h % 12 + (pm ? 12 : 0)) * 60 + m;
+    };
+    String(text || '').split(/\r?\n/).forEach((raw, i) => {
+      const line = raw.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim(), no = 'Line ' + (i + 1) + ': ';
+      if (!line) return;
+      let m = line.match(/^(?:[a-z]+,? )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?$/i);
+      const iso8 = line.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m || iso8) {
+        const mo = iso8 ? Number(iso8[2]) : MONTHS.indexOf(m[1].toLowerCase()) + 1, d = Number(iso8 ? iso8[3] : m[2]);
+        let y = Number(iso8 ? iso8[1] : m[3] || dayFrom(0).slice(0, 4));
+        const mk = () => y + '-' + pad(mo) + '-' + pad(d);
+        if (!iso8 && !m[3] && mk() < dayFrom(-180)) y += 1; // "Jan 3" in December is next year
+        if (d < 1 || d > 31 || mo < 1 || mo > 12) out.bad.push(no + 'that date does not look right');
+        else out.date = mk();
+        return;
+      }
+      m = line.match(/^(.+?)[\s,:]+(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m?\.?)?\s*(?:-|to)\s*(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m?\.?)?$/i);
+      if (!m) { out.bad.push(no + 'add the times, like 5:15 AM - 10:00 AM'); return; }
+      const name = m[1].trim().slice(0, 40);
+      let a = at(m[2], m[3], ap(m[4]), true), b = at(m[5], m[6], ap(m[7]), false);
+      if (a == null || b == null) { out.bad.push(no + 'a time does not look right'); return; }
+      if (!m[7]) while (b <= a) b += 720; // "5:15 - 10" ends at 10 AM, "6 - 2:30" at 2:30 PM
+      if (b <= a) { out.bad.push(no + 'it ends before it starts'); return; }
+      a = Math.round(a / 15) * 15;
+      const h = Math.round((b - a) / 15) / 4;
+      if (h < 3 || h > 10) { out.bad.push(no + 'a shift is 3 to 10 hours'); return; }
+      if (out.people.length >= 40) { out.bad.push(no + 'up to 40 people'); return; }
+      out.people.push({ name, s: a, h });
+    });
+    return out;
+  }
+  function devTestDay() {
+    let saved = '';
+    try { saved = localStorage.getItem(TESTDAY_KEY) || ''; } catch (e) {}
+    const box = el('textarea', { className: 'dv-crew', rows: 8, placeholder: 'Mon Dec 14\nAva Lopez 5:15 AM - 10:00 AM\nBen Cruz 6:00 AM - 2:30 PM' });
+    box.value = saved; box.spellcheck = false; box.autocapitalize = 'words';
+    box.setAttribute('aria-label', 'The crew for the test day');
+    const info = el('p', { className: 'note' }), bad = el('p', { className: 'dv-bad' });
+    const start = el('button', { className: 'primary', type: 'button', textContent: 'Open test day' });
+    const clear = el('button', { className: 'mini', type: 'button', textContent: 'Clear' });
+    const paint = () => {
+      const c = parseCrew(box.value), d = c.date || dayFrom(1);
+      if (c.people.length) {
+        const from = Math.min(...c.people.map((x) => x.s)), to = Math.max(...c.people.map((x) => x.s + x.h * 60));
+        info.textContent = c.people.length + (c.people.length === 1 ? ' person' : ' people') + ' \u00b7 ' + longDate(d) + ' \u00b7 ' + clock(from) + ' to ' + clock(to);
+      } else info.textContent = 'One person a line with their times. A line like "Mon Dec 14" sets the day; without one it is tomorrow.';
+      bad.textContent = c.bad.slice(0, 4).join('\n') + (c.bad.length > 4 ? '\n\u2026and ' + (c.bad.length - 4) + ' more' : '');
+      bad.hidden = !c.bad.length;
+      start.disabled = !c.people.length;
+    };
+    box.oninput = () => { try { localStorage.setItem(TESTDAY_KEY, box.value); } catch (e) {} paint(); };
+    clear.onclick = () => { box.value = ''; box.oninput(); };
+    start.onclick = () => {
+      const c = parseCrew(box.value);
+      if (!c.people.length) return;
+      if (dev && dev.changes.length) { say('Save or discard your changes first.'); return; }
+      startTest(c);
+      say('Test day: ' + c.people.length + ' people, everyone Good on every spot. Nothing is saved.', 4500);
+    };
+    paint();
+    return [el('p', { className: 'note', textContent: 'Opens as a test shift: everyone is Good on every spot, nothing is saved, and the lead never sees it. The list stays on this phone only.' }),
+      box, info, bad, el('div', { className: 'row' }, start, clear)];
   }
   function devHist() {
     const out = [];

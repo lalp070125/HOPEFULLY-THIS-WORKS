@@ -897,24 +897,6 @@
     save(); renderShift(); say('Undone: the board is back as it was.');
   }
 
-  /* what goes on the board for one rotation: one line per spot */
-  function rows(p, tl, i, star) {
-    const r = p.rounds[i] || emptyRound(), sp = tl.spans[i], exp = expected(p, tl);
-    return POS.filter((pos) => tl.slots.some((s) => s.pos === pos)).map((pos) => {
-      const names = tl.slots.filter((s) => s.pos === pos).map((s) => {
-        const all = tl.segs[s.key].filter((g) => g.r === i);
-        if (!all.length) return ''; // this seat is closed all through this rotation
-        const parts = all.filter((g) => g.id || wanted(exp, s.key, g)); // OPEN only where a crew this size should have someone
-        if (!parts.length) return s.n ? '' : '\u2014';
-        const txt = parts.map((g, n) => (g.id ? nameOf(g.id) + (star && star.has(g.id) ? '*' : '') + (r.practice[s.key] === g.id && !n ? ' (learning)' : '') : 'OPEN') + (n ? ' at ' + hour(g.s) : '')).join(' → ');
-        const a = parts[0].s, b = parts[parts.length - 1].e; // a seat that opens or closes partway (one more for the rush, a machine down)
-        const T0 = parts[0].id && tl.T[parts[0].id], T1 = parts[parts.length - 1].id && tl.T[parts[parts.length - 1].id];
-        const ha = hour(T0 && T0.s === a ? T0.rs : a), hb = hour(T1 && T1.e === b ? T1.re : b); // in at 5:15: "from 5:15" (the board plans from 5:30)
-        return a > sp.s && b < sp.e && parts.length === 1 ? txt + ' ' + ha + '\u2013' + hb : txt + (a > sp.s ? ' from ' + ha : '') + (b < sp.e ? ' until ' + hb : '');
-      }).filter(Boolean);
-      return [pos, names.length ? names.filter((x) => x !== '\u2014' || names.length === 1).join(', ') : 'Closed'];
-    });
-  }
   function lineup(p, tl, i) {
     const sp = tl.spans[i], r = p.rounds[i] || emptyRound();
     const busyAt = (id, t) => tl.slots.some((s) => tl.segs[s.key].some((g) => g.id === id && g.s <= t && t < g.e));
@@ -1422,49 +1404,191 @@
     if (cur) out.push(cur);
     return out;
   }
-  function drawBoard(p, tl, list) {
-    return canvasFor((g, dry) => {
-      const W = 1080;
-      if (!dry) { g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, W, 1e5); }
-      let y = 0;
-      g.textAlign = 'center';
-      if (!dry) { g.fillStyle = GREY; font(g, 34, 500); g.fillText((stash ? 'TEST · ' : '') + longDate(date), W / 2, 62); }
-      y = 80;
-      list.forEach((i, n) => {
-        const sp = tl.spans[i], { shadows, floats, extras } = lineup(p, tl, i);
-        const lunches = tl.lunches.filter((b) => b.t >= sp.s && b.t < sp.e);
-        const starred = new Set(lunches.map((b) => b.id));
-        if (n) { y += 30; if (!dry) { g.fillStyle = '#e2ddd0'; g.fillRect(50, y, W - 100, 4); } y += 20; }
-        g.textAlign = 'center';
-        y += 100;
-        if (!dry) { g.fillStyle = INK; font(g, 92, 800); g.fillText(range(sp), W / 2, y); }
-        y += 40;
-        g.textAlign = 'left';
-        rows(p, tl, i, starred).forEach(([pos, names]) => {
-          font(g, 46, 700);
-          const lines = wrap(g, names, 760);
-          if (!dry) {
-            g.fillStyle = INK; font(g, 46, 800); g.fillText(pos[1] + ':', 50, y + 44, 212);
-            g.fillStyle = names === 'OPEN' ? '#b23a1e' : names === 'Closed' || names === '\u2014' ? GREY : DARK; font(g, 46, 700); lines.forEach((line, k) => g.fillText(line, 270, y + 44 + k * 56, 760));
-          }
-          y += lines.length * 56 + 18;
+  /* short names for the board picture: first names, and a last initial where two people working that day share one ("Ava L", "Ava C") */
+  function shortNames(p) {
+    const ids = crewOf(p), n = {}, out = new Map(), seen = {};
+    ids.forEach((id) => { const f = nameOf(id).split(' ')[0].toLowerCase(); n[f] = (n[f] || 0) + 1; });
+    ids.forEach((id) => {
+      const full = nameOf(id), w = full.split(' ');
+      out.set(id, n[w[0].toLowerCase()] < 2 ? w[0] : w.length > 1 && /^[a-z]/i.test(w[1]) ? w[0] + ' ' + w[1][0].toUpperCase() : full);
+    });
+    out.forEach((x) => { seen[x] = (seen[x] || 0) + 1; });
+    out.forEach((x, id) => { if (seen[x] > 1) out.set(id, nameOf(id)); });
+    return (id) => out.get(id) || nameOf(id);
+  }
+  /* one rotation of the board picture: each spot's lines, then the lead, extras, people learning and lunches. A time most people
+     come in or leave at during the rotation goes once at the top ("in at 5:15"), not on every line. */
+  function boardColumn(p, tl, i, exp, sn) {
+    const sp = tl.spans[i], r = p.rounds[i] || emptyRound(), T = tl.T, ids = crewOf(p);
+    const mode = (list) => { const c = {}; list.forEach((t) => { c[t] = (c[t] || 0) + 1; }); const k = Object.keys(c).sort((x, y) => c[y] - c[x] || x - y)[0]; return k != null && c[k] >= 2 ? +k : null; };
+    const inT = mode(ids.filter((id) => T[id].s > sp.s && T[id].s < sp.e).map((id) => T[id].rs));
+    const outT = mode(ids.filter((id) => T[id].e > sp.s && T[id].e < sp.e).map((id) => T[id].re));
+    const sub = (t) => ({ t, st: 'sub' });
+    const startNote = (id, t) => { const at = id && T[id].s === t ? T[id].rs : t; return id && T[id].s === t && at === inT ? null : at; }; // null: the shared time
+    const endNote = (id, t) => { const at = id && T[id].e === t ? T[id].re : t; return id && T[id].e === t && at === outT ? null : at; };
+    const notes = (line, id, a, b) => { // "from 6", "until 1:45", "7–8" (none for the shared time)
+      const x = a > sp.s ? startNote(id, a) : null, z = b < sp.e ? endNote(id, b) : null;
+      if (x != null && z != null) line.push(sub(hour(x) + '–' + hour(z))); else if (x != null) line.push(sub('from ' + hour(x))); else if (z != null) line.push(sub('until ' + hour(z)));
+    };
+    const spots = new Map();
+    POS.forEach((pos) => {
+      const seats = tl.slots.filter((s) => s.pos === pos);
+      if (!seats.length) return;
+      let open = false;
+      const lines = [];
+      if (seats.length > 1) { // a spot with more seats (BnB, Text): who is on it and when, whichever seat (a move from one seat to the next is no change)
+        const per = new Map(), opens = [];
+        seats.forEach((s) => tl.segs[s.key].filter((g) => g.r === i).forEach((g) => {
+          open = true;
+          if (!g.id) { if (wanted(exp, s.key, g)) opens.push(g); return; }
+          if (!per.has(g.id)) per.set(g.id, { list: [], learn: false });
+          const x = per.get(g.id); x.list.push({ s: g.s, e: g.e }); if (r.practice[s.key] === g.id) x.learn = true;
+        }));
+        const items = [];
+        per.forEach((x, id) => {
+          x.list.sort((a, b) => a.s - b.s).reduce((m, v) => { const last = m[m.length - 1]; if (last && v.s <= last.e) last.e = Math.max(last.e, v.e); else m.push(Object.assign({}, v)); return m; }, [])
+            .forEach((v, k) => items.push({ id, s: v.s, e: v.e, learn: x.learn && !k }));
         });
-        if (lunches.length) {
-          y += 64;
-          if (!dry) { g.fillStyle = INK; font(g, 56, 800); g.fillText('Lunch', 50, y); g.fillRect(50, y + 14, 180, 6); }
-          y += 34;
-          lunches.forEach((b) => { y += 52; if (!dry) { g.fillStyle = DARK; font(g, 40, 800); g.fillText('*' + nameOf(b.id) + ' @ ' + hour(b.t), 50, y, 980); } });
-        }
-        const extra = [];
-        font(g, 36, 500);
-        const bySpot = new Map();
-        floats.forEach((id) => { const x = extras.get(id), k = x.label; if (!bySpot.has(k)) bySpot.set(k, []); bySpot.get(k).push(extraName(tl, sp, id, x, starred)); });
-        bySpot.forEach((names, label) => extra.push(...wrap(g, cap(label) + ': ' + names.join(', '), 980)));
-        shadows.forEach((x) => extra.push(nameOf(x.id) + ' learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)));
-        if (extra.length) { y += 30; extra.forEach((line) => { y += 48; if (!dry) { g.fillStyle = DARK; font(g, 36, 500); g.fillText(line, 50, y, 980); } }); }
-        y += 20;
+        items.sort((a, b) => a.s - b.s).forEach((x) => { const line = [{ t: sn(x.id), st: 'name' }]; if (x.learn) line.push(sub('learning')); notes(line, x.id, x.s, x.e); lines.push(line); });
+        opens.forEach((g) => { const line = [{ t: 'OPEN', st: 'open' }]; notes(line, null, g.s, g.e); lines.push(line); });
+      } else seats.forEach((s) => {
+        const segs = tl.segs[s.key].filter((g) => g.r === i);
+        if (!segs.length) return; // this seat is closed all through this rotation
+        open = true;
+        const parts = segs.filter((g) => g.id || wanted(exp, s.key, g)); // OPEN only where a crew this size should have someone
+        parts.forEach((g, n) => {
+          const line = [Object.assign(g.id ? { t: sn(g.id), st: 'name' } : { t: 'OPEN', st: 'open' }, n ? { arrow: true, brk: true } : {})]; // "Ava → Ben": on one row when it fits
+          if (g.id && !n && r.practice[s.key] === g.id) line.push(sub('learning'));
+          const a = n ? (() => { // a change partway: its time, unless someone comes in or leaves then at the shared time
+            const prev = parts[n - 1].id, comes = g.id && T[g.id].s === g.s, goes = prev && T[prev].e === g.s;
+            const at = comes ? T[g.id].rs : goes ? T[prev].re : g.s;
+            return (comes && at === inT) || (goes && at === outT) ? null : at;
+          })() : g.s > sp.s ? startNote(g.id, g.s) : null;
+          if (n) {
+            const z = n === parts.length - 1 && g.e < sp.e ? endNote(g.id, g.e) : null;
+            if (a != null) line.push(sub(hour(a)));
+            if (z != null) line.push(sub('until ' + hour(z)));
+          } else notes(line, g.id, g.s, n === parts.length - 1 ? g.e : sp.e);
+          if (n) lines[lines.length - 1].push(...line); else lines.push(line);
+        });
       });
-      return y + 40;
+      if (!open) lines.push([{ t: 'Closed', st: 'closed' }]);
+      if (lines.length) spots.set(pos, lines);
+    });
+    const { shadows, floats, extras } = lineup(p, tl, i), lead = [], extra = [];
+    floats.forEach((id) => {
+      const x = extras.get(id), line = [{ t: sn(id), st: 'name' }];
+      if (x.pos === null && x.label !== 'lead, runs the floor') line.push(sub('anywhere'));
+      if (x.pos) line.push(sub(x.pos[1]));
+      const a = x.from || (T[id].s > sp.s ? startNote(id, T[id].s) : null);
+      if (a != null) line.push(sub('from ' + hour(a)));
+      if (x.next) line.push(sub('until ' + hour(x.next.t)));
+      (x.label === 'lead, runs the floor' ? lead : extra).push(line);
+    });
+    const learn = shadows.map((x) => [{ t: sn(x.id), st: 'name' }, sub(x.slot.pos[1])]);
+    const lunch = [], byT = new Map(); // grouped by time: "9:30 Ava, Quinn"
+    tl.lunches.filter((b) => b.t >= sp.s && b.t < sp.e).forEach((b) => { if (!byT.has(b.t)) byT.set(b.t, []); byT.get(b.t).push(sn(b.id)); });
+    byT.forEach((names, t) => lunch.push([{ t: hour(t) + ' ', st: 'ltime' }].concat(names.map((n, k) => ({ t: (k ? ', ' : '') + n, st: 'name', brk: k > 0 })))));
+    const head = [inT != null ? 'in at ' + hour(inT) : '', outT != null ? 'out at ' + hour(outT) : ''].filter(Boolean);
+    return { sp, spots, lead, extra, learn, lunch, notes: head };
+  }
+  /* the board picture (Luis: the old one was one long column, shrunk to nothing on a phone): a grid of spots by rotation, at most
+     three rotations side by side, then the next three below, so the whole day fits an iPhone screen across. Only spots someone
+     works (or a crew this size should fill: OPEN in red) get a row; lunches have their own coloured row. Up to four rotations
+     side by side; five or more go in two bands (5: three, then two). */
+  function drawBoard(p, tl, list) {
+    const exp = expected(p, tl), sn = shortNames(p), cols = list.map((i) => boardColumn(p, tl, i, exp, sn));
+    const nb = Math.ceil(cols.length / 4), bands = [];
+    for (let k = 0, at = 0; k < nb; k++) { const n = Math.ceil((cols.length - at) / (nb - k)); bands.push(cols.slice(at, at + n)); at += n; }
+    const W = 1080, M = 28, PAD = 14, LUNCH_BG = '#fcefd9', LUNCH_INK = '#a0520c', LINE = '#e3ded2', ZEBRA = '#f2eee5';
+    let big = 36; // names: 36px, 32px when four rotations share the width
+    const ST = { name: [0, 700, DARK], arrow: [0, 700, INK], open: [0, 800, '#b23a1e'], closed: [-6, 500, GREY], sub: [-10, 500, GREY], ltime: [0, 800, LUNCH_INK] };
+    const setSt = (g, st) => { font(g, big + ST[st][0], ST[st][1]); g.fillStyle = ST[st][2]; };
+    const piece = (g, seg, first) => { // one piece of a row: its text (with the gap before it), an arrow before a change, and its width
+      let a = '', aw = 0, t = seg.t;
+      if (seg.arrow) { a = (first ? '' : '  ') + '\u2192 '; setSt(g, 'arrow'); aw = g.measureText(a).width; }
+      else if (seg.st === 'sub' && !first) t = '  ' + t;
+      if (seg.brk && first) t = t.replace(/^,\s*/, '');
+      setSt(g, seg.st);
+      return { t, st: seg.st, a, aw, w: aw + g.measureText(t).width };
+    };
+    const layout = (g, lines, w) => { // lines of pieces → rows that fit the cell: a note, a change or another lunch name goes on the next row when needed
+      const rows = [];
+      lines.forEach((line) => {
+        let cur = { segs: [], w: 0, big: false };
+        line.forEach((seg) => {
+          let pc = piece(g, seg, !cur.segs.length);
+          if ((seg.st === 'sub' || seg.brk) && cur.segs.length && cur.w + pc.w > w) {
+            const ind = seg.brk && !seg.arrow && line[0].st === 'ltime' ? piece(g, line[0], true).w : 0; // lunch names line up after the time
+            rows.push(cur); cur = { segs: [], w: ind, big: false, indent: ind }; pc = piece(g, seg, true);
+          }
+          cur.segs.push(pc); cur.w += pc.w;
+          if (seg.st !== 'sub') cur.big = true;
+        });
+        if (cur.segs.length) rows.push(cur);
+      });
+      return rows.map((x) => Object.assign(x, { h: x.big ? big + 10 : big - 2 }));
+    };
+    const drawRows = (g, rows, x, y, w) => {
+      rows.forEach((row) => {
+        let cx = x + (row.indent || 0);
+        const base = y + (row.big ? big - 1 : big - 10);
+        row.segs.forEach((seg) => {
+          const room = x + w - cx;
+          if (room <= 20) return;
+          if (seg.a) { setSt(g, 'arrow'); g.fillText(seg.a, cx, base); }
+          setSt(g, seg.st); g.fillText(seg.t, cx + seg.aw, base, Math.max(10, room - seg.aw));
+          cx += Math.min(seg.w, room);
+        });
+        y += row.h;
+      });
+    };
+    return canvasFor((g, dry) => {
+      if (!dry) { g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, W, 1e5); }
+      g.textAlign = 'left';
+      if (!dry) {
+        let x = M;
+        if (stash) { g.fillStyle = INK; font(g, 40, 800); g.fillText('TEST · ', x, 66); x += g.measureText('TEST · ').width; }
+        g.fillStyle = DARK; font(g, 40, 800); g.fillText(longDate(date), x, 66);
+        g.textAlign = 'right'; g.fillStyle = GREY; font(g, 28, 500); g.fillText(crewOf(p).length + ' working', W - M, 66); g.textAlign = 'left';
+      }
+      let y = 96;
+      bands.forEach((band, bi) => {
+        if (bi) y += 34;
+        // rows: every spot someone has in these rotations, then the lead, extras, learning and lunch
+        const rowDefs = POS.filter((pos) => band.some((c) => c.spots.has(pos))).map((pos) => ({ label: pos[1], get: (c) => c.spots.get(pos) || [] }))
+          .concat([['Lead', 'lead'], ['Extra', 'extra'], ['Learning', 'learn'], ['Lunch', 'lunch']].filter(([, k]) => band.some((c) => c[k].length)).map(([label, k]) => ({ label, get: (c) => c[k], kind: k })));
+        font(g, 32, 800);
+        const LW = Math.max(110, ...rowDefs.map((d) => g.measureText(d.label).width)) + 2 * PAD, CW = (W - 2 * M - LW) / band.length;
+        big = CW < 260 ? 32 : 36;
+        // header: the rotation's time, and the shared in/out times under it
+        const heads = band.map((c) => { font(g, 26, 500); const one = c.notes.join(' · '); return one && g.measureText(one).width <= CW - 2 * PAD ? [one] : c.notes; });
+        const HH = 66 + Math.max(0, ...heads.map((h) => h.length)) * 32 + 12;
+        if (!dry) band.forEach((c, k) => {
+          const cx = M + LW + k * CW + CW / 2;
+          g.textAlign = 'center'; g.fillStyle = INK; font(g, 50, 800); g.fillText(range(c.sp), cx, y + 56, CW - 2 * PAD);
+          g.fillStyle = GREY; font(g, 26, 500); heads[k].forEach((t, j) => g.fillText(t, cx, y + 92 + j * 32, CW - 2 * PAD));
+          g.textAlign = 'left';
+        });
+        y += HH;
+        if (!dry) { g.fillStyle = INK; g.fillRect(M, y, W - 2 * M, 4); }
+        y += 4;
+        const top = y;
+        rowDefs.forEach((d, ri) => {
+          const cells = band.map((c) => layout(g, d.get(c), CW - 2 * PAD)), h = Math.max(big + 10, ...cells.map((rs) => rs.reduce((t, x) => t + x.h, 0))) + 2 * 10;
+          if (!dry) {
+            if (d.kind === 'lunch') { g.fillStyle = LUNCH_BG; g.fillRect(M, y, W - 2 * M, h); }
+            else if (!d.kind && ri % 2) { g.fillStyle = ZEBRA; g.fillRect(M, y, W - 2 * M, h); }
+            if (d.kind && (ri === 0 || !rowDefs[ri - 1].kind)) { g.fillStyle = LINE; g.fillRect(M, y, W - 2 * M, 3); }
+            g.fillStyle = d.kind === 'lunch' ? LUNCH_INK : d.kind ? DARK : INK; font(g, 32, 800); g.fillText(d.label, M + PAD, y + 10 + big - 1, LW - 2 * PAD);
+            cells.forEach((rs, k) => drawRows(g, rs, M + LW + k * CW + PAD, y + 10, CW - 2 * PAD));
+          }
+          y += h;
+        });
+        if (!dry) { g.fillStyle = LINE; band.forEach((c, k) => g.fillRect(M + LW + k * CW - 1, top - HH - 4 + 20, 2, y - top + HH + 4 - 20)); g.fillRect(M, y, W - 2 * M, 3); }
+        y += 3;
+      });
+      return y + 36;
     });
   }
   /* what each person needs to hear when they walk in */

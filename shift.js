@@ -843,16 +843,18 @@
 
   /* what goes on the board for one rotation: one line per spot */
   function rows(p, tl, i, star) {
-    const r = p.rounds[i] || emptyRound(), sp = tl.spans[i];
+    const r = p.rounds[i] || emptyRound(), sp = tl.spans[i], exp = expected(p, tl);
     return POS.filter((pos) => tl.slots.some((s) => s.pos === pos)).map((pos) => {
       const names = tl.slots.filter((s) => s.pos === pos).map((s) => {
-        const parts = tl.segs[s.key].filter((g) => g.r === i);
-        if (!parts.length) return ''; // this seat is closed all through this rotation
+        const all = tl.segs[s.key].filter((g) => g.r === i);
+        if (!all.length) return ''; // this seat is closed all through this rotation
+        const parts = all.filter((g) => g.id || wanted(exp, s.key, g)); // OPEN only where a crew this size should have someone
+        if (!parts.length) return s.n ? '' : '\u2014';
         const txt = parts.map((g, n) => (g.id ? nameOf(g.id) + (star && star.has(g.id) ? '*' : '') + (r.practice[s.key] === g.id && !n ? ' (learning)' : '') : 'OPEN') + (n ? ' at ' + hour(g.s) : '')).join(' → ');
         const a = parts[0].s, b = parts[parts.length - 1].e; // a seat that opens or closes partway (one more for the rush, a machine down)
         return a > sp.s && b < sp.e && parts.length === 1 ? txt + ' ' + hour(a) + '\u2013' + hour(b) : txt + (a > sp.s ? ' from ' + hour(a) : '') + (b < sp.e ? ' until ' + hour(b) : '');
       }).filter(Boolean);
-      return [pos, names.length ? names.join(', ') : 'Closed'];
+      return [pos, names.length ? names.filter((x) => x !== '\u2014' || names.length === 1).join(', ') : 'Closed'];
     });
   }
   function lineup(p, tl, i) {
@@ -895,9 +897,30 @@
     const more = (x && x.from ? ['from ' + hour(x.from)] : tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].rs)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
     return nameOf(id) + (starred && starred.has(id) ? '*' : '') + (more.length ? ' (' + more.join(', ') + ')' : '');
   };
+  /* the seats a crew this size is expected to fill (Luis asked: not every day has 20 people): at each half hour, one seat per
+     person on the floor then (here, not at lunch, with a spot they can work), in the order the board fills them (top to bottom
+     on the Developer page; first seats before second ones). Someone with lunch in that rotation only counts for a shared spot,
+     as the board places them. A seat outside that is not counted as open. */
+  function expected(p, tl) {
+    const crew = crewOf(p), lunch = p.lunch || {}, memo = {};
+    const order = tl.slots.slice().sort((a, b) => b.rank - a.rank);
+    return (key, m) => {
+      if (!memo[m]) {
+        const sp = tl.spans.find((x) => x.s <= m && m < x.e), set = memo[m] = new Set();
+        const floor = crew.filter((id) => here(p, id, m) && !(lunch[id] != null && lunch[id] <= m && m < lunch[id] + CFG.lunchMin) && SKILLS.some(([k]) => level(person(id), k)));
+        let l = sp ? floor.filter((id) => lunchInSpan(lunch[id], sp)).length : 0, f = floor.length - l;
+        order.forEach((s) => {
+          if (!openAt(p, s, m)) return;
+          if (!lunchOk(s.pos[3])) { if (f) { f--; set.add(s.key); } } else if (l) { l--; set.add(s.key); } else if (f) { f--; set.add(s.key); }
+        });
+      }
+      return memo[m].has(key);
+    };
+  }
+  const wanted = (exp, key, g) => { for (let m = g.s; m < g.e; m += 30) if (exp(key, m)) return true; return false; }; // an empty part a crew this size should fill
   function problems(p, tl, i) {
-    const out = [], sp = tl.spans[i];
-    const open = tl.slots.filter((s) => tl.segs[s.key].some((g) => g.r === i && !g.id));
+    const out = [], sp = tl.spans[i], exp = expected(p, tl);
+    const open = tl.slots.filter((s) => tl.segs[s.key].some((g) => g.r === i && !g.id && wanted(exp, s.key, g)));
     const names = (list) => [...new Set(list.map((s) => s.pos[1]))].join(', ');
     if (open.some((s) => !s.n)) out.push('Nobody on ' + names(open.filter((s) => !s.n)) + ' for part of this rotation: nobody trained is free then.');
     if (open.some((s) => s.n)) out.push({ note: 'Not enough people yet for every seat on ' + names(open.filter((s) => s.n)) + '.' });
@@ -923,12 +946,20 @@
   }
 
   /* the coverage check (Luis asked): every spot with nobody on it for part of the day, all day at once, so a gap on another
-     rotation's tab is never missed. Spots with more than one person (BnB, Text) only count their first person. */
+     rotation's tab is never missed. Spots with more than one person (BnB, Text) only count their first person, and only the
+     spots a crew this size is expected to fill count (expected): 6 people are not short for Lane 2. */
   function gaps(p, tl) {
-    const out = [];
+    const out = [], exp = expected(p, tl);
     tl.slots.filter((s) => !s.n).forEach((s) => {
       const list = [];
-      tl.segs[s.key].forEach((g) => { if (g.id) return; const last = list[list.length - 1]; if (last && last.e === g.s) last.e = g.e; else list.push({ s: g.s, e: g.e, r: g.r }); });
+      tl.segs[s.key].forEach((g) => {
+        if (g.id) return;
+        for (let m = g.s; m < g.e; m += 30) {
+          if (!exp(s.key, m)) continue;
+          const last = list[list.length - 1];
+          if (last && last.e === m) last.e = m + 30; else list.push({ s: m, e: m + 30, r: g.r });
+        }
+      });
       if (list.length) out.push({ pos: s.pos, list });
     });
     return out;
@@ -1164,7 +1195,10 @@
   }
   function coverageBox(p, tl, jump) {
     const g = gaps(p, tl);
-    if (!g.length) { const ok = el('p', { className: 'cov ok' }); ok.innerHTML = svg('check'); ok.append('Every spot has someone all day'); return ok; }
+    if (!g.length) { // a small crew leaves the last spots empty on purpose: say so, not "every spot"
+      const short = tl.slots.some((s) => !s.n && tl.segs[s.key].some((x) => !x.id));
+      const ok = el('p', { className: 'cov ok' }); ok.innerHTML = svg('check'); ok.append(short ? 'Every spot this crew can cover has someone all day' : 'Every spot has someone all day'); return ok;
+    }
     const box = el('div', { className: 'cov bad', role: 'status' }, el('b', { textContent: g.length === 1 ? '1 spot has nobody for part of the day' : g.length + ' spots have nobody for part of the day' }));
     // a key spot nobody working that day is trained for (nobody for shots): said first, so it is not lost among the other gaps
     const none = g.filter((x) => critical(x.pos[3]) && !crewOf(p).some((id) => level(person(id), x.pos[3]))).map((x) => x.pos[1]);
@@ -1312,7 +1346,7 @@
           const lines = wrap(g, names, 760);
           if (!dry) {
             g.fillStyle = INK; font(g, 46, 800); g.fillText(pos[1] + ':', 50, y + 44, 212);
-            g.fillStyle = names === 'OPEN' ? '#b23a1e' : names === 'Closed' ? GREY : DARK; font(g, 46, 700); lines.forEach((line, k) => g.fillText(line, 270, y + 44 + k * 56, 760));
+            g.fillStyle = names === 'OPEN' ? '#b23a1e' : names === 'Closed' || names === '\u2014' ? GREY : DARK; font(g, 46, 700); lines.forEach((line, k) => g.fillText(line, 270, y + 44 + k * 56, 760));
           }
           y += lines.length * 56 + 18;
         });
@@ -1687,7 +1721,8 @@
     const openText = (n) => n + (n === 1 ? ' spot' : ' spots') + ' open';
     const g = $('homeGrid');
     g.replaceChildren(
-      homeCard({ icon: 'cal', title: 'Tomorrow', sub: (nT ? shortDate(tm).replace(/^\w+, /, '') + ' · ' + nT + ' working' : shortDate(tm)), // one line, even with 24 working pillIcon: madeFor(tm) ? (gT ? 'board' : 'check') : 'plus', hot: !!gT,
+      homeCard({ icon: 'cal', title: 'Tomorrow', sub: (nT ? shortDate(tm).replace(/^\w+, /, '') + ' · ' + nT + ' working' : shortDate(tm)), // one line, even with 24 working
+        pillIcon: madeFor(tm) ? (gT ? 'board' : 'check') : 'plus', hot: !!gT,
         pill: madeFor(tm) ? (gT ? openText(gT) : 'Board ready') : nT ? 'Make the board' : 'Pick who works', onTap: () => { date = tm; view = null; go(gT ? 'board' : 'shift'); } }),
       homeCard({ icon: 'board', title: 'Board', sub: made ? dayWord(bd) + ' · ' + spans(fixPlan(state.plans[bd])).length + ' rotations' : 'No board yet', pillIcon: 'image', hot: !!gB,
         pill: made ? (gB ? openText(gB) : 'Save pictures') : 'Not made yet', onTap: () => { date = bd; view = null; go('board'); } }),
@@ -1745,8 +1780,10 @@
     const chips = el('div', { className: 'chips' }, ...people.map((x) => chip(nameOf(x.id), p.working.indexOf(x.id) >= 0, () => adjust((q) => toggle(q.working, x.id))))); // a made board is kept
     const every = crewOf(p).length === state.people.length;
     chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small ghosty'));
-    const sp0 = spans(p)[0], need = slots(p).filter((s) => openAt(p, s, sp0 ? sp0.s : S().shiftStart)).length, n = crewOf(p).length;
-    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : '')), copyBtn()));
+    // how many spots this crew covers (Luis asked: not every day has 20 people); the board fills them top to bottom
+    const sp0 = spans(p)[0], firsts = slots(p).filter((s) => !s.n && openAt(p, s, sp0 ? sp0.s : S().shiftStart)).length, n = crewOf(p).length;
+    const cover = !n ? '' : n < firsts ? ' · enough for ' + n + ' of ' + firsts + ' spots' : ' · enough for every spot';
+    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover), copyBtn()));
   }
   function renderTimes(p) {
     const box = $('times');
@@ -1817,7 +1854,8 @@
   function issuesAt(q, i) { // what is wrong when rotation i starts
     const tl = timeline(q), sp = tl.spans[i], r = q.rounds[i] || emptyRound(), out = [];
     if (!sp) return out;
-    tl.slots.filter((s) => !s.n).forEach((s) => { const g = tl.segs[s.key].find((x) => x.s === sp.s); if (g && !g.id) out.push({ k: 'empty|' + s.pos[0], text: s.pos[1] + ' would have nobody.' }); });
+    const exp = expected(q, tl);
+    tl.slots.filter((s) => !s.n).forEach((s) => { const g = tl.segs[s.key].find((x) => x.s === sp.s); if (g && !g.id && exp(s.key, sp.s)) out.push({ k: 'empty|' + s.pos[0], text: s.pos[1] + ' would have nobody.' }); });
     for (const key in r.assign) {
       const pos = posOf(key), id = r.assign[key];
       if (pos && person(id) && !level(person(id), pos[3])) out.push({ k: 'no|' + id + '|' + pos[0], no: true, id, text: nameOf(id) + ' is marked No for ' + pos[1] + '.' });
@@ -1976,7 +2014,8 @@
     box.append(spots);
     // her picks stay; the rest of this rotation is placed again (shown when she picked someone or a spot is open, until it is over)
     const nowM = date === dayFrom(0) ? nowMin() : -1;
-    if (sp.e > nowM && ((r.locks || []).length || tl.slots.some((sl) => tl.segs[sl.key].some((g) => g.r === i && g.s === sp.s && !g.id)))) {
+    const exp = expected(p, tl);
+    if (sp.e > nowM && ((r.locks || []).length || tl.slots.some((sl) => exp(sl.key, sp.s) && tl.segs[sl.key].some((g) => g.r === i && g.s === sp.s && !g.id)))) {
       const fr = el('button', { className: 'pic-btn fill-rest', type: 'button' });
       fr.innerHTML = svg('spark'); fr.append('Fill the rest automatically');
       fr.onclick = () => fillRest(i);

@@ -1280,17 +1280,18 @@
       if (rated.filter((x) => x.r >= 70).length >= 7) tag = 'All-rounder';
       else tag = GROUPS.map(([n, ks]) => [n, ks.reduce((t, k) => t + rating(per, k), 0) / ks.length]).sort((a, b) => b[1] - a[1])[0][0];
     }
+    if (per.role) tag = per.role; // a test day's stand manager or shift lead
     return { tag, rated, best, weak: rated.filter((x) => x.r < 55), usual: best.length ? 'Best at: ' + best.slice(0, 3).map((x) => x.n).join(', ') : 'No strong spot yet' };
   }
 
   /* ---------- test shift: made-up people (or a crew pasted on Luis's Developer page), nothing saved ---------- */
   function startTest(crew) {
     if (!stash) stash = { state, date, view };
-    if (crew) { // a test day: everyone Good on every spot, the times as pasted
+    if (crew) { // a test day: everyone Good on every spot (the stand manager and shift lead Best), the times as pasted
       state = norm({ settings: clone(stash.state.settings), config: clone(stash.state.config), plans: {}, people: crew.people.map((c, i) => {
         const sk = {};
-        SKILLS.forEach(([k]) => { sk[k] = 2; });
-        return { id: 'test' + i, name: c.name, sk, adj: {}, stats: {} };
+        SKILLS.forEach(([k]) => { sk[k] = c.role ? 3 : 2; });
+        return Object.assign({ id: 'test' + i, name: c.name, sk, adj: {}, stats: {} }, c.role ? { role: c.role } : {});
       }) });
       date = crew.date || dayFrom(1); view = null;
       const p = plan();
@@ -2542,7 +2543,8 @@
       return (h % 12 + (pm ? 12 : 0)) * 60 + m;
     };
     String(text || '').split(/\r?\n/).forEach((raw, i) => {
-      const line = raw.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim(), no = 'Line ' + (i + 1) + ': ';
+      let line = raw.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();
+      const no = 'Line ' + (i + 1) + ': ';
       if (!line) return;
       let m = line.match(/^(?:[a-z]+,? )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?$/i);
       const iso8 = line.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -2555,6 +2557,9 @@
         else out.date = mk();
         return;
       }
+      let role = '';
+      const rm = line.match(/[\s,(-]+(stand manager|store manager|manager|shift lead|lead)\)?$/i); // a role at the end: Best on every spot
+      if (rm) { role = /manager/i.test(rm[1]) ? 'Stand manager' : 'Shift lead'; line = line.slice(0, rm.index); }
       m = line.match(/^(.+?)[\s,:]+(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m?\.?)?\s*(?:-|to)\s*(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m?\.?)?$/i);
       if (!m) { out.bad.push(no + 'add the times, like 5:15 AM - 10:00 AM'); return; }
       const name = m[1].trim().slice(0, 40);
@@ -2566,7 +2571,7 @@
       const h = Math.round((b - a) / 15) / 4;
       if (h < 3 || h > 10) { out.bad.push(no + 'a shift is 3 to 10 hours'); return; }
       if (out.people.length >= 40) { out.bad.push(no + 'up to 40 people'); return; }
-      out.people.push({ name, s: a, h });
+      out.people.push({ name, s: a, h, role });
     });
     return out;
   }
@@ -2583,7 +2588,8 @@
       const c = parseCrew(box.value), d = c.date || dayFrom(1);
       if (c.people.length) {
         const from = Math.min(...c.people.map((x) => x.s)), to = Math.max(...c.people.map((x) => x.s + x.h * 60));
-        info.textContent = c.people.length + (c.people.length === 1 ? ' person' : ' people') + ' \u00b7 ' + longDate(d) + ' \u00b7 ' + clock(from) + ' to ' + clock(to);
+        info.textContent = c.people.length + (c.people.length === 1 ? ' person' : ' people') + ' \u00b7 ' + longDate(d) + ' \u00b7 ' + clock(from) + ' to ' + clock(to) +
+          c.people.filter((x) => x.role).map((x) => ' \u00b7 ' + x.role + ': ' + x.name).join('');
       } else info.textContent = 'One person a line with their times. A line like "Mon Dec 14" sets the day; without one it is tomorrow.';
       bad.textContent = c.bad.slice(0, 4).join('\n') + (c.bad.length > 4 ? '\n\u2026and ' + (c.bad.length - 4) + ' more' : '');
       bad.hidden = !c.bad.length;
@@ -2596,10 +2602,10 @@
       if (!c.people.length) return;
       if (dev && dev.changes.length) { say('Save or discard your changes first.'); return; }
       startTest(c);
-      say('Test day: ' + c.people.length + ' people, everyone Good on every spot. Nothing is saved.', 4500);
+      say('Test day: ' + c.people.length + ' people' + (c.people.some((x) => x.role) ? '' : ', everyone Good on every spot') + '. Nothing is saved.', 4500);
     };
     paint();
-    return [el('p', { className: 'note', textContent: 'Opens as a test shift: everyone is Good on every spot, nothing is saved, and the lead never sees it. The list stays on this phone only.' }),
+    return [el('p', { className: 'note', textContent: 'Opens as a test shift: everyone is Good on every spot (an all-rounder), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead" to make that person Best on every spot. The list stays on this phone only.' }),
       box, info, bad, el('div', { className: 'row' }, start, clear)];
   }
   function devHist() {

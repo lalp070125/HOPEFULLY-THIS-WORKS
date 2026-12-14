@@ -1,4 +1,5 @@
 [
+  { "v": 129, "title": "Manager and lead on a test day", "text": "On the Developer page's test day, end a line with stand manager or shift lead: that person is Best on every spot and shows that role on the Team page; everyone else stays an all-rounder." },
   { "v": 128, "title": "DR is the drink runner", "text": "Team cards, Settings and the after-shift questions now say Drink runner; the board and pictures still say DR, and the boards are the same." },
   { "v": 127, "title": "Test day on the Developer page", "text": "Paste a real crew with their times on the Developer page and open it as a test shift, so you can check a real day without changing her board." },
   { "v": 126, "title": "Calmer empty spots", "text": "On the Board page, an empty spot that nobody in yet could take is now grey instead of red, so red only means a spot that needs someone." },

@@ -444,9 +444,7 @@ html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
 }
 
 /* a person's usual times on their Team card */
-.ptimes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.ptimes label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; color: var(--mute); }
-.ptimes select { width: 100%; padding: 9px 10px; border-radius: 12px; }
+.trow.ptimes { margin-top: 10px; border-top: 1px solid var(--line); border-bottom: 0; padding-top: 10px; }
 
 /* Ask Luis: the lead's button (top right of every page) and its sheet */
 .ask-btn { flex: none; width: 44px; height: 44px; margin-left: auto; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: #f5f5f7; padding: 0; }
@@ -484,7 +482,13 @@ html[data-nav="back"] .view.nav-in { animation-name: nav-fade-l; }
 .tp-star { padding: 8px 14px; border-radius: 999px; font-size: 15px; font-weight: 600; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); }
 .tp-star.on { background: rgba(255,214,10,0.16); border-color: rgba(255,214,10,0.45); color: #ffd60a; }
 .tp .au-lbl { margin: 20px 2px 8px; }
-.tp .chip.fav { border-color: rgba(255,214,10,0.4); }
+.tp-pair { display: inline-flex; }
+.tp-pair .chip { border-radius: 999px 0 0 999px; padding-right: 10px; }
+.tp-st { min-width: 44px; padding: 0 12px 0 8px; border-radius: 0 999px 999px 0; font-size: 18px; line-height: 1; background: rgba(255,255,255,0.1); border-left: 1px solid rgba(255,255,255,0.12); color: var(--mute); }
+.tp-st.on { color: #ffd60a; background: rgba(255,214,10,0.14); }
+.tp-grid { margin: 8px 2px 0; }
+.tp-clr { margin-top: 12px; }
+.ol-other { padding: 7px 10px; border-radius: 999px; font-size: 16px; font-weight: 600; background: rgba(255,255,255,0.1); }
 @keyframes tp-fade { from { opacity: 0; } }
 @keyframes tp-up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .tp, .tp-sheet { animation: none; } }

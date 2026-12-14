@@ -49,7 +49,7 @@
   const clock = (m) => ((Math.floor(m / 60) + 11) % 12 + 1) + ':' + pad(m % 60) + (m % 1440 < 720 ? ' AM' : ' PM');
   const hour = (m) => ((Math.floor(m / 60) + 11) % 12 + 1) + (m % 60 ? ':' + pad(m % 60) : '');
   const range = (sp) => hour(sp.s) + '–' + hour(sp.e);
-  const half = (h) => Math.floor(h) + (h % 1 ? '½' : '');
+  const half = (h) => Math.floor(h) + ({ 0.25: '¼', 0.5: '½', 0.75: '¾' }[h % 1] || ''); // 7¾
   const hrsText = (h) => half(h) + (h === 1 ? ' hour' : ' hours');
   const longDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -120,7 +120,7 @@
     s.people = Array.isArray(s.people) ? s.people : [];
     s.plans = s.plans && typeof s.plans === 'object' ? s.plans : {};
     s.settings = Object.assign({}, DEFAULTS, s.settings || {});
-    const okTime = (t) => Array.isArray(t) && t[0] >= 240 && t[0] <= 1260 && t[0] % 30 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 2 % 1 === 0;
+    const okTime = (t) => Array.isArray(t) && t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 4 % 1 === 0;
     s.settings.recentTimes = (Array.isArray(s.settings.recentTimes) ? s.settings.recentTimes : []).filter(okTime).slice(0, 6); // the time picker's Recent row
     s.settings.favTimes = (Array.isArray(s.settings.favTimes) ? s.settings.favTimes : []).filter(okTime).slice(0, 12); // and its Favorites
     s.settings.lunchOk = Object.assign({}, DEFAULTS.lunchOk, s.settings.lunchOk || {});
@@ -323,13 +323,16 @@
   const peek = () => fixPlan(state.plans[date] || blank());
   const modeOf = (p) => p.mode || S().mode;
   const crewOf = (p) => p.working.filter(person);
-  /* when someone comes in and for how long: that day's time, else their usual time, else the day's "everyone", else the shift */
+  /* when someone comes in and for how long: that day's time, else their usual time, else the day's "everyone", else the shift.
+     Times can be any quarter hour (rs, re, rh: what she picked, shown everywhere); the board plans in half hours, so s, e and h
+     are inside them: in at 6:15 is on the board from 6:30, out at 2:15 until 2:00. Half-hour times are the same either way. */
   function timeFor(p, id, per, st) {
     const t = (p.times && p.times[id]) || {};
     per = per || {};
-    const s = t.s != null ? t.s : per.start != null ? per.start : p.start != null ? p.start : st.shiftStart;
-    const h = t.h || per.hrs || st.shiftHours;
-    return { s, h, e: s + h * 60 };
+    const rs = t.s != null ? t.s : per.start != null ? per.start : p.start != null ? p.start : st.shiftStart;
+    const rh = t.h || per.hrs || st.shiftHours, re = rs + rh * 60;
+    const s = Math.ceil(rs / 30) * 30, e = Math.max(s, Math.floor(re / 30) * 30);
+    return { s, h: (e - s) / 60, e, rs, rh, re };
   }
   const timeOf = (p, id) => timeFor(p, id, person(id), S());
   /* a board that is made keeps its times when the shift hours or someone's usual times change later */
@@ -340,9 +343,10 @@
       const t = (p.times = p.times || {})[id] || {};
       if (t.s != null && t.h) return;
       const x = timeFor(p, id, per, st);
-      p.times[id] = Object.assign({}, t, { s: x.s, h: x.h });
+      p.times[id] = Object.assign({}, t, { s: x.rs, h: x.rh });
     });
   }
+  const firstIn = (p) => Math.min(...crewOf(p).map((id) => timeOf(p, id).rs));
   const here = (p, id, t) => { const x = timeOf(p, id); return x.s <= t && t < x.e; };
   function spans(p) {
     const crew = crewOf(p);
@@ -387,7 +391,7 @@
   /* lunch: over 5 hours gets 30 minutes (Developer page rules), starting 2 h after they come in at the earliest and before the 5th hour ends */
   function lunchWindow(p, id) {
     const T = timeOf(p, id), out = [];
-    if (T.h <= CFG.lunchOver) return out;
+    if (T.rh <= CFG.lunchOver) return out; // over 5 hours as she set it; the times are on the board's half hours
     for (let t = T.s + S().lunchEarliest; t <= Math.min(T.s + S().lunchLatest, T.e - CFG.lunchMin); t += 30) out.push(t);
     return out;
   }
@@ -761,10 +765,10 @@
     new Set(crewOf(before).concat(crewOf(after))).forEach((id) => {
       const b = Tb(id), a = Ta(id);
       if (b && !a) out.who.push(nameOf(id) + ' is not coming');
-      else if (!b && a) out.who.push(nameOf(id) + ' added, ' + fromTo(a.s, a.e));
-      else if (a.s !== b.s && a.e !== b.e) out.who.push(nameOf(id) + ' now ' + fromTo(a.s, a.e) + ' (was ' + fromTo(b.s, b.e) + ')');
-      else if (a.s !== b.s) out.who.push(nameOf(id) + (a.s > b.s ? ' comes in late, at ' : ' comes in at ') + clock(a.s) + ' (was ' + clock(b.s) + ')');
-      else if (a.e !== b.e) out.who.push(nameOf(id) + (a.e < b.e ? ' leaves early, at ' : ' leaves at ') + clock(a.e) + ' (was ' + clock(b.e) + ')');
+      else if (!b && a) out.who.push(nameOf(id) + ' added, ' + fromTo(a.rs, a.re));
+      else if (a.rs !== b.rs && a.re !== b.re) out.who.push(nameOf(id) + ' now ' + fromTo(a.rs, a.re) + ' (was ' + fromTo(b.rs, b.re) + ')');
+      else if (a.rs !== b.rs) out.who.push(nameOf(id) + (a.rs > b.rs ? ' comes in late, at ' : ' comes in at ') + clock(a.rs) + ' (was ' + clock(b.rs) + ')');
+      else if (a.re !== b.re) out.who.push(nameOf(id) + (a.re < b.re ? ' leaves early, at ' : ' leaves at ') + clock(a.re) + ' (was ' + clock(b.re) + ')');
     });
     const at = (tl, pos, t) => tl.slots.filter((s) => s.pos === pos).map((s) => (tl.segs[s.key].find((g) => g.s <= t && t < g.e) || {}).id).filter(Boolean);
     const all = ta.spans.concat(tb.spans), t0 = Math.min(...all.map((x) => x.s)), t1 = Math.max(...all.map((x) => x.e));
@@ -888,7 +892,7 @@
   const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
   /* "Ana* (in at 7, then Lane 1 at 9:30)" */
   const extraName = (tl, sp, id, x, starred) => {
-    const more = (x && x.from ? ['from ' + hour(x.from)] : tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].s)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
+    const more = (x && x.from ? ['from ' + hour(x.from)] : tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].rs)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
     return nameOf(id) + (starred && starred.has(id) ? '*' : '') + (more.length ? ' (' + more.join(', ') + ')' : '');
   };
   function problems(p, tl, i) {
@@ -955,15 +959,15 @@
     if (!ol) return;
     const p = peek(), day = dayWord(date), kids = [], now = nowHalf(), ids = ol.ids || [];
     $('olTitle').textContent = 'Out or late \u00b7 ' + day;
-    const crew = crewOf(p).slice().sort((a, b) => timeOf(p, a).s - timeOf(p, b).s || nameOf(a).localeCompare(nameOf(b)));
+    const crew = crewOf(p).slice().sort((a, b) => timeOf(p, a).rs - timeOf(p, b).rs || nameOf(a).localeCompare(nameOf(b)));
     // several at once (a slow day: five sent home together): one change, one card, one Undo
     kids.push(el('p', { className: 'au-lbl', textContent: 'Who? Pick one or more' }),
-      el('div', { className: 'chips' }, ...crew.map((id) => { const T = timeOf(p, id); return chip(nameOf(id) + ' \u00b7 ' + hour(T.s) + '\u2013' + hour(T.e), ids.indexOf(id) >= 0, () => { const x = ids.indexOf(id) >= 0 ? ids.filter((y) => y !== id) : ids.concat([id]); ol = { ids: x, kind: ol.kind === 'add' ? null : ol.kind }; renderOl(); }); })));
+      el('div', { className: 'chips' }, ...crew.map((id) => { const T = timeOf(p, id); return chip(nameOf(id) + ' \u00b7 ' + hour(T.rs) + '\u2013' + hour(T.re), ids.indexOf(id) >= 0, () => { const x = ids.indexOf(id) >= 0 ? ids.filter((y) => y !== id) : ids.concat([id]); ol = { ids: x, kind: ol.kind === 'add' ? null : ol.kind }; renderOl(); }); })));
     let note = 'Pick who it is.';
     if (ids.length) {
       const Ts = ids.map((id) => timeOf(p, id)), many = ids.length > 1, who = whoText(ids), T = Ts[0];
-      const s0 = Math.max(...Ts.map((x) => x.s)), e0 = Math.min(...Ts.map((x) => x.e)); // times that work for everyone picked
-      kids.push(el('p', { className: 'au-lbl', textContent: many ? ids.length + ' people \u00b7 ' + who : who + ' \u00b7 ' + fromTo(T.s, T.e) }),
+      const s0 = Math.max(...Ts.map((x) => x.rs)), e0 = Math.min(...Ts.map((x) => x.re)); // times that work for everyone picked
+      kids.push(el('p', { className: 'au-lbl', textContent: many ? ids.length + ' people \u00b7 ' + who : who + ' \u00b7 ' + fromTo(T.rs, T.re) }),
         el('div', { className: 'ol-opts' }, ...[['out', 'Not coming'], ['late', 'Coming in later'], ['early', 'Leaving early']].map(([k, label]) => {
           const b = el('button', { className: 'ol-opt', type: 'button', textContent: label });
           b.setAttribute('aria-pressed', String(ol.kind === k));
@@ -971,25 +975,33 @@
           return b;
         })));
       if (ol.kind === 'late' || ol.kind === 'early') {
-        const ts = [];
-        // today: only from the half hour it is now (someone sent home sick at 10:15 leaves at 10:00 on the board, or later)
-        if (ol.kind === 'late') for (let t = Math.max(s0 + 30, now); t <= e0 - 60; t += 30) ts.push(t); else for (let t = Math.max(s0 + 30, now); t <= e0 - 30; t += 30) ts.push(t);
-        if (ol.t != null && ts.indexOf(ol.t) < 0) ol.t = null;
+        // any quarter hour (today: from the half hour it is now; someone sent home sick at 10:15 can leave at 10:00 or later);
+        // the half hours are chips, every quarter hour is in "Other time"
+        const qs = [], lo = Math.max(Math.ceil((s0 + 15) / 15) * 15, now), hi = ol.kind === 'late' ? e0 - 60 : e0 - 15;
+        const onBoard = (a, b) => Math.floor(b / 30) * 30 - Math.ceil(a / 30) * 30; // minutes the board can use (it plans in half hours)
+        for (let t = lo; t <= hi; t += 15) if (ol.kind === 'late' ? onBoard(t, e0) >= 60 : onBoard(s0, t) >= 30) qs.push(t);
+        const ts = qs.filter((t) => t % 30 === 0);
+        if (ol.t != null && qs.indexOf(ol.t) < 0) ol.t = null;
+        const other = el('select', { className: 'ol-other' });
+        other.setAttribute('aria-label', 'Other time');
+        other.append(el('option', { value: '', textContent: 'Other time\u2026' }), ...qs.map((t) => el('option', { value: t, textContent: clock(t) })));
+        other.value = ol.t != null && ts.indexOf(ol.t) < 0 ? String(ol.t) : '';
+        other.onchange = () => { if (other.value !== '') { ol.t = Number(other.value); renderOl(); } };
         kids.push(el('p', { className: 'au-lbl', textContent: ol.kind === 'late' ? 'Comes in at' : 'Leaves at' }),
-          ts.length ? el('div', { className: 'chips' }, ...ts.map((t) => chip((t === now ? 'Now, ' : '') + clock(t), ol.t === t, () => { ol.t = t; renderOl(); }, 'small')))
+          qs.length ? el('div', { className: 'chips' }, ...ts.map((t) => chip((t === now ? 'Now, ' : '') + clock(t), ol.t === t, () => { ol.t = t; renderOl(); }, 'small')), other)
             : el('p', { className: 'note', textContent: many ? 'Their times are too different to change together: pick them one at a time.' : 'The shift is too short to change.' }));
       }
       const hrs = (s, e) => ' (' + half((e - s) / 60) + ' h' + ((e - s) / 60 > CFG.lunchOver ? '' : ', no lunch') + ')';
       note = !ol.kind ? 'What happened?'
         : ol.kind === 'out' ? 'Takes ' + who + ' off the board. Their spots go to someone free and trained; everyone else stays where they are.'
           : ol.t == null ? 'Pick the time.'
-            : ol.kind === 'late' ? who + (many ? ' come in at ' : ' comes in at ') + clock(ol.t) + (many ? '.' : ' and still leaves at ' + clock(T.e) + hrs(ol.t, T.e) + '.') + ' Until then their spots go to someone else; everyone else stays.'
-              : who + (many ? ' leave at ' : ' leaves at ') + clock(ol.t) + (many ? '.' : ' instead of ' + clock(T.e) + hrs(T.s, ol.t) + '.') + ' After that their spots go to someone else; everyone else stays.';
+            : ol.kind === 'late' ? who + (many ? ' come in at ' : ' comes in at ') + clock(ol.t) + (many ? '.' : ' and still leaves at ' + clock(T.re) + hrs(ol.t, T.re) + '.') + ' Until then their spots go to someone else; everyone else stays.'
+              : who + (many ? ' leave at ' : ' leaves at ') + clock(ol.t) + (many ? '.' : ' instead of ' + clock(T.re) + hrs(T.rs, ol.t) + '.') + ' After that their spots go to someone else; everyone else stays.';
     }
     const others = state.people.filter((x) => p.working.indexOf(x.id) < 0).sort(byName);
     if (others.length) {
       kids.push(el('p', { className: 'au-lbl', textContent: 'Someone extra coming in?' }),
-        el('div', { className: 'chips' }, ...others.map((x) => chip(nameOf(x.id), ol.add === x.id, () => { const T = timeFor(p, x.id, x, S()); ol = { ids: [], add: x.id, kind: 'add', s: T.s, h: T.h }; renderOl(); }, 'small'))));
+        el('div', { className: 'chips' }, ...others.map((x) => chip(nameOf(x.id), ol.add === x.id, () => { const T = timeFor(p, x.id, x, S()); ol = { ids: [], add: x.id, kind: 'add', s: T.rs, h: T.rh }; renderOl(); }, 'small'))));
       if (ol.kind === 'add') {
         const name = nameOf(ol.add);
         kids.push(el('div', { className: 'trow tp-row ol-time' }, el('span', { textContent: name + ' comes in' }),
@@ -1011,8 +1023,8 @@
       o.ids.forEach((id) => {
         const T = timeOf(q, id);
         if (o.kind === 'out') q.working = q.working.filter((x) => x !== id);
-        else if (o.kind === 'late') q.times[id] = Object.assign({}, q.times[id], { s: o.t, h: (T.e - o.t) / 60 });
-        else q.times[id] = Object.assign({}, q.times[id], { s: T.s, h: (o.t - T.s) / 60 });
+        else if (o.kind === 'late') q.times[id] = Object.assign({}, q.times[id], { s: o.t, h: (T.re - o.t) / 60 });
+        else q.times[id] = Object.assign({}, q.times[id], { s: T.rs, h: (o.t - T.rs) / 60 });
       });
     });
     if (page !== 'board') go('board');
@@ -1050,7 +1062,7 @@
     crew.forEach((id) => { T[id] = timeOf(p, id); });
     const overlap = (id, s, e) => { let n = 0; for (let m = s; m < e; m += 30) if (crew.some((o) => o !== id && T[o].s <= m && m < T[o].e)) n += 30; return n; };
     return crew.filter((id) => overlap(id, T[id].s, T[id].e) < 60).map((id) => {
-      const s2 = T[id].s >= 720 ? T[id].s - 720 : T[id].s + 720, ok = s2 >= 240 && s2 + T[id].h * 60 <= 1500 && overlap(id, s2, s2 + T[id].h * 60) >= 60;
+      const s2 = T[id].rs >= 720 ? T[id].rs - 720 : T[id].rs + 720, ok = s2 >= 240 && s2 + T[id].rh * 60 <= 1500 && overlap(id, Math.ceil(s2 / 30) * 30, s2 + T[id].rh * 60) >= 60;
       return { id, T: T[id], fix: ok ? s2 : null };
     });
   }
@@ -1059,10 +1071,10 @@
     if (!odd.length) return null;
     const box = el('div', { className: 'cov bad', role: 'status' }, el('b', { textContent: odd.length === 1 ? 'Check ' + nameOf(odd[0].id) + '\u2019s time' : 'Check these times' }));
     odd.forEach((x) => {
-      const row = el('div', { className: 'cov-row' }, el('p', { className: 'cov-tip', textContent: nameOf(x.id) + ': ' + fromTo(x.T.s, x.T.e) + '. Nobody else is working then' + (x.fix != null ? '. Did you mean ' + fromTo(x.fix, x.fix + x.T.h * 60) + '?' : '.') }));
+      const row = el('div', { className: 'cov-row' }, el('p', { className: 'cov-tip', textContent: nameOf(x.id) + ': ' + fromTo(x.T.rs, x.T.re) + '. Nobody else is working then' + (x.fix != null ? '. Did you mean ' + fromTo(x.fix, x.fix + x.T.rh * 60) + '?' : '.') }));
       if (x.fix != null) {
-        const b = el('button', { className: 'mini cov-mv', type: 'button', textContent: 'Make it ' + fromTo(x.fix, x.fix + x.T.h * 60) });
-        b.onclick = () => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s: x.fix, h: x.T.h }); }, nameOf(x.id) + ' now ' + fromTo(x.fix, x.fix + x.T.h * 60));
+        const b = el('button', { className: 'mini cov-mv', type: 'button', textContent: 'Make it ' + fromTo(x.fix, x.fix + x.T.rh * 60) });
+        b.onclick = () => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s: x.fix, h: x.T.rh }); }, nameOf(x.id) + ' now ' + fromTo(x.fix, x.fix + x.T.rh * 60));
         row.append(b);
       }
       box.append(row);
@@ -1344,8 +1356,8 @@
     return { T, first: cap(steps.length ? steps[0].what : 'help where needed'), then: steps.slice(1).map((m) => hour(m.t) + ': ' + m.what), lunch };
   }
   function drawArrivals(p, tl) {
-    const days = crewOf(p).map((id) => Object.assign({ id }, dayOf(p, tl, id))).sort((a, b) => a.T.s - b.T.s || nameOf(a.id).localeCompare(nameOf(b.id)));
-    const times = [...new Set(days.map((d) => d.T.s))];
+    const days = crewOf(p).map((id) => Object.assign({ id }, dayOf(p, tl, id))).sort((a, b) => a.T.rs - b.T.rs || nameOf(a.id).localeCompare(nameOf(b.id)));
+    const times = [...new Set(days.map((d) => d.T.rs))];
     return canvasFor((g, dry) => {
       const W = 1080;
       if (!dry) {
@@ -1358,11 +1370,11 @@
       times.forEach((t) => {
         y += 90;
         if (!dry) { g.fillStyle = INK; font(g, 48, 800); g.fillText('In at ' + clock(t), 50, y - 18); g.fillRect(50, y, 980, 5); }
-        days.filter((d) => d.T.s === t).forEach((d) => {
+        days.filter((d) => d.T.rs === t).forEach((d) => {
           y += 58;
           if (!dry) { g.fillStyle = DARK; font(g, 46, 800); g.fillText(nameOf(d.id), 50, y, 430); g.fillStyle = INK; g.fillText(d.first, 500, y, 530); }
           font(g, 32, 500);
-          const parts = d.then.concat(d.lunch ? ['lunch ' + hour(d.lunch.t)] : [], ['out at ' + hour(d.T.e)]);
+          const parts = d.then.concat(d.lunch ? ['lunch ' + hour(d.lunch.t)] : [], ['out at ' + hour(d.T.re)]);
           const lines = [];
           let cur = '';
           parts.forEach((part) => { const next = cur ? cur + '  ·  ' + part : part; if (cur && g.measureText(next).width > 980) { lines.push(cur); cur = part; } else cur = next; });
@@ -1499,17 +1511,19 @@
 
   function chip(text, on, fn, cls) { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: text }); b.setAttribute('aria-pressed', String(!!on)); b.onclick = fn; return b; }
   function toggle(list, v) { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); }
-  /* ---------- time picker (Luis asked): one sheet with From / To, Recent and Favorites ----------
-     Used for the shift's hours (Settings) and each person's time on the Tomorrow page and Copy a past day.
-     Half hours, 3 to 10 hours long (what the board works in). Recent (the last 6 picked) and Favorites
-     (starred) are [start minute, hours] in settings, so both phones see the same ones. */
-  const span = (s, h) => clock(s) + ' \u2013 ' + clock(s + h * 60);
+  /* ---------- time picker (Luis asked): one sheet for every shift time ----------
+     Used for the shift's hours (Settings), each person's usual time (Team card, Developer), each person and "Everyone" on the
+     Tomorrow page, an extra person (Out or late) and Copy a past day. From and To are free, any quarter hour, 3 to 10 hours.
+     Quick picks (the last ones picked, the team's usual times, the shift's hours) and Favorites are one tap; any of them, or the
+     time picked above, can be starred. Kept in settings as [start minute, hours], so both phones see the same ones. */
+  const span = (s, h) => clock(s) + ' – ' + clock(s + h * 60);
   const sameTime = (a, b) => a[0] === b[0] && a[1] === b[1];
-  let tp = null; // the open picker: { title, s, h, apply }
-  function timeButton(s, h, label, title, apply) {
+  const okPick = (t) => t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 4 % 1 === 0;
+  let tp = null; // the open picker: { title, s, h, apply, clear: { label, fn, on } }
+  function timeButton(s, h, label, title, apply, clear) {
     const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
     b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
-    b.onclick = () => { tp = { title, s, h, apply }; renderPicker(); $('tp').hidden = false; };
+    b.onclick = () => { tp = { title, s, h, apply, clear }; renderPicker(); $('tp').hidden = false; };
     return b;
   }
   function closePicker() { $('tp').hidden = true; tp = null; }
@@ -1520,56 +1534,75 @@
     closePicker();
     apply(s, h);
   }
+  function starTime(t) { // star or unstar a time (up to 12, in time order)
+    const st = S(), on = st.favTimes.some((x) => sameTime(x, t));
+    if (!on && st.favTimes.length >= 12) { say('12 favorites is the most. Unstar one first.'); return; }
+    st.favTimes = on ? st.favTimes.filter((x) => !sameTime(x, t)) : st.favTimes.concat([t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    save(); renderPicker();
+  }
+  /* the team's usual times: what people worked most on boards of the last 4 weeks, then the shift's hours */
+  function usualTimes() {
+    const n = new Map(), from = addDays(dayFrom(0), -28);
+    Object.keys(state.plans).filter((d) => d >= from).forEach((d) => {
+      const p = fixPlan(state.plans[d]);
+      crewOf(p).forEach((id) => { const T = timeOf(p, id), k = T.rs + '|' + T.rh; n.set(k, (n.get(k) || 0) + 1); });
+    });
+    const st = S(), out = [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k.split('|').map(Number));
+    return out.concat([[st.shiftStart, st.shiftHours]]).filter(okPick);
+  }
   function renderPicker() {
     if (!tp) return;
-    const st = S(), cur = [tp.s, tp.h], fav = st.favTimes.some((x) => sameTime(x, cur));
+    const st = S(), cur = [tp.s, tp.h], isFav = (t) => st.favTimes.some((x) => sameTime(x, t)), fav = isFav(cur);
     $('tpTitle').textContent = tp.title;
     const from = el('select');
     from.setAttribute('aria-label', 'From');
-    for (let m = 240; m <= 1260; m += 30) from.append(el('option', { value: m, textContent: clock(m) }));
+    for (let m = 240; m <= 1260; m += 15) from.append(el('option', { value: m, textContent: clock(m) }));
     from.value = String(tp.s);
     from.onchange = () => { tp.s = Number(from.value); renderPicker(); }; // the length stays, so To moves with it
     const to = el('select');
     to.setAttribute('aria-label', 'To');
-    for (let n = 3; n <= 10; n += 0.5) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
+    for (let n = 3; n <= 10; n += 0.25) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
     to.value = String(tp.h);
     to.onchange = () => { tp.h = Number(to.value); renderPicker(); };
-    const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '\u2605 Favorite' : '\u2606 Add to favorites' });
+    const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '★ Favorite' : '☆ Add to favorites' });
     star.setAttribute('aria-pressed', String(fav));
-    star.onclick = () => {
-      st.favTimes = fav ? st.favTimes.filter((x) => !sameTime(x, cur)) : st.favTimes.concat([cur]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 12);
-      save(); renderPicker();
+    star.onclick = () => starTime(cur);
+    // one time: tap it to use it, tap its star to keep it (or take it off) Favorites
+    const pick = (t) => {
+      const on = isFav(t), b = el('button', { className: 'chip', type: 'button', textContent: span(t[0], t[1]) });
+      b.setAttribute('aria-pressed', String(sameTime(t, cur)));
+      b.onclick = () => useTime(t[0], t[1]);
+      const sb = el('button', { className: 'tp-st' + (on ? ' on' : ''), type: 'button', textContent: on ? '★' : '☆' });
+      sb.setAttribute('aria-label', (on ? 'Take ' : 'Add ') + span(t[0], t[1]) + (on ? ' off favorites' : ' to favorites'));
+      sb.onclick = () => starTime(t);
+      return el('span', { className: 'tp-pair' }, b, sb);
     };
-    const pick = (t, cls) => { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: (cls ? '\u2605 ' : '') + span(t[0], t[1]) }); b.setAttribute('aria-pressed', String(sameTime(t, cur))); b.onclick = () => useTime(t[0], t[1]); return b; };
-    const recent = st.recentTimes.filter((x) => !st.favTimes.some((f) => sameTime(f, x)));
-    $('tpBody').replaceChildren(
-      el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
-      el('div', { className: 'tp-len' }, el('span', { textContent: half(tp.h) + ' hours' }), star),
-      el('p', { className: 'au-lbl' }, 'Recent'),
-      recent.length ? el('div', { className: 'chips' }, ...recent.map((t) => pick(t))) : el('p', { className: 'note', textContent: 'Times you pick show up here.' }),
-      el('p', { className: 'au-lbl' }, 'Favorites'),
-      st.favTimes.length ? el('div', { className: 'chips' }, ...st.favTimes.map((t) => pick(t, 'fav'))) : el('p', { className: 'note', textContent: 'Tap \u2606 Add to favorites to keep a time here for one tap.' }));
+    const quick = [];
+    st.recentTimes.concat(usualTimes()).forEach((t) => { if (!isFav(t) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
+    const e = tp.s + tp.h * 60, off = tp.s % 30 || e % 30; // the board plans in half hours
+    const kids = [el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
+      el('div', { className: 'tp-len' }, el('span', { textContent: half(tp.h) + ' hours' }), star)];
+    if (off) kids.push(el('p', { className: 'note small tp-grid', textContent: 'On the board ' + fromTo(Math.ceil(tp.s / 30) * 30, Math.floor(e / 30) * 30) + ': it plans in half hours.' }));
+    if (tp.clear) {
+      const c = el('button', { className: 'chip tp-clear', type: 'button', textContent: tp.clear.label });
+      c.setAttribute('aria-pressed', String(!!tp.clear.on));
+      c.onclick = () => { const fn = tp.clear.fn; closePicker(); fn(); };
+      kids.push(el('div', { className: 'chips tp-clr' }, c));
+    }
+    kids.push(el('p', { className: 'au-lbl' }, 'Favorites'),
+      st.favTimes.length ? el('div', { className: 'chips' }, ...st.favTimes.map(pick)) : el('p', { className: 'note', textContent: 'Tap ☆ on any time to keep it here.' }),
+      el('p', { className: 'au-lbl' }, 'Quick picks'),
+      quick.length ? el('div', { className: 'chips' }, ...quick.map(pick)) : el('p', { className: 'note', textContent: 'Times you pick show up here.' }));
+    $('tpBody').replaceChildren(...kids);
   }
 
-  /* a person's usual times (blank = the shift's): used for any day where nobody set their time yet */
-  function usualStartSelect(per, st, fn) {
-    const s = el('select');
-    s.setAttribute('aria-label', per.name + ' usually comes in');
-    s.append(el('option', { value: '', textContent: 'Shift start (' + clock(st.shiftStart) + ')' }));
-    for (let m = 240; m <= 1260; m += 30) s.append(el('option', { value: m, textContent: clock(m) }));
-    s.value = per.start != null ? String(per.start) : '';
-    s.onchange = () => { if (s.value === '') delete per.start; else per.start = Number(s.value); fn(); };
-    return s;
+  /* a person's usual time (none = the shift's hours): used for any day where nobody set their time yet */
+  function usualButton(per, st, fn) {
+    const own = per.start != null || !!per.hrs, s = per.start != null ? per.start : st.shiftStart, h = per.hrs || st.shiftHours;
+    return timeButton(s, h, per.name + ' usually works', per.name + ' usually works', (s2, h2) => { per.start = s2; per.hrs = h2; fn(); },
+      { label: 'The shift’s hours, ' + span(st.shiftStart, st.shiftHours), on: !own, fn: () => { delete per.start; delete per.hrs; fn(); } });
   }
-  function usualHoursSelect(per, st, fn) {
-    const s = el('select');
-    s.setAttribute('aria-label', per.name + ' usually works');
-    s.append(el('option', { value: '', textContent: 'Shift length (' + half(st.shiftHours) + ' h)' }));
-    for (let n = 3; n <= 10; n += 0.5) s.append(el('option', { value: n, textContent: half(n) + ' h' }));
-    s.value = per.hrs ? String(per.hrs) : '';
-    s.onchange = () => { if (s.value === '') delete per.hrs; else per.hrs = Number(s.value); fn(); };
-    return s;
-  }
+  const usualNote = (per) => (per.start != null || per.hrs ? 'Their own' : 'The shift’s hours');
   const changed = () => { refill(); save(); renderShift(); };
 
   /* ---------- home: four big cards, a wide card for right now, a small strip ---------- */
@@ -1603,11 +1636,11 @@
         const next = tl.lunches.find((b) => b.t + CFG.lunchMin > m), working = crewOf(p).filter((id) => here(p, id, m)).length;
         title = 'Now · ' + range(sps[i]); sub = 'This rotation ends at ' + clock(sps[i].e); live = true; day = t;
         stats = [[next && next.t <= m ? 'Lunch now' : 'Next lunch', next ? nameOf(next.id) + ' ' + hour(next.t) : 'None left'], ['Up next', sps[i + 1] ? range(sps[i + 1]) : 'Last one'], ['Here now', String(working)]];
-      } else if (sps.length && m < sps[0].s) { title = 'Today'; sub = 'First in at ' + clock(sps[0].s); stats = summary(p, tl); day = t; }
+      } else if (sps.length && m < sps[0].s) { title = 'Today'; sub = 'First in at ' + clock(firstIn(p)); stats = summary(p, tl); day = t; }
     }
     if (!title) {
       const tm = dayFrom(1);
-      if (madeFor(tm)) { const p = fixPlan(state.plans[tm]), tl = timeline(p); title = 'Tomorrow'; sub = 'First in at ' + clock(tl.spans[0].s); stats = summary(p, tl); day = tm; }
+      if (madeFor(tm)) { const p = fixPlan(state.plans[tm]), tl = timeline(p); title = 'Tomorrow'; sub = 'First in at ' + clock(firstIn(p)); stats = summary(p, tl); day = tm; }
       else { title = 'No board yet'; sub = 'Tap Tomorrow to pick who works'; }
     }
     hit.setAttribute('aria-label', title + ', ' + sub);
@@ -1717,17 +1750,17 @@
   }
   function renderTimes(p) {
     const box = $('times');
-    const crew = crewOf(p).map(person).sort((a, b) => timeOf(p, a.id).s - timeOf(p, b.id).s || a.name.localeCompare(b.name));
+    const crew = crewOf(p).map(person).sort((a, b) => timeOf(p, a.id).rs - timeOf(p, b.id).rs || a.name.localeCompare(b.name));
     if (!crew.length) { box.replaceChildren(el('p', { className: 'note', textContent: 'Pick who is working first.' })); return; }
-    const ts = crew.map((x) => timeOf(p, x.id)), same = ts.every((t) => t.s === ts[0].s && t.h === ts[0].h); // all the same: show that time
-    const allS = same ? ts[0].s : p.start != null ? p.start : S().shiftStart, allH = same ? ts[0].h : S().shiftHours, day = dayWord(date);
+    const ts = crew.map((x) => timeOf(p, x.id)), same = ts.every((t) => t.rs === ts[0].rs && t.rh === ts[0].rh); // all the same: show that time
+    const allS = same ? ts[0].rs : p.start != null ? p.start : S().shiftStart, allH = same ? ts[0].rh : S().shiftHours, day = dayWord(date);
     const setAll = el('div', { className: 'setall' }, el('span', { textContent: 'Everyone' }),
       timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h }; }); changed(); }));
     const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
-      const name = el('span', { textContent: nameOf(x.id) }, el('small', { textContent: half(t.h) + ' h' + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
+      const name = el('span', { textContent: nameOf(x.id) }, el('small', { textContent: half(t.rh) + ' h' + (t.rh > CFG.lunchOver ? '' : ' · no lunch') }));
       return el('div', { className: 'trow tp-row' }, name,
-        timeButton(t.s, t.h, nameOf(x.id), nameOf(x.id) + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); })));
+        timeButton(t.rs, t.rh, nameOf(x.id), nameOf(x.id) + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); })));
     }));
     const st = S();
     box.replaceChildren(...[oddBox(p), el('p', { className: 'note small', textContent: 'Shift: ' + clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60) + ' (Settings). Each person\'s usual times are on their Team card; changes here are for this day only.' }), setAll, list].filter(Boolean));
@@ -1820,12 +1853,12 @@
     });
     box.append(spots);
     const { shadows, floats, extras } = lineup(p, tl, i);
-    const extra = [...floats.map((id) => { const x = extras.get(id); return [nameOf(id) + (x.from ? ' (from ' + hour(x.from) + ')' : tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].s) + ')' : ''), x.label + (x.next ? ', then ' + x.next.pos[1] + ' at ' + hour(x.next.t) : '')]; }),
+    const extra = [...floats.map((id) => { const x = extras.get(id); return [nameOf(id) + (x.from ? ' (from ' + hour(x.from) + ')' : tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].rs) + ')' : ''), x.label + (x.next ? ', then ' + x.next.pos[1] + ' at ' + hour(x.next.t) : '')]; }),
       ...shadows.map((x) => [nameOf(x.id), 'learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)])];
     if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: (floats.length && shadows.length ? 'Extras and learning' : floats.length ? 'Extras' : 'Learning') + ' (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
     // lunches, all day; each time can be changed
     const lunchBox = el('details', { className: 'card', open: true }, el('summary', { textContent: 'Lunches (' + tl.lunches.length + ')' }));
-    const noLunch = crewOf(p).filter((id) => timeOf(p, id).h <= CFG.lunchOver).map(nameOf).sort();
+    const noLunch = crewOf(p).filter((id) => timeOf(p, id).rh <= CFG.lunchOver).map(nameOf).sort();
     lunchBox.append(el('p', { className: 'note small', textContent: 'Everyone working over ' + hrsText(CFG.lunchOver) + ' that day, all day, in time order. The times you can pick run from ' + half(S().lunchEarliest / 60) + ' h to ' + half(S().lunchLatest / 60) + ' h after they come in. Picking one keeps it and plans the rest around it.' }));
     if (!tl.lunches.length) lunchBox.append(el('p', { className: 'note', textContent: 'Nobody works over ' + hrsText(CFG.lunchOver) + ', so no lunches.' }));
     tl.lunches.forEach((b) => {
@@ -1999,9 +2032,8 @@
         return b;
       }));
       paintProfile();
-      const times = el('div', { className: 'ptimes' },
-        el('label', {}, el('span', { textContent: 'Usually comes in' }), usualStartSelect(per, S(), () => { save(); renderShift(); })),
-        el('label', {}, el('span', { textContent: 'Usually works' }), usualHoursSelect(per, S(), () => { save(); renderShift(); })));
+      const times = el('div', { className: 'trow tp-row ptimes' }, el('span', { textContent: 'Usually works' }, el('small', { textContent: usualNote(per) })),
+        usualButton(per, S(), () => { save(); renderShift(); renderTeam(); }));
       const d = el('details', { className: 'card pcard', open: openCards.has(per.id) }, el('summary', {}, title, tagEl, usual), grid, times, prof, el('div', { className: 'prow' }, name, del));
       d.ontoggle = () => { if (d.open) openCards.add(per.id); else openCards.delete(per.id); };
       return d;
@@ -2135,8 +2167,8 @@
       return row;
     });
     const name = textIn(per.name, 40, 'Name', (v) => { per.name = v; title.textContent = v; mark('Names'); });
-    const hrs = usualHoursSelect(per, D.settings, () => mark(per.name + '\'s hours'));
-    const start = usualStartSelect(per, D.settings, () => mark(per.name + '\'s hours'));
+    const usualT = el('div', { className: 'trow tp-row' }, el('span', { textContent: 'Usually works' }, el('small', { textContent: usualNote(per) })),
+      usualButton(per, D.settings, () => { mark(per.name + '\'s hours'); redo('team'); }));
     const reset = mini('Reset scores', 'Reset ' + per.name + '\'s scores to the level starts', null);
     sure(reset, 'Tap again to reset', () => { per.adj = {}; paints.forEach((f) => f()); paintInfo(); mark(per.name + '\'s scores'); reset.textContent = 'Reset scores'; delete reset.dataset.sure; });
     const del = mini('Remove', 'Remove ' + per.name, null, 'danger');
@@ -2145,7 +2177,7 @@
     const d = el('details', { className: 'dv-person', open: devPeopleOpen.has(per.id) },
       el('summary', {}, title, info),
       field('Name', name),
-      el('div', { className: 'dv-two' }, field('Usually comes in', start), field('Usually works', hrs)),
+      usualT,
       el('div', { className: 'dv-skh' }, el('span', { textContent: 'Spot' }), el('span', { textContent: 'Level' }), el('span', { textContent: 'Score' })),
       ...rows,
       el('div', { className: 'dv-acts' }, reset, del));
@@ -2353,7 +2385,7 @@
     if (!dev || !dev.changes.length || $('devSave').disabled) return;
     const label = dev.changes.join(', ').slice(0, 140), before = state;
     const doc = clone(state);
-    doc.people = clone(dev.d.people); doc.settings = clone(dev.d.settings); doc.config = clone(dev.d.config);
+    doc.people = clone(dev.d.people); doc.settings = Object.assign(clone(dev.d.settings), { recentTimes: state.settings.recentTimes, favTimes: state.settings.favTimes }); doc.config = clone(dev.d.config);
     state = norm(doc);
     remakeFuture();
     $('devSave').disabled = true;
@@ -2402,7 +2434,7 @@
   const pastDays = (target) => Object.keys(state.plans).filter((d) => d < target && crewOn(d).length).sort().reverse(); // newest first
   function copyFrom(d) { // that day's people with that day's times (removed people are left out and counted)
     const p = state.plans[d] ? fixPlan(state.plans[d]) : null;
-    const rows = p ? crewOf(p).map((id) => { const t = timeOf(p, id); return { id, s: t.s, h: t.h }; }) : [];
+    const rows = p ? crewOf(p).map((id) => { const t = timeOf(p, id); return { id, s: t.rs, h: t.rh }; }) : [];
     return { from: d, rows, gone: p ? p.working.length - rows.length : 0 };
   }
   function openCopy() {
@@ -2440,7 +2472,7 @@
     const chips = el('div', { className: 'chips' }, ...state.people.slice().sort(byName).map((x) => chip(nameOf(x.id), ids.indexOf(x.id) >= 0, () => {
       const i = cp.rows.findIndex((r) => r.id === x.id);
       if (i >= 0) cp.rows.splice(i, 1);
-      else { const t = timeFor(blank(), x.id, x, S()); cp.rows.push({ id: x.id, s: t.s, h: t.h }); }
+      else { const t = timeFor(blank(), x.id, x, S()); cp.rows.push({ id: x.id, s: t.rs, h: t.rh }); }
       renderCopy();
     })));
     const lead = el('p', { className: 'note', textContent: 'From ' + dayName(cp.from) + '. Change anything here; nothing is saved until you tap Save.' });

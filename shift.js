@@ -563,7 +563,9 @@
         byRank.forEach((s) => { // someone left or a spot is empty: the best free person takes it
           if (now[s.key] || !openAt(p, s, t)) return;
           const busy = new Set(Object.values(now));
-          const ok = (id) => here(p, id, t) && level(person(id), s.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && !lunchOk(s.pos[3]));
+          // lunch in this rotation: a shared spot until it is over (it starts from one), then any spot (real crew test: three people
+          // back from lunch sat on BnB and Text while milk and shots had nobody)
+          const ok = (id) => here(p, id, t) && level(person(id), s.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && lunch[id] + CFG.lunchMin > t && !lunchOk(s.pos[3]));
           let next = crew.filter((id) => !busy.has(id) && ok(id)).sort((a, b) => rating(person(b), s.pos[3]) - rating(person(a), s.pos[3]) || T[b].e - T[a].e)[0];
           if (!next && t > sp.s) { // nobody free: an extra person moves over from a spot that matters less (an extra on BnB or Text)
             const from = byRank.slice().reverse().find((d) => d.rank < s.rank && now[d.key] && locks.indexOf(d.key) < 0 && ok(now[d.key]));
@@ -852,7 +854,9 @@
         if (!parts.length) return s.n ? '' : '\u2014';
         const txt = parts.map((g, n) => (g.id ? nameOf(g.id) + (star && star.has(g.id) ? '*' : '') + (r.practice[s.key] === g.id && !n ? ' (learning)' : '') : 'OPEN') + (n ? ' at ' + hour(g.s) : '')).join(' → ');
         const a = parts[0].s, b = parts[parts.length - 1].e; // a seat that opens or closes partway (one more for the rush, a machine down)
-        return a > sp.s && b < sp.e && parts.length === 1 ? txt + ' ' + hour(a) + '\u2013' + hour(b) : txt + (a > sp.s ? ' from ' + hour(a) : '') + (b < sp.e ? ' until ' + hour(b) : '');
+        const T0 = parts[0].id && tl.T[parts[0].id], T1 = parts[parts.length - 1].id && tl.T[parts[parts.length - 1].id];
+        const ha = hour(T0 && T0.s === a ? T0.rs : a), hb = hour(T1 && T1.e === b ? T1.re : b); // in at 5:15: "from 5:15" (the board plans from 5:30)
+        return a > sp.s && b < sp.e && parts.length === 1 ? txt + ' ' + ha + '\u2013' + hb : txt + (a > sp.s ? ' from ' + ha : '') + (b < sp.e ? ' until ' + hb : '');
       }).filter(Boolean);
       return [pos, names.length ? names.filter((x) => x !== '\u2014' || names.length === 1).join(', ') : 'Closed'];
     });
@@ -892,15 +896,15 @@
     return out;
   }
   const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
-  /* "Ana* (in at 7, then Lane 1 at 9:30)" */
+  /* "Ava* (in at 7, then Lane 1 at 9:30)" */
   const extraName = (tl, sp, id, x, starred) => {
     const more = (x && x.from ? ['from ' + hour(x.from)] : tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].rs)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
     return nameOf(id) + (starred && starred.has(id) ? '*' : '') + (more.length ? ' (' + more.join(', ') + ')' : '');
   };
   /* the seats a crew this size is expected to fill (Luis asked: not every day has 20 people): at each half hour, one seat per
      person on the floor then (here, not at lunch, with a spot they can work), in the order the board fills them (top to bottom
-     on the Developer page; first seats before second ones). Someone with lunch in that rotation only counts for a shared spot,
-     as the board places them. A seat outside that is not counted as open. */
+     on the Developer page; first seats before second ones). Someone whose lunch in that rotation is still ahead only counts for a
+     shared spot, as the board places them. A seat outside that is not counted as open. */
   function expected(p, tl) {
     const crew = crewOf(p), lunch = p.lunch || {}, memo = {};
     const order = tl.slots.slice().sort((a, b) => b.rank - a.rank);
@@ -908,7 +912,7 @@
       if (!memo[m]) {
         const sp = tl.spans.find((x) => x.s <= m && m < x.e), set = memo[m] = new Set();
         const floor = crew.filter((id) => here(p, id, m) && !(lunch[id] != null && lunch[id] <= m && m < lunch[id] + CFG.lunchMin) && SKILLS.some(([k]) => level(person(id), k)));
-        let l = sp ? floor.filter((id) => lunchInSpan(lunch[id], sp)).length : 0, f = floor.length - l;
+        let l = sp ? floor.filter((id) => lunchInSpan(lunch[id], sp) && lunch[id] + CFG.lunchMin > m).length : 0, f = floor.length - l;
         order.forEach((s) => {
           if (!openAt(p, s, m)) return;
           if (!lunchOk(s.pos[3])) { if (f) { f--; set.add(s.key); } } else if (l) { l--; set.add(s.key); } else if (f) { f--; set.add(s.key); }

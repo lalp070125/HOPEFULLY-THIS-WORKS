@@ -1,4 +1,5 @@
 [
+  { "v": 128, "title": "DR is the drink runner", "text": "Team cards, Settings and the after-shift questions now say Drink runner; the board and pictures still say DR, and the boards are the same." },
   { "v": 127, "title": "Test day on the Developer page", "text": "Paste a real crew with their times on the Developer page and open it as a test shift, so you can check a real day without changing her board." },
   { "v": 126, "title": "Calmer empty spots", "text": "On the Board page, an empty spot that nobody in yet could take is now grey instead of red, so red only means a spot that needs someone." },
   { "v": 125, "title": "Back from lunch", "text": "Someone back from lunch now moves onto an empty shots or milk spot instead of staying on a shared spot, and the board pictures show real start and end times like 5:15." },

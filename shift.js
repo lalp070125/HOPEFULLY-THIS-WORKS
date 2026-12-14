@@ -15,12 +15,12 @@
   const DEF_CONFIG = {
     /* spot types: key, name, the after-shift question it belongs to */
     skills: [['fs', 'Front Shots', 'Shots'], ['fm', 'Front Milk', 'Milk'], ['bs', 'Back Shots', 'Shots'], ['bm', 'Back Milk', 'Milk'], ['m3', '3rd Machine', '3rd Machine'], ['bnb', 'BnB', 'BnB'],
-      ['text', 'Text', 'Text'], ['lane', 'Lane', 'Lane'], ['blend', 'Blender', 'Blender'], ['expo', 'Expo', 'Expo'], ['dr', 'DR', 'DR']].map(([k, name, review]) => ({ k, name, review })),
+      ['text', 'Text', 'Text'], ['lane', 'Lane', 'Lane'], ['blend', 'Blender', 'Blender'], ['expo', 'Expo', 'Expo'], ['dr', 'Drink runner', 'Drink runner']].map(([k, name, review]) => ({ k, name, review })),
     /* spots on the board: key, name on the board, full name, spot type, usual number of people, team (one out to lunch at a time; blank = its own) */
     spots: [['fs', 'FS', 'Front Shots', 'fs', 1, ''], ['fm', 'FM', 'Front Milk', 'fm', 1, ''], ['bs', 'BS', 'Back Shots', 'bs', 1, ''], ['bm', 'BM', 'Back Milk', 'bm', 1, ''],
       ['m3', '3rd', '3rd Machine', 'm3', 1, ''], ['bnb', 'BnB', 'BnB', 'bnb', 3, 'BnB'], ['t1', 'Text 1', 'Text 1', 'text', 3, 'Text 1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 'Text 2'],
       ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'Lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'Lane'], ['bl', 'Blender', 'Blender', 'blend', 1, ''],
-      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'DR', 'dr', 1, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
+      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'Drink runner', 'dr', 1, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
     lunchOver: 5, // hours: longer shifts get a lunch
     lunchMin: 30, // minutes (30 or 60: the board works in half hours)
     base: [0, 45, 70, 90], // score out of 100 that No/OK/Good/Best start at
@@ -67,10 +67,12 @@
     let skills = (Array.isArray(c.skills) && c.skills.length ? c.skills : DEF_CONFIG.skills).filter((x) => x && typeof x.k === 'string' && /^[a-z0-9_]{1,20}$/.test(x.k) && !seen.has(x.k) && seen.add(x.k))
       .map((x) => ({ k: x.k, name: str(x.name, x.k, 30), review: str(x.review, str(x.name, x.k, 30), 30) }));
     if (!skills.length) skills = clone(DEF_CONFIG.skills);
+    skills.forEach((x) => { if (x.k === 'dr') { if (x.name === 'DR') x.name = 'Drink runner'; if (x.review === 'DR') x.review = 'Drink runner'; } }); // DR is the drink runner (Luis): its old default name, spelled out
     const known = new Set(skills.map((x) => x.k)), keys = new Set();
     let spots = (Array.isArray(c.spots) && c.spots.length ? c.spots : DEF_CONFIG.spots).filter((x) => x && typeof x.key === 'string' && /^[a-z0-9_]{1,20}$/.test(x.key) && known.has(x.skill) && !keys.has(x.key) && keys.add(x.key))
       .map((x) => ({ key: x.key, board: str(x.board, x.key, 14), name: str(x.name, str(x.board, x.key, 14), 30), skill: x.skill, count: Math.round(num(x.count, 1, 0, 6)), team: typeof x.team === 'string' ? x.team.trim().slice(0, 20) : '' }));
     if (!spots.length) spots = skills.map((x) => ({ key: x.k, board: x.name.slice(0, 14), name: x.name, skill: x.k, count: 1, team: '' }));
+    spots.forEach((x) => { if (x.key === 'dr' && x.name === 'DR') x.name = 'Drink runner'; }); // the board and pictures still say DR
     const b = Array.isArray(c.base) ? c.base : DEF_CONFIG.base, base = [0, num(b[1], 45, 1, 100), num(b[2], 70, 1, 100), num(b[3], 90, 1, 100)];
     const rv = c.review && typeof c.review === 'object' ? c.review : {}, R = DEF_CONFIG.review;
     const adjMin = num(c.adjMin, DEF_CONFIG.adjMin, -100, 0), adjMax = num(c.adjMax, DEF_CONFIG.adjMax, 0, 100);
@@ -2171,7 +2173,7 @@
       lbl('Lunch'), el('div', { className: 'au-box' },
         setRow('Lunch starts by', 'Over ' + hrsText(CFG.lunchOver) + ' gets ' + CFG.lunchMin + ' minutes', select(LATEST_OPTS.filter(([m]) => m >= st.lunchEarliest), st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
         setRow('One out per team at a time', 'Only one at lunch from BnB, each Text team, Lane or Expo', sw(st.onePerGroup, 'One out per team', () => { st.onePerGroup = !st.onePerGroup; after(); })),
-        SKILL_NAME.dr ? setRow('Lunch from DR', 'Allow lunch straight from DR', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); })) : null),
+        SKILL_NAME.dr ? setRow('Lunch from DR', 'Allow lunch straight from DR, the drink runner', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); })) : null),
       lbl('Key spots (only strong people)'), el('div', { className: 'au-box' }, keys,
         setRow('Strong means a score of at least', null, select([[50, '50'], [60, '60'], [70, '70']], st.minKey, 'Minimum score on key spots', (v) => { st.minKey = Number(v); after(); }))),
       lbl('Training'), el('div', { className: 'au-box' }, setRow('People learning per rotation', null, select([[1, '1'], [2, '2'], [3, '3']], st.learners, 'People learning', (v) => { st.learners = Number(v); after(); }))),

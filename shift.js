@@ -444,6 +444,20 @@
     return { prev, done, practiced };
   }
   const STAY = 1e6, KEYFILL = 2e6, MOVEUP = 1.5e6; // keepFill: staying put beats any small gain; a key spot left empty beats staying put
+  /* who leads then (Luis): the stand manager when he is in, else the shift lead (who is then a regular crew member). The lead runs
+     the floor: places people, helps where drinks back up, refills, helps someone on a spot. So the board gives them a spot only
+     when it would have nobody (never a 2nd or 3rd seat), and last; otherwise they are "lead, runs the floor". Nothing to set
+     each day. A role comes from a test day's list for now (person.role); without one, nothing changes. */
+  function leadAt(p, t) {
+    let shift = null;
+    for (const id of crewOf(p)) {
+      const r = person(id) && person(id).role;
+      if (!r || !here(p, id, t)) continue;
+      if (r === 'Stand manager') return id;
+      if (!shift) shift = id;
+    }
+    return shift;
+  }
   function buildRound(p, i, lunch, keep) { // keep: this rotation as it was before a change (keepFill)
     const sp = spans(p)[i], old = keep || p.rounds[i] || emptyRound();
     const pool = crewOf(p).filter((id) => here(p, id, sp.s)), all = slots(p).filter((s) => openAt(p, s, sp.s)); // a seat that opens later in it is filled on the way (timeline)
@@ -465,14 +479,18 @@
     }).map((s) => s.key) : []);
     const locked = {};
     (old.locks || []).forEach((k) => { if (pool.indexOf(old.assign[k]) >= 0 && all.some((s) => s.key === k)) locked[k] = old.assign[k]; });
+    // the lead (if any) only fills a spot's first seat that would have nobody: off more than any 2nd or 3rd seat is worth, and the least important such spot
+    const lead = leadAt(p, sp.s), leadOff = 1e7 + 10000 * all.reduce((m, s) => (s.n ? Math.max(m, s.rank) : m), 0) + 30000;
     const value = (id, slot) => {
       const per = person(id), skill = slot.pos[3], r = rating(per, skill);
       if (!r) return 0; // marked No: never there
+      if (id === lead && slot.n) return 0; // the lead runs the floor rather than being an extra hand
       if (lunchHere.has(id) && !lunchOk(skill)) return 0; // lunch this rotation: on a shared spot first
       let v = 1e7 + slot.rank * 10000 + r * (critical(skill) ? CFG.wKey : CFG.wOther);
       if (critical(skill) && r < S().minKey) v -= CFG.weak; // a slow person only if nobody stronger is free
       if (prev[id] === skill) v -= CFG.repeat; else if (done[id] && done[id].has(skill)) v -= CFG.again;
       if (benched.has(id)) v += CFG.rest;
+      if (id === lead) v -= leadOff + 200 * slot.rank;
       if (keep) {
         const from = wasOn[id];
         if (from === slot) v += STAY;
@@ -496,7 +514,7 @@
     if (want) {
       const target = covered(solve(locked)), usedSkill = new Set(), cands = [];
       pool.forEach((id) => {
-        if (practiced.has(id)) return;
+        if (practiced.has(id) || id === lead) return; // the lead runs the floor, not a learner
         const per = person(id);
         all.forEach((s) => {
           const skill = s.pos[3], l = level(per, skill);
@@ -515,7 +533,12 @@
         fixed[k] = c.id; practice[k] = c.id; usedSkill.add(c.s.pos[3]);
       }
     }
-    const assign = solve(fixed);
+    let assign = solve(fixed);
+    if (lead && pool.indexOf(lead) >= 0 && Object.values(assign).indexOf(lead) < 0) { // the lead steps onto a key spot rather than someone not strong there yet
+      const weak = all.filter((s) => !s.n && critical(s.pos[3]) && assign[s.key] && !fixed[s.key] && rating(person(assign[s.key]), s.pos[3]) < S().minKey && fits(lead, s) && rating(person(lead), s.pos[3]) >= S().minKey)
+        .sort((a, b) => rating(person(assign[a.key]), a.pos[3]) - rating(person(assign[b.key]), b.pos[3]))[0];
+      if (weak) assign = solve(Object.assign({}, fixed, { [weak.key]: lead }));
+    }
     if (keep) { // a change: whoever still has the same spot keeps learning it, and whoever still has nothing keeps watching
       const kept = { practice: {}, shadow: {} }, busy = new Set(Object.values(assign));
       for (const k in keep.practice) if (assign[k] === keep.practice[k]) kept.practice[k] = assign[k];
@@ -527,7 +550,7 @@
     const shadow = {}, rookie = (id) => !SKILLS.some(([k]) => level(person(id), k));
     if (want || pool.some(rookie)) {
       const busy = new Set(Object.values(assign));
-      pool.filter((id) => !busy.has(id) && (want || rookie(id))).forEach((id) => {
+      pool.filter((id) => !busy.has(id) && id !== lead && (want || rookie(id))).forEach((id) => {
         const spot = all.filter((s) => assign[s.key] && !shadow[s.key] && level(person(id), s.pos[3]) < 2 && rating(person(assign[s.key]), s.pos[3]) >= 70)
           .map((s) => ({ s, score: (critical(s.pos[3]) ? 20 : 0) - ((person(id).stats[s.pos[3]] || {}).n || 0) * 2 - (done[id] && done[id].has(s.pos[3]) ? 50 : 0) + rnd() }))
           .sort((a, b) => b.score - a.score)[0];
@@ -562,19 +585,48 @@
           const own = p.rounds[r] && p.rounds[r].assign;
           if (own) all.forEach((s) => { const id = own[s.key]; if (id && !now[s.key] && T[id] && here(p, id, t) && !here(p, id, t - 30) && can(id, s) && openAt(p, s, t) && Object.values(now).indexOf(id) < 0) now[s.key] = id; });
         }
+        const ld = leadAt(p, t); // the lead takes a spot last (they run the floor)
         byRank.forEach((s) => { // someone left or a spot is empty: the best free person takes it
           if (now[s.key] || !openAt(p, s, t)) return;
           const busy = new Set(Object.values(now));
           // lunch in this rotation: a shared spot until it is over (it starts from one), then any spot (real crew test: three people
           // back from lunch sat on BnB and Text while milk and shots had nobody)
-          const ok = (id) => here(p, id, t) && level(person(id), s.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && lunch[id] + CFG.lunchMin > t && !lunchOk(s.pos[3]));
-          let next = crew.filter((id) => !busy.has(id) && ok(id)).sort((a, b) => rating(person(b), s.pos[3]) - rating(person(a), s.pos[3]) || T[b].e - T[a].e)[0];
+          const ok = (id) => here(p, id, t) && level(person(id), s.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && lunch[id] + CFG.lunchMin > t && !lunchOk(s.pos[3])) && !(id === ld && s.n);
+          const strong = (id) => !critical(s.pos[3]) || rating(person(id), s.pos[3]) >= S().minKey, leadOk = ld && !busy.has(ld) && ok(ld) && strong(ld);
+          let next = crew.filter((id) => id !== ld && !busy.has(id) && ok(id)).sort((a, b) => rating(person(b), s.pos[3]) - rating(person(a), s.pos[3]) || T[b].e - T[a].e)[0];
+          if (next && leadOk && !strong(next)) next = ld; // the lead before someone not strong there yet
           if (!next && t > sp.s) { // nobody free: an extra person moves over from a spot that matters less (an extra on BnB or Text)
-            const from = byRank.slice().reverse().find((d) => d.rank < s.rank && now[d.key] && locks.indexOf(d.key) < 0 && ok(now[d.key]));
+            const from = byRank.slice().reverse().find((d) => d.rank < s.rank && now[d.key] && now[d.key] !== ld && locks.indexOf(d.key) < 0 && ok(now[d.key]) && (!leadOk || strong(now[d.key])))
+              || (ld ? byRank.slice().reverse().find((d) => d.rank < s.rank && now[d.key] === ld && locks.indexOf(d.key) < 0 && ok(ld)) : null);
             if (from) { next = now[from.key]; delete now[from.key]; }
+            else { // two moves (a crew of 3 at noon: BS empty, the one on BM marked No there): someone who can do this spot moves over
+              // from a spot nearer the top, and someone from a spot that matters less takes theirs
+              const okAt = (id, d) => here(p, id, t) && level(person(id), d.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && lunch[id] + CFG.lunchMin > t && !lunchOk(d.pos[3])) && !(id === ld && d.n);
+              const strongAt = (id, d) => !leadOk || !critical(d.pos[3]) || rating(person(id), d.pos[3]) >= S().minKey;
+              const free = (d) => now[d.key] && now[d.key] !== ld && locks.indexOf(d.key) < 0;
+              for (const d of byRank.slice().reverse()) {
+                if (d.rank <= s.rank || !free(d) || !ok(now[d.key]) || !strongAt(now[d.key], s)) continue;
+                const e = byRank.slice().reverse().find((e) => e.rank < s.rank && free(e) && okAt(now[e.key], d) && strongAt(now[e.key], d));
+                if (e) { next = now[d.key]; now[d.key] = now[e.key]; delete now[e.key]; break; }
+              }
+            }
           }
+          if (!next && ld && !busy.has(ld) && ok(ld)) next = ld; // the lead last
           if (next) now[s.key] = next;
         });
+        const mine = ld && t > sp.s ? Object.keys(now).find((k) => now[k] === ld && locks.indexOf(k) < 0) : null;
+        if (mine) { // the lead hands their spot on as soon as someone can take it (someone free, else from a 3rd or 2nd seat) and runs the floor
+          const s = byKey[mine], busy = new Set(Object.values(now));
+          const ok = (id) => id !== ld && here(p, id, t) && level(person(id), s.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && lunch[id] + CFG.lunchMin > t && !lunchOk(s.pos[3]));
+          if (s.n) delete now[mine]; // never an extra hand
+          else { // someone free first (the strongest), else from the 2nd or 3rd seat that matters least; a key spot only to someone strong there
+            const seatOf = {};
+            for (const k in now) seatOf[now[k]] = byKey[k];
+            const who = crew.filter((id) => ok(id) && (!critical(s.pos[3]) || rating(person(id), s.pos[3]) >= S().minKey) && (!busy.has(id) || seatOf[id].n && locks.indexOf(seatOf[id].key) < 0))
+              .sort((a, b) => busy.has(a) - busy.has(b) || (seatOf[a] ? seatOf[a].rank : 0) - (seatOf[b] ? seatOf[b].rank : 0) || rating(person(b), s.pos[3]) - rating(person(a), s.pos[3]))[0];
+            if (who) { if (busy.has(who)) delete now[seatOf[who].key]; now[mine] = who; }
+          }
+        }
         all.forEach((s) => {
           if (!openAt(p, s, t)) return; // closed then: no part on the board
           const list = segs[s.key], last = list[list.length - 1], id = now[s.key] || null;
@@ -878,16 +930,18 @@
       for (let t = Math.max(sp.s, T.s) + 30; t < Math.min(sp.e, T.e); t += 30) if (!busyAt(id, t)) { from.set(id, t); break; }
     });
     floats.push(...from.keys());
-    return { shadows, floats, extras: extraSpots(tl, i, floats, from) };
+    const leads = new Set(floats.filter((id) => leadAt(p, Math.max(sp.s, tl.T[id].s)) === id));
+    return { shadows, floats, extras: extraSpots(tl, i, floats, from, leads) };
   }
   /* each extra gets a shared spot to help on (BnB, Text, Lane, Expo; never one marked No): the one they pick up later if it is
      shared, else the one with the fewest extras, then the one they are best at. Only words on the board: the plan does not change. */
-  function extraSpots(tl, i, floats, from) {
+  function extraSpots(tl, i, floats, from, leads) {
     const out = new Map(), load = {}, shared = POS.filter((pos) => tl.openIn(pos, i) && lunchOk(pos[3])); // open spots only (not a closed Text 2)
     floats.slice().sort((a, b) => tl.T[a].s - tl.T[b].s || nameOf(a).localeCompare(nameOf(b))).forEach((id) => {
       const per = person(id), t0 = (from && from.get(id)) || 0;
       let next = null; // the set spot they pick up later in this rotation
       tl.slots.forEach((s) => tl.segs[s.key].forEach((g) => { if (g.r === i && g.id === id && g.s > t0 && (!next || g.s < next.t)) next = { t: g.s, pos: s.pos }; }));
+      if (leads && leads.has(id)) { out.set(id, { pos: null, label: 'lead, runs the floor', next, from: t0 || null }); return; }
       const can = shared.filter((pos) => level(per, pos[3]));
       const pos = (next && can.indexOf(next.pos) >= 0 ? next.pos : null)
         || can.slice().sort((a, b) => (load[a[0]] || 0) - (load[b[0]] || 0) || rating(per, b[3]) - rating(per, a[3]) || shared.indexOf(a) - shared.indexOf(b))[0]
@@ -913,11 +967,14 @@
     return (key, m) => {
       if (!memo[m]) {
         const sp = tl.spans.find((x) => x.s <= m && m < x.e), set = memo[m] = new Set();
-        const floor = crew.filter((id) => here(p, id, m) && !(lunch[id] != null && lunch[id] <= m && m < lunch[id] + CFG.lunchMin) && SKILLS.some(([k]) => level(person(id), k)));
-        let l = sp ? floor.filter((id) => lunchInSpan(lunch[id], sp) && lunch[id] + CFG.lunchMin > m).length : 0, f = floor.length - l;
+        const all = crew.filter((id) => here(p, id, m) && !(lunch[id] != null && lunch[id] <= m && m < lunch[id] + CFG.lunchMin) && SKILLS.some(([k]) => level(person(id), k)));
+        const ld = leadAt(p, m), lead = all.indexOf(ld) >= 0 ? ld : null, floor = lead ? all.filter((id) => id !== lead) : all;
+        const ahead = (id) => sp && lunchInSpan(lunch[id], sp) && lunch[id] + CFG.lunchMin > m;
+        let l = floor.filter(ahead).length, f = floor.length - l, g = lead ? 1 : 0; // the lead counts only for a spot's first seat nobody else has
         order.forEach((s) => {
           if (!openAt(p, s, m)) return;
-          if (!lunchOk(s.pos[3])) { if (f) { f--; set.add(s.key); } } else if (l) { l--; set.add(s.key); } else if (f) { f--; set.add(s.key); }
+          if (!lunchOk(s.pos[3])) { if (f) { f--; set.add(s.key); } else if (g && !s.n && !ahead(lead)) { g = 0; set.add(s.key); } }
+          else if (l) { l--; set.add(s.key); } else if (f) { f--; set.add(s.key); } else if (g && !s.n) { g = 0; set.add(s.key); }
         });
       }
       return memo[m].has(key);
@@ -1285,12 +1342,32 @@
   }
 
   /* ---------- test shift: made-up people (or a crew pasted on Luis's Developer page), nothing saved ---------- */
+  /* Luis: not everyone is an all-rounder in real life. A test day gives each name the same made-up mix every time: most are
+     strong at one or two groups of spots and OK elsewhere (now and then No on a key spot), about 1 in 5 is Good nearly everywhere,
+     and about 1 in 5 is newer (Good at one group, OK or No elsewhere). */
+  function mixedSkills(name) {
+    let h = 7;
+    for (const ch of String(name).toLowerCase()) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+    const r = mulberry(h), sk = {}, n = GROUPS.length;
+    const g1 = Math.floor(r() * n), g2 = n > 1 ? (g1 + 1 + Math.floor(r() * (n - 1))) % n : g1;
+    const kind = r(), vet = kind < 0.2, newer = kind >= 0.8, inG = (g, k) => GROUPS[g][1].indexOf(k) >= 0;
+    SKILLS.forEach(([k]) => {
+      const x = r();
+      if (inG(g1, k)) sk[k] = newer ? 2 : 3;
+      else if (vet) sk[k] = x < 0.15 ? 1 : 2;
+      else if (newer) sk[k] = critical(k) && x < 0.4 ? 0 : 1;
+      else if (inG(g2, k)) sk[k] = 2;
+      else if (critical(k)) sk[k] = x < 0.15 ? 0 : x < 0.8 ? 1 : 2;
+      else sk[k] = x < 0.75 ? 1 : 2;
+    });
+    return sk;
+  }
   function startTest(crew) {
     if (!stash) stash = { state, date, view };
-    if (crew) { // a test day: everyone Good on every spot (the stand manager and shift lead Best), the times as pasted
+    if (crew) { // a test day: a steady mix of levels for each name (the stand manager and shift lead Best everywhere), the times as pasted
       state = norm({ settings: clone(stash.state.settings), config: clone(stash.state.config), plans: {}, people: crew.people.map((c, i) => {
-        const sk = {};
-        SKILLS.forEach(([k]) => { sk[k] = c.role ? 3 : 2; });
+        const sk = c.role ? {} : mixedSkills(c.name);
+        if (c.role) SKILLS.forEach(([k]) => { sk[k] = 3; });
         return Object.assign({ id: 'test' + i, name: c.name, sk, adj: {}, stats: {} }, c.role ? { role: c.role } : {});
       }) });
       date = crew.date || dayFrom(1); view = null;
@@ -2602,10 +2679,10 @@
       if (!c.people.length) return;
       if (dev && dev.changes.length) { say('Save or discard your changes first.'); return; }
       startTest(c);
-      say('Test day: ' + c.people.length + ' people' + (c.people.some((x) => x.role) ? '' : ', everyone Good on every spot') + '. Nothing is saved.', 4500);
+      say('Test day: ' + c.people.length + ' people. Nothing is saved.', 4500);
     };
     paint();
-    return [el('p', { className: 'note', textContent: 'Opens as a test shift: everyone is Good on every spot (an all-rounder), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead" to make that person Best on every spot. The list stays on this phone only.' }),
+    return [el('p', { className: 'note', textContent: 'Opens as a test shift: each person gets a made-up mix of levels (the same every time), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead": that person is Best on every spot and leads (the stand manager when he is in), running the floor. The list stays on this phone only.' }),
       box, info, bad, el('div', { className: 'row' }, start, clear)];
   }
   function devHist() {

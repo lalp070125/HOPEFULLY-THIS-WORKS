@@ -1,4 +1,5 @@
 [
+  { "v": 130, "title": "Lead runs the floor", "text": "On the test day the stand manager (or the shift lead when he is off) runs the floor and only takes a spot when nobody else can, each person has their own mix of strong and OK spots, and when someone leaves two people can swap so a spot doesn't sit empty." },
   { "v": 129, "title": "Manager and lead on a test day", "text": "On the Developer page's test day, end a line with stand manager or shift lead: that person is Best on every spot and shows that role on the Team page; everyone else stays an all-rounder." },
   { "v": 128, "title": "DR is the drink runner", "text": "Team cards, Settings and the after-shift questions now say Drink runner; the board and pictures still say DR, and the boards are the same." },
   { "v": 127, "title": "Test day on the Developer page", "text": "Paste a real crew with their times on the Developer page and open it as a test shift, so you can check a real day without changing her board." },

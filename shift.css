@@ -325,6 +325,13 @@ html.testing:has(#v-home.active) .banner { display: none; }
 .study-go { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); }
 .study-go svg { width: 18px; height: 18px; stroke-width: 2; }
 .study-off { margin-top: 12px; }
+button.study-card { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
+/* the built-in Brewista 101 page (shift-study.html) fills the screen under the back button */
+#v-brew.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: none; padding: calc(var(--sat) + 6px) 0 var(--sab); }
+#v-brew .au-top { padding: 8px 16px 10px; }
+.brew-box { flex: 1; min-height: 0; display: flex; }
+.brew-frame { flex: 1; width: 100%; border: 0; border-radius: 20px 20px 0 0; background: #dfe1e5; }
+html.testing #v-brew.active { padding-bottom: calc(var(--sab) + 76px); }
 .dv-study { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
 .dv-study .mini { justify-self: start; }
 .dv-bad { color: #ff9f8f; font-size: 13px; }

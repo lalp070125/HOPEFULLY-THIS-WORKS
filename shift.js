@@ -80,7 +80,7 @@
       wKey: num(c.wKey, DEF_CONFIG.wKey, 0, 200), wOther: num(c.wOther, DEF_CONFIG.wOther, 0, 200),
       weak: num(c.weak, DEF_CONFIG.weak, 0, 50000), repeat: num(c.repeat, DEF_CONFIG.repeat, 0, 9000), again: num(c.again, DEF_CONFIG.again, 0, 9000), rest: num(c.rest, DEF_CONFIG.rest, 0, 9000),
       review: { smooth: num(rv.smooth, R.smooth, -10, 10), okay: num(rv.okay, R.okay, -10, 10), rough: num(rv.rough, R.rough, -10, 10), slowKey: num(rv.slowKey, R.slowKey, 0, 20), slowOther: num(rv.slowOther, R.slowOther, 0, 20), learn: num(rv.learn, R.learn, 0, 10) },
-      // study pages (Luis asked): links to practice tests, set on the Developer page; they live only in the data, never in the repo
+      // study pages (Luis asked): links to practice tests, set on the Developer page; they live only in the data, never in the repo (Brewista 101 is built in: shift-study.html)
       study: (Array.isArray(c.study) ? c.study : []).filter((x) => x && typeof x.url === 'string' && STUDY_URL.test(x.url.trim())).slice(0, 10)
         .map((x) => ({ title: str(x.title, 'Study page', 60), url: x.url.trim().slice(0, 500), note: str(x.note, '', 140) })),
     };
@@ -1511,7 +1511,7 @@
   const madeFor = (d) => { const p = state.plans[d]; return !!(p && p.done && crewOf(fixPlan(p)).length); };
 
   /* pages: like the HOME app, forward pushes in from the right and back pops */
-  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy', study: 'v-study' };
+  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy', study: 'v-study', brew: 'v-brew' };
   const stack = [];
   function navTo(change, dir) {
     const root = document.documentElement, done = () => root.removeAttribute('data-nav');
@@ -1742,11 +1742,15 @@
     const box = $('studyBody');
     if (!box) return;
     const list = (CFG.study || []).filter((x) => STUDY_URL.test(x.url));
-    const kids = [];
-    if (offline) kids.push(el('p', { className: 'cov bad study-off', textContent: 'No connection: study pages need the internet. They open again once you are back online.' }));
-    if (!list.length) {
-      kids.push(el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: role === 'owner' ? 'No study pages yet. Add one on the Developer page, under Study pages.' : 'No study pages yet. Luis adds them.' })));
-      if (role === 'owner') { const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('code'); b.append('Open Developer'); b.onclick = openDev; kids.push(b); }
+    // built in (Luis asked): Brewista 101, the Scoops Test and the exam open inside Shift Board and work offline (shift-study.html)
+    const brew = el('button', { className: 'study-card', type: 'button' }), arrow = el('span', { className: 'study-go' });
+    arrow.innerHTML = svg('chev');
+    brew.append(icon('book'), el('span', { className: 'study-t' }, el('b', { textContent: 'Brewista 101 & Scoops Test' }), el('small', { textContent: 'The key, the Scoops Test and a 100-question exam. Works offline.' })), arrow);
+    brew.onclick = openBrew;
+    const kids = [brew];
+    if (offline && list.length) kids.push(el('p', { className: 'cov bad study-off', textContent: 'No connection: the pages below need the internet.' }));
+    if (!list.length && role === 'owner') { // more study links are Luis's to add
+      const b = el('button', { className: 'pic-btn', type: 'button' }); b.innerHTML = svg('code'); b.append('Add study links (Developer)'); b.onclick = openDev; kids.push(b);
     }
     list.forEach((x) => {
       let host = '';
@@ -1758,6 +1762,11 @@
     });
     if (list.length) kids.push(el('p', { className: 'note small', textContent: 'Tap Done to come back.' }));
     box.replaceChildren(...kids);
+  }
+  function openBrew() { // made once per visit and kept, so an exam in progress is still there after Back
+    const box = $('brewBox');
+    if (!box.firstChild) box.append(el('iframe', { className: 'brew-frame', src: '/shift-study.html', title: 'Brewista 101 and Scoops Test' }));
+    go('brew');
   }
 
   /* ---------- shift setup: who works and when ---------- */
@@ -2496,7 +2505,7 @@
     });
     const add = el('button', { className: 'dv-add', type: 'button', textContent: 'Add a study page' });
     add.onclick = () => { if (C.study.length >= 10) { say('Up to 10 study pages.'); return; } C.study.push({ title: '', url: '', note: '' }); redo('study'); };
-    return [el('p', { className: 'note', textContent: 'Links to practice tests and study sheets (a Claude artifact link works). Both of you see them under Study on the home page. They are saved with your data, never in the code, so a private or confidential sheet stays off GitHub. A link that does not start with https:// is left out.' }),
+    return [el('p', { className: 'note', textContent: 'Brewista 101 & Scoops Test is built in (first under Study, works offline). Add other practice tests and study sheets here as links (a Claude artifact link works); both of you see them under it. Links are saved with your data, never in the code, so a private sheet stays off GitHub. A link that does not start with https:// is left out.' }),
       ...rows, add];
   }
   function devHist() {
@@ -2697,7 +2706,7 @@
   let asks = null, asking = false, askFrom = '';
   const when = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Tijuana', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   function askWhere() { // which page she was on, so Luis knows what she means
-    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', copy: 'Copy a past day', study: 'Study' };
+    const names = { home: 'Home', shift: 'Shift', board: 'Board', team: 'Team', after: 'After shift', settings: 'Settings', copy: 'Copy a past day', study: 'Study', brew: 'Study · Brewista 101' };
     let w = names[page] || 'Shift Board';
     if (page === 'shift' || page === 'board') { const dw = dayWord(date); w += ' · ' + dw + (dw === shortDate(date) ? '' : ', ' + shortDate(date)); }
     return (stash ? 'Test shift · ' : '') + w;

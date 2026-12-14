@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Brewista 101 & Scoops Test Practice</title>
+<!-- Luis's Brewista 101 & Scoops Test practice, built into Shift Board (Luis asked: it opens there and works offline).
+     Shown inside Shift Board's Study page (#v-brew, an iframe); the fonts are in /fonts so nothing is fetched from outside. -->
+<style>
+  @font-face { font-family: Anton; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/anton.woff2) format('woff2'); }
+  @font-face { font-family: Montserrat; font-style: normal; font-weight: 400 700; font-display: swap; src: url(/fonts/montserrat.woff2) format('woff2'); }
+  @font-face { font-family: Montserrat; font-style: italic; font-weight: 800; font-display: swap; src: url(/fonts/montserrat-i800.woff2) format('woff2'); }
+  :root { --blue:#0a5aa5; --ink:#000; --ok:#12813a; --okbg:#d9f3e1; --bad:#b3261e; --badbg:#fbdcd9; --act:#fff3b0; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:#dfe1e5; color:#111; font-family:Montserrat, system-ui, sans-serif; touch-action:pan-x pan-y; -webkit-text-size-adjust:100%; }
+  button, input, textarea { touch-action:manipulation; }
+  button { font:inherit; color:inherit; }
+
+  /* ---------- app chrome ---------- */
+  .bar { position:sticky; top:0; z-index:10; background:#fff; border-bottom:1px solid #c9ccd2; padding:8px 10px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; max-width:816px; margin:0 auto; }
+  .row + .row { margin-top:8px; }
+  .tabs { display:flex; flex:1; background:#eceef1; border-radius:10px; padding:3px; }
+  .tabs button, .seg button { flex:1; border:0; background:transparent; padding:9px 8px; border-radius:8px; font-weight:600; font-size:14px; cursor:pointer; white-space:nowrap; }
+  .tabs button[aria-selected="true"], .seg button[aria-pressed="true"] { background:var(--blue); color:#fff; }
+  .seg { display:flex; background:#eceef1; border-radius:10px; padding:3px; }
+  .btn { border:1px solid #b9bdc5; background:#fff; border-radius:10px; padding:9px 12px; font-weight:600; font-size:14px; cursor:pointer; }
+  .btn.primary { background:#111; color:#fff; border-color:#111; }
+  .score { margin-left:auto; font-weight:700; font-size:15px; }
+  .editor { max-width:816px; margin:8px auto 0; background:#f4f6f9; border:1px solid #c9ccd2; border-radius:12px; padding:8px 10px; }
+  .editor[hidden] { display:none; }
+  .editor .lab { font-size:13px; font-weight:600; margin-bottom:6px; }
+  .editor .ctl { display:flex; gap:6px; }
+  .editor input { flex:1; min-width:0; font:600 18px Montserrat, system-ui, sans-serif; padding:9px 10px; border:2px solid var(--blue); border-radius:10px; background:#fff; color:#000; }
+  .editor .choices { flex:1; display:flex; gap:6px; }
+  .editor .choices button { flex:1; }
+  .editor .nav { padding:9px 13px; }
+
+  /* ---------- paper ---------- */
+  .wrap { padding:10px 8px 40px; overflow-x:auto; }
+  .stage { margin:0 auto; }
+  .paper { width:816px; height:1056px; background:#fff; color:var(--ink); position:relative; transform-origin:top left; overflow:hidden; box-shadow:0 2px 14px rgba(0,0,0,.25); font-size:14.5px; line-height:17.6px; }
+  .paper[hidden] { display:none; }
+  .abs { position:absolute; }
+  .head { left:50px; top:0; height:176px; display:flex; flex-direction:column; justify-content:flex-end; }
+  .title { font-family:Anton, Impact, "Arial Narrow", sans-serif; font-size:86px; line-height:.98; white-space:nowrap; letter-spacing:.5px; }
+  .conf { font-weight:800; font-style:italic; font-size:16px; letter-spacing:.3px; margin:12px 0 27px; }
+  .rule { left:0; top:176px; width:544px; height:6px; background:#000; }
+  .foot { left:0; right:0; bottom:0; height:48px; background:var(--blue); color:#fff; font-size:12.5px; line-height:15.5px; text-align:center; display:flex; flex-direction:column; justify-content:center; }
+  .chev { right:47px; bottom:14px; }
+  h3 { font-size:14.5px; font-weight:600; letter-spacing:.2px; margin:0; text-transform:uppercase; line-height:17.6px; }
+
+  /* blanks */
+  .blank { display:inline-block; vertical-align:bottom; min-width:62px; height:17.6px; line-height:16px; padding:0 4px; border:0; border-bottom:1px solid #000; background:transparent; text-align:center; font-size:14.5px; cursor:pointer; border-radius:0; white-space:nowrap; }
+  .blank.sm { min-width:34px; }
+  .blank.wide { min-width:112px; }
+  .key .blank { cursor:default; }
+  .blank.active, .cellb.active { background:var(--act); outline:2px solid var(--blue); outline-offset:1px; }
+  .blank.ok, .cellb.ok { background:var(--okbg); color:var(--ok); }
+  .blank.bad, .cellb.bad { background:var(--badbg); color:var(--bad); }
+  .line { display:flex; align-items:flex-end; height:17.6px; }
+  .line .sz { width:64px; }
+
+  /* page 1 */
+  .colhead { top:213px; width:236px; text-align:center; font-weight:600; font-size:15.5px; }
+  table.keytbl { left:50px; top:213px; width:707px; border-collapse:collapse; table-layout:fixed; font-size:15.5px; line-height:19.5px; }
+  .keytbl td { border:1.5px solid #000; height:60px; padding:0; vertical-align:top; }
+  .keytbl td.nm { font-weight:600; padding:4px 5px; }
+  .cellb { display:flex; align-items:flex-start; width:100%; height:58.5px; border:0; background:transparent; text-align:left; padding:4px 5px; font-size:15.5px; line-height:19.5px; cursor:pointer; overflow:hidden; }
+  .key .cellb { cursor:default; }
+  .sect { left:0; right:0; top:673px; text-align:center; }
+  .vline { left:534px; top:718px; width:1.5px; height:284px; background:#000; }
+  .trow { display:flex; height:25.4px; align-items:flex-end; }
+  .trow .sz { width:89px; }
+  .trow .blank { min-width:0; padding:0 1px; }
+  .practice .trow .blank { min-width:62px; }
+
+  /* page 2 */
+  .grid { left:53px; top:208px; width:720px; display:grid; grid-template-columns:repeat(3,240px); }
+  .grp { padding-bottom:6px; }
+  .grp .sub { padding-right:6px; font-size:13.5px; letter-spacing:-.1px; }
+  .grp .rows { margin-top:10px; }
+  .grp .line .sz { width:60px; }
+  .solo { font-weight:600; display:flex; align-items:flex-end; height:17.6px; margin-bottom:19px; }
+  .solo .blank { font-weight:600; margin:0 5px; }
+
+  /* ---------- exam ---------- */
+  .wrap[hidden], #exam[hidden] { display:none; }
+  #exam { max-width:680px; margin:0 auto; padding:12px 10px 60px; }
+  .card { background:#fff; border-radius:14px; padding:16px; margin-bottom:12px; box-shadow:0 1px 6px rgba(0,0,0,.12); }
+  .card h2 { margin:0 0 10px; font-size:22px; } .card p { margin:0 0 12px; font-size:15px; line-height:1.45; }
+  .pct { font-weight:500; color:#555; }
+  .big { width:100%; padding:13px; font-size:16px; }
+  .prog { display:flex; justify-content:space-between; font-size:13px; font-weight:600; color:#444; }
+  .track { height:6px; background:#e6e8ec; border-radius:3px; margin:8px 0 16px; overflow:hidden; } .track div { height:100%; background:var(--blue); }
+  .q { font-size:17px; font-weight:600; line-height:1.4; }
+  .hint { font-size:13px; color:#555; margin-top:6px; }
+  .opts { display:grid; gap:8px; margin:16px 0; }
+  .opt { display:flex; gap:10px; align-items:flex-start; text-align:left; width:100%; min-height:48px; padding:12px; border:2px solid #cfd3da; border-radius:12px; background:#fff; font-size:15px; line-height:1.35; font-weight:500; cursor:pointer; }
+  .opt.on { border-color:var(--blue); background:#e8f1fb; }
+  .mk { flex:none; width:18px; height:18px; margin-top:1px; border:2px solid #8a8f99; border-radius:50%; } .mk.sq { border-radius:4px; }
+  .opt.on .mk { border-color:var(--blue); background:var(--blue); box-shadow:inset 0 0 0 3px #fff; }
+  .exnav { display:flex; gap:8px; } .exnav .btn { flex:1; padding:12px; font-size:15px; } .btn:disabled { opacity:.4; }
+  .link { display:block; margin:14px auto 0; border:0; background:none; color:#555; text-decoration:underline; font-size:13px; cursor:pointer; }
+  .mh { text-transform:none; font-size:16px; font-weight:700; margin-bottom:8px; }
+  .missed { margin:0; padding-left:22px; } .missed li { margin-bottom:14px; font-size:14px; line-height:1.4; }
+  .mq { font-weight:600; } .ma { margin-top:3px; } .ma.bad { color:var(--bad); } .ma.ok { color:var(--ok); }
+
+  /* ---------- answer picker (opens right at the blank) ---------- */
+  #pop { position:absolute; z-index:20; width:min(330px, calc(100vw - 16px)); background:#fff; border-radius:14px; padding:10px 12px 12px; box-shadow:0 6px 28px rgba(0,0,0,.35); border:1px solid #c9ccd2; }
+  #pop[hidden] { display:none; }
+  .ptitle { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; font-weight:700; margin-bottom:8px; }
+  #popX { border:0; background:#eceef1; width:30px; height:30px; border-radius:50%; font-size:13px; cursor:pointer; flex:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; }
+  .chip { flex:1 0 auto; min-width:52px; min-height:44px; padding:8px 12px; border:2px solid #cfd3da; border-radius:10px; background:#fff; font-size:15px; font-weight:600; cursor:pointer; }
+  .chip.on { border-color:var(--blue); background:#e8f1fb; }
+  #popDone { margin-top:10px; padding:10px; font-size:15px; }
+
+  .keytbl th { border:0; height:24px; padding:0; font-weight:600; font-size:15.5px; text-align:center; vertical-align:top; }
+  /* ---------- large-text layout for phones ---------- */
+  .paper.narrow { width:430px; height:auto; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; grid-auto-flow:row dense; column-gap:14px; padding:0 20px; font-size:15px; line-height:20px; overflow:visible; }
+  .paper.narrow[hidden] { display:none; }
+  .paper.narrow > * { grid-column:1 / -1; }
+  .paper.narrow > .abs:not(.chev) { position:static; }
+  .paper.narrow > .c1 { grid-column:1; margin-bottom:18px; } .paper.narrow > .c2 { grid-column:2; margin-bottom:18px; }
+  .narrow .head { height:auto; padding-top:26px; }
+  .narrow .conf { font-size:12px; margin:6px 0 12px; }
+  .narrow .rule { width:72%; height:5px; margin:0 0 18px -20px; }
+  .narrow table.keytbl { width:100%; font-size:14.5px; line-height:19px; }
+  .narrow .keytbl th { font-size:13.5px; } .narrow .keytbl th:first-child { width:30%; } .narrow .keytbl th:last-child { width:27%; }
+  .narrow .keytbl td { height:auto; } .narrow .keytbl td.nm { font-size:13.5px; padding:6px 5px; }
+  .narrow .cellb { height:auto; min-height:50px; font-size:14.5px; line-height:19px; padding:6px 5px; }
+  .narrow h3 { font-size:14px; line-height:20px; }
+  .narrow .sect { margin:18px 0 14px; }
+  .narrow .line { height:22px; } .narrow .blank { height:22px; line-height:20px; font-size:15px; }
+  .narrow .vline { display:none; }
+  .narrow .temph { border-top:1.5px solid #000; padding-top:14px; margin-bottom:4px; }
+  .narrow .trow { height:28px; }
+  .narrow .bonus { margin-top:16px; }
+  .narrow .abs.line { margin-top:8px; }
+  .narrow .foot { margin:18px -20px 0; }
+  .narrow .chev { right:20px; }
+  .narrow .grid { width:auto; grid-template-columns:1fr 1fr; column-gap:14px; }
+  .narrow .grp { padding-bottom:14px; } .narrow .grp .sub { font-size:13px; line-height:17px; }
+  .narrow .solo { height:22px; }
+
+  /* ---------- type straight into the sheet ---------- */
+  input.blank { width:62px; min-width:0; font-family:inherit; color:inherit; outline:0; -webkit-appearance:none; appearance:none; }
+  input.blank.sm { width:34px; } input.blank.wide { width:112px; }
+  .trow input.blank, .practice .trow input.blank { width:62px; }
+  textarea.cellb { display:block; resize:none; font-family:inherit; color:inherit; outline:0; border-radius:0; -webkit-appearance:none; appearance:none; overflow:hidden; cursor:text; }
+  .blank:focus, .cellb:focus { background:var(--act); }
+  .key .blank, .key .cellb { cursor:default; }
+  .narrow input.blank { font-size:18.5px; width:66px; } .narrow input.blank.sm { width:40px; } .narrow input.blank.wide { width:130px; }
+  .narrow textarea.cellb { font-size:18.5px; line-height:22px; height:78px; min-height:0; padding:5px; }
+  .narrow .trow input.blank { width:104px; }
+  .narrow .keytbl th:first-child { width:27%; } .narrow .keytbl th:last-child { width:25%; }
+
+  /* ---------- phone, full sheet: answers written larger than the printed labels ---------- */
+  .tiny input.blank { font-size:19px; font-weight:600; overflow:visible; }
+  .tiny .trow input.blank, .tiny.practice .trow input.blank { width:98px; }
+  .tiny input.blank.wide { width:172px; }
+  .tiny textarea.cellb { font-size:25px; font-weight:600; line-height:1.12; padding:2px 4px; }
+
+  /* ---------- exam extras ---------- */
+  .counts { display:flex; gap:8px; margin-bottom:14px; } .counts .chip { flex:1; min-width:0; padding:8px 4px; }
+  .chip { min-height:44px; border:2px solid #cfd3da; border-radius:10px; background:#fff; font-size:15px; font-weight:600; cursor:pointer; }
+  .chip.on { border-color:var(--blue); background:#e8f1fb; }
+  .topic { border-top:1px solid #e1e4e9; padding:10px 0 2px; }
+  .th { display:flex; justify-content:space-between; gap:10px; font-weight:700; font-size:15px; } .tm { color:var(--bad); font-size:13px; white-space:nowrap; }
+  .tn { font-size:14px; line-height:1.45; margin-top:4px; color:#222; }
+  .fseg { margin:4px 0 12px; } .fseg button { font-size:13px; padding:8px 4px; }
+  .missed li { padding-left:2px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:20px; vertical-align:1px; }
+  .rok .tag { background:var(--okbg); color:var(--ok); } .rbad .tag { background:var(--badbg); color:var(--bad); }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="row">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-page="0" aria-selected="true">Brewista 101</button>
+      <button role="tab" data-page="1" aria-selected="false">Scoops Test</button>
+      <button role="tab" data-page="2" aria-selected="false">Exam</button>
+    </div>
+  </div>
+  <div class="row" id="tools">
+    <div class="seg">
+      <button id="mPractice" aria-pressed="true">Practice</button>
+      <button id="mKey" aria-pressed="false">Key</button>
+    </div>
+    <button class="btn primary" id="check">Check</button>
+    <button class="btn" id="reset">Reset</button>
+    <button class="btn" id="zoom"></button>
+    <span class="score" id="score" aria-live="polite"></span>
+  </div>
+</div>
+
+<div class="wrap" id="wrap">
+  <div class="stage" id="stage">
+    <div class="paper practice" id="p0"></div>
+    <div class="paper practice" id="p1" hidden></div>
+  </div>
+</div>
+<div id="exam" hidden></div>
+
+<script>
+(function () {
+  /* no pinch zoom, as on the rest of Shift Board (Safari ignores user-scalable=no) */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
+  var fields = [];           // {page,label,answer,type,keys,mode}
+  var vals = [], marks = [];
+  var page = 0, keyMode = false, active = null, narrow = false, zin = false, tiny = false;
+  var scores = [null, null];
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function reg(pg, label, answer, type, extra) {
+    var f = { page: pg, label: label, answer: answer, type: type || 'num' };
+    if (extra) for (var k in extra) f[k] = extra[k];
+    fields.push(f); vals.push(''); marks.push(null);
+    return fields.length - 1;
+  }
+  function blank(pg, label, answer, type, cls) {
+    var i = reg(pg, label, answer, type);
+    return '<input class="blank ' + (cls || '') + '" data-i="' + i + '" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="' + (type === 'num' || !type ? 'numeric' : 'text') + '">';
+  }
+  function cell(pg, label, answer, type, keys) {
+    var i = reg(pg, label, answer, type, { keys: keys });
+    return '<textarea class="cellb" data-i="' + i + '" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>';
+  }
+  function sizeLines(pg, name, sizes, answers, unit) {
+    return sizes.map(function (s, n) {
+      return '<div class="line"><span class="sz">' + s + '</span>' +
+        blank(pg, name + ' · ' + s + ' (' + unit + ')', String(answers[n])) + '</div>';
+    }).join('');
+  }
+  var chev = '<svg class="abs chev" width="68" height="20" viewBox="0 0 68 20" aria-hidden="true">' +
+    [0, 22, 44].map(function (x) {
+      return '<polygon fill="#fff" points="' + x + ',0 ' + (x + 13) + ',0 ' + (x + 23) + ',10 ' + (x + 13) + ',20 ' + x + ',20 ' + (x + 10) + ',10"/>';
+    }).join('') + '</svg>';
+  function frame(title, footer, body) {
+    return '<div class="abs head"><div class="title">' + title + '</div><div class="conf">CONFIDENTIAL</div></div>' +
+      '<div class="abs rule"></div>' + body +
+      '<div class="abs foot"><div>' + footer + '</div><div>Last Updated: December 2025</div></div>' + chev;
+  }
+
+  /* ---------- page 1: Brewista 101 ---------- */
+  var drinks = [
+    ['BLONDIE', 'Caramel & Vanilla', 'Smooth Mix', ['caramel', 'vanilla']],
+    ['SWEET & SALTY', 'Salted Caramel & White Chocolate', 'Smooth Mix', ['salted caramel', 'white chocolate']],
+    ['CINNAMON ROLL', 'Brown Sugar Cinnamon & White Chocolate', 'Smooth Mix', ['brown sugar', 'cinnamon', 'white chocolate']],
+    ['BRUNETTE', 'Caramel & Hazelnut', 'Mocha Mix', ['caramel', 'hazelnut']],
+    ['BANANA BREAD', 'Banana & Hazelnut', 'Mocha Mix', ['banana', 'hazelnut']],
+    ['SMOOTH 7', 'Irish Cream & White Chocolate', 'Smooth Mix', ['irish cream', 'white chocolate']],
+    ['COOKIE BUTTER', 'White Chocolate, Toasted Marshmellow, & Hazelnut', 'Smooth Mix', ['white chocolate', 'marshm', 'hazelnut']]
+  ];
+  var K = ['Kids', 'Small', 'Medium', 'Large'];
+  var b1 = '<table class="abs keytbl"><thead><tr><th></th><th>FLAVORS</th><th>MILK</th></tr></thead><tbody>' + drinks.map(function (d) {
+      var nice = d[0].charAt(0) + d[0].slice(1).toLowerCase();
+      return '<tr><td class="nm">' + esc(d[0]) + '</td><td>' + cell(0, nice + ' · flavors', d[1], 'flavor', d[3]) +
+        '</td><td>' + cell(0, nice + ' · milk', d[2], 'milk') + '</td></tr>';
+    }).join('') + '</tbody></table>' +
+    '<h3 class="abs sect">Fill Lines &amp; Temperature Range</h3>' +
+    '<div class="abs c1" style="left:55px;top:719px"><h3>Iced Drinks</h3><div style="margin-top:17.6px">' +
+      sizeLines(0, 'Iced drinks', K, [5, 8, 12, 16], 'oz') + '</div></div>' +
+    '<div class="abs c1" style="left:55px;top:864px"><h3>Light Ice</h3>' +
+      '<div class="line" style="margin-top:17.6px">= +&nbsp;' + blank(0, 'Light ice · add (oz)', '4', 'num', 'sm') + '&nbsp;oz</div>' +
+      '<h3 style="margin-top:18px">No Ice</h3>' +
+      '<div class="line" style="margin-top:17.6px">=&nbsp;&nbsp;' + blank(0, 'No ice · fill line', 'Fill to the top', 'top', 'wide') + '</div></div>';
+  var b1mid = '<div class="abs c2" style="left:291px;top:719px"><h3>Hot Espresso Drinks</h3><div style="margin-top:17.6px">' +
+      sizeLines(0, 'Hot espresso drinks', K, [6, 8, 10, 12], 'oz') + '</div></div>' +
+    '<div class="abs c2" style="left:291px;top:864px"><h3>Hot Non-Espresso Drinks</h3>' +
+      '<div style="font-size:13.5px">Cocoas, Matchas, Chais, Steamers</div><div style="margin-top:17.6px">' +
+      sizeLines(0, 'Hot non-espresso drinks', K, [8, 10, 14, 18], 'oz') + '</div></div>';
+  var temps = [['Kids', '110-120'], ['Drinkable', '140-150'], ['Regular', '160-170'], ['Extra Hot', '175-180'], ['Burnt', '181 +']];
+  var b1right = '<div class="abs vline"></div>' +
+    '<h3 class="abs temph" style="left:578px;top:719px">Temperature Range</h3>' +
+    '<div class="abs" style="left:578px;top:771px">' + temps.map(function (t) {
+      return '<div class="trow"><span class="sz">' + t[0] + '</span>' + blank(0, 'Temperature · ' + t[0] + ' (°F)', t[1], 'range') + '</div>';
+    }).join('') + '</div>' +
+    '<div class="abs bonus" style="left:557px;top:903px"><div style="font-weight:600">Bonus</div><div>(In Seconds)</div></div>' +
+    '<div class="abs line" style="left:557px;top:965px">Shot Window&nbsp;&nbsp;' + blank(0, 'Shot window · from (seconds)', '17', 'num', 'sm') +
+      '&nbsp;to&nbsp;' + blank(0, 'Shot window · to (seconds)', '27', 'num', 'sm') + '</div>' +
+    '<div class="abs line" style="left:557px;top:988px">Perfect Shot&nbsp;&nbsp;&nbsp;&nbsp;' + blank(0, 'Perfect shot (seconds)', '22', 'num', 'sm') + '</div>';
+  document.getElementById('p0').innerHTML = frame('BREWISTA 101 KEY', 'Brewista 101 Key', b1 + b1mid + b1right);
+
+  /* ---------- page 2: Scoops Test ---------- */
+  var S = ['Small', 'Medium', 'Large'];
+  var groups = [
+    ['CLASSICS', 'Lattes, Mochas, Breves, Macchiatos, House Blends, Chai Lattes, Matcha Lattes, Cocoas, Cold Brew', [1, 1, 1]],
+    ['ORIGINAL BREVES', 'Blondie, Smooth 7, Cinnamon Roll, Sweet & Salty, Cookie Butter', [1, 2, 2]],
+    ['ORIGINAL MOCHAS', 'Banana Bread, Brunette', [1, 1, 2]],
+    ['7 FIZZ CHILLER', '', [2, 3, 4]], ['TEA CHILLER', '', [2, 3, 4]], ['7 ENERGY CHILLER', '', [1, 1, 2]],
+    ['SPECIAL 7’S', '(Hand blended coffee chiller)', [2, 3, 4]], ['7 FIZZ', '', [2, 3, 4]], ['ICED LEMONADE', '', [1, 1, 2]],
+    ['COFFEE CHILLER', '', [1, 1, 2]], ['LEMON FREEZE', '', [1, 1, 2]], ['ICED 7 ENERGY', '', [1, 1, 2]],
+    ['SMOOTHIES', '', [1, 1, 2]], ['MATCHA CHILLER', '', [1, 1, 2]], ['LEMONADE CHILLER', '', [1, 1, 2]],
+    ['CHAI CHILLER', '', [1, 1, 2]], ['HOT TEA', '', [1, 1, 1]], ['ICED TEA', '', [1, 2, 3]],
+    ['S.F &/ OR MILK ALT. MOCHAS', '', [1, 2, 2]], ['S.F  7 ENERGY CHILLER', '', [2, 3, 4]], ['SHAKES', '', [2, 3, 4]],
+    ['FLAVORED WATER', '', [1, 2, 3]], ['CREAM SCOOPS', '', [1, 2, 2]]
+  ];
+  var b2 = '<div class="abs grid">' + groups.map(function (g) {
+    return '<div class="grp"><h3>' + esc(g[0]) + '</h3>' + (g[1] ? '<div class="sub">' + esc(g[1]) + '</div>' : '') +
+      '<div class="rows">' + sizeLines(1, g[0].replace(/\s+/g, ' '), S, g[2], 'scoops') + '</div></div>';
+  }).join('') +
+    '<div class="grp"><div class="solo">ALL KIDS ' + blank(1, 'All kids (scoops)', '1', 'num', 'sm') + '</div>' +
+    '<div class="solo">1 SCOOP = ' + blank(1, '1 scoop = how many oz', '1', 'num', 'sm') + ' oz</div></div></div>';
+  document.getElementById('p1').innerHTML = frame('SCOOPS TEST KEY', 'Scoops Test Key', b2);
+
+  /* ---------- behaviour ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var papers = [$('p0'), $('p1')], els = [];
+  document.querySelectorAll('[data-i]').forEach(function (el) { els[+el.dataset.i] = el; });
+
+  function correct(i) {
+    var f = fields[i], v = (vals[i] || '').trim().toLowerCase();
+    if (!v) return false;
+    if (f.type === 'flavor') return f.keys.every(function (k) { return v.indexOf(k) >= 0; });
+    if (f.type === 'milk') return v.indexOf(f.answer.split(' ')[0].toLowerCase()) >= 0 && v.indexOf(f.answer === 'Smooth Mix' ? 'mocha' : 'smooth') < 0;
+    if (f.type === 'top') return v.indexOf('top') >= 0;
+    if (f.type === 'range') {
+      var n = function (s) { return s.toLowerCase().replace(/\s+/g, '').replace(/[–—]|to/g, '-').replace(/°|f$/g, ''); };
+      return n(v) === n(f.answer);
+    }
+    return v === f.answer.toLowerCase();
+  }
+  function paint(i) {
+    var el = els[i];
+    el.value = keyMode ? fields[i].answer : vals[i];
+    el.readOnly = keyMode;
+    el.classList.toggle('ok', !keyMode && marks[i] === true);
+    el.classList.toggle('bad', !keyMode && marks[i] === false);
+    el.setAttribute('aria-label', fields[i].label);
+    grow(el);
+  }
+  function grow(el) {
+    if (el.tagName !== 'TEXTAREA') return;
+    el.style.height = ''; el.style.fontSize = '';
+    if (narrow) { if (el.scrollHeight > el.clientHeight) el.style.height = (el.scrollHeight + 2) + 'px'; return; }
+    if (!tiny) return;
+    for (var fs = 25; fs > 16 && el.scrollHeight > el.clientHeight + 1; fs--) el.style.fontSize = (fs - 1) + 'px';
+  }
+  function paintAll() {
+    for (var i = 0; i < fields.length; i++) paint(i);
+    papers.forEach(function (p, n) {
+      p.hidden = n !== page;
+      p.classList.toggle('key', keyMode); p.classList.toggle('practice', !keyMode);
+    });
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', String(+b.dataset.page === page)); });
+    $('mPractice').setAttribute('aria-pressed', String(!keyMode));
+    $('mKey').setAttribute('aria-pressed', String(keyMode));
+    $('check').disabled = $('reset').disabled = keyMode;
+    $('score').textContent = page === 2 ? '' : keyMode ? 'Answer key' : (scores[page] || '');
+    $('tools').style.display = page !== 2 ? '' : 'none';
+    $('wrap').hidden = page === 2; $('exam').hidden = page !== 2;
+  }
+  $('stage').addEventListener('input', function (e) {
+    var el = e.target.closest('[data-i]'); if (!el || keyMode) return;
+    var i = +el.dataset.i;
+    vals[i] = el.value; marks[i] = null; scores[page] = null;
+    el.classList.remove('ok', 'bad'); $('score').textContent = ''; grow(el);
+  });
+  $('stage').addEventListener('keydown', function (e) {
+    var el = e.target.closest('[data-i]'); if (!el || e.key !== 'Enter') return;
+    e.preventDefault();
+    var j = +el.dataset.i + 1;
+    if (j < fields.length && fields[j].page === page) els[j].focus(); else el.blur();
+  });
+  $('mPractice').onclick = function () { keyMode = false; paintAll(); };
+  $('mKey').onclick = function () { keyMode = true; paintAll(); };
+  $('check').onclick = function () {
+    var n = 0, t = 0;
+    fields.forEach(function (f, i) { if (f.page !== page) return; t++; marks[i] = correct(i); if (marks[i]) n++; });
+    scores[page] = n + ' / ' + t + (n === t ? ' ✓' : '');
+    paintAll();
+  };
+  $('reset').onclick = function () {
+    fields.forEach(function (f, i) { if (f.page === page) { vals[i] = ''; marks[i] = null; } });
+    scores[page] = null; paintAll();
+  };
+  $('zoom').onclick = function () { narrow = !narrow; zin = false; paintAll(); fit(); };
+  // phone, full sheet: zoom in on the blank being written, zoom back out when done
+  $('stage').addEventListener('focusin', function (e) {
+    var el = e.target.closest('[data-i]'); if (!el || keyMode || !tiny) return;
+    if (!zin) { zin = true; zinAt = Date.now(); fit(); }
+    setTimeout(function () { try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (x) {} }, 60);
+  });
+  // tapping anywhere that is not a blank leaves the zoom (iOS does not blur on background taps)
+  function leaveZoom(t) {
+    if (!zin || Date.now() - zinAt < 600 || (t && t.closest && t.closest('[data-i]'))) return;
+    var a = document.activeElement; if (a && a.blur) a.blur();
+    zin = false; fit();
+  }
+  var tx = 0, ty = 0, zinAt = 0;
+  document.addEventListener('touchstart', function (e) { var t = e.touches[0]; tx = t.clientX; ty = t.clientY; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    var t = e.changedTouches[0];
+    if (Math.abs(t.clientX - tx) < 10 && Math.abs(t.clientY - ty) < 10) leaveZoom(e.target);
+  }, { passive: true });
+  document.addEventListener('click', function (e) { leaveZoom(e.target); });
+  $('stage').addEventListener('focusout', function () {
+    setTimeout(function () {
+      var a = document.activeElement;
+      if (zin && !(a && a.closest && a.closest('[data-i]'))) { zin = false; fit(); }
+    }, 250);
+  });
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.onclick = function () { location.hash = HASH[+b.dataset.page]; go(+b.dataset.page); };
+  });
+  var HASH = ['brewista-101', 'scoops-test', 'exam'];
+  function go(p) { if (p === page) return; page = p; active = null; paintAll(); fit(); }
+  function fromHash() { var i = HASH.indexOf(location.hash.slice(1)); go(i < 0 ? 0 : i); }
+  window.addEventListener('hashchange', fromHash);
+
+  function fit() {
+    if (page === 2) return;
+    $('zoom').textContent = narrow ? 'Full sheet' : 'Large text';
+    var avail = $('wrap').clientWidth - 16, st = $('stage').style;
+    var base = Math.min(1, avail / 816);
+    tiny = !narrow && base < 0.8;
+    var s = narrow ? Math.min(1.15, avail / 430) : (zin && tiny ? Math.min(1, base * 1.45) : base);
+    papers.forEach(function (p) {
+      p.classList.toggle('narrow', narrow); p.classList.toggle('tiny', tiny);
+      p.style.transform = narrow ? 'none' : 'scale(' + s + ')';
+      p.style.zoom = narrow ? s : '';
+    });
+    st.width = narrow ? '' : 816 * s + 'px';
+    st.height = narrow ? '' : 1056 * s + 'px';
+    fitTitles();
+    els.forEach(grow);
+  }
+  function fitTitles() {
+    // match the printed sheet: the page-1 title spans 499px of the 816px page
+    if (page === 2) return;
+    var t = papers[page].querySelector('.title');
+    t.style.fontSize = '100px';
+    var w = t.scrollWidth, ratio = papers[page].querySelector('.title').textContent.length / 16;
+    if (w > 0) document.querySelectorAll('.title').forEach(function (x) { x.style.fontSize = (100 * (narrow ? 300 : 499) * ratio / w) + 'px'; });
+  }
+  /* ---------- exam: 100-question pool, random order every attempt ---------- */
+  var T = ['110°-120°', '140°-150°', '160°-170°', '175°-180°'];
+  var H = ['Anything above 120°', 'Anything above 150°', 'Anything above 170°', '181° and above'];
+  var MK = ['Smooth Mix', 'Mocha Mix', 'Whole milk', 'Skim milk'];
+  var P = ['1-1-1', '1-1-2', '1-2-2', '2-3-4'];
+  var N = ['1', '2', '3', '4'];
+  var G = ['Adjust grinder coarser', 'Adjust grinder finer', 'Use more espresso per shot', 'Change nothing and keep serving'];
+  var SY = ['Caramel and Vanilla', 'Salted Caramel and White Chocolate', 'Brown Sugar Cinnamon and White Chocolate', 'Caramel and Hazelnut',
+    'Banana and Hazelnut', 'Irish Cream and White Chocolate', 'White Chocolate, Hazelnut, and Toasted Marshmallow'];
+  function R(q, a) { return { q: q, t: 'R', a: a }; }
+  function TF(q, a, n) { return { q: q, t: 'TF', a: a ? 'True' : 'False', n: n }; }
+  function F(q, a, o) { return { q: q, t: 'F', a: a, o: o }; }
+  function O(q, a, o) { return { q: q, t: 'O', a: a, o: o }; }
+  function SQ(q, a) { return { q: q, t: 'SY', a: a }; }
+  function M(q, a, d) { return { q: q, t: 'M', a: a, d: d }; }
+  var POOL = [
+    R('What is the correct recipe for a medium vanilla shake?', '3 oz vanilla, 9 oz ice cream mix'),
+    R('If no premix flavor bottles are available, what is the correct recipe for a small iced sugar-free Banana Bread Mocha?', '1/2 scoop SF chocolate, 1/4 scoop SF banana, 1/4 scoop SF hazelnut, 2 espresso shots, Smooth Mix'),
+    F('Which drink temperatures would be too hot to serve if the drink is ordered "extra hot"?', '181° and above', H),
+    O('Which Classic drinks use two espresso shots for a small, two for a medium, and four for a large?', 'All except Americano and cold brew', ['All except Americano and cold brew', 'Every Classic drink', 'Only lattes and mochas', 'Only Americano and cold brew']),
+    TF('All lemonade scoops are 1-1-2.', true),
+    R('What is the correct recipe for a medium mango smoothie?', '9 oz mango smoothie mix, 3 oz ice cream mix'),
+    R('What is the correct recipe for a large iced Toasted Marshmallow, Sugar Cookie, Blondie?', '2/3 scoop Toasted Marshmallow, 2/3 scoop Sugar Cookie, 2/3 scoop Blondie, 4 espresso shots, Smooth Mix'),
+    TF('All hot, iced, and chai chillers get one scoop of flavor if requested.', false),
+    F('How many scoops of flavor go in a medium iced strawberry green tea?', '2', N),
+    F('How many scoops of flavor go in a large iced strawberry lemonade?', '2', N),
+    F('How many ounces are our scoops?', '1 ounce', ['1/2 ounce', '1 ounce', '1 1/2 ounces', '2 ounces']),
+    TF('More ice cream mix is used in a smoothie than in a shake.', false),
+    R('Select the correct recipe for a medium blue raspberry lemonade Chiller.', '1 oz blue raspberry, fill to the 6 with lemon concentrate, then fill to the 12 with lemonade'),
+    R('What is the correct recipe for a medium half-sweet oat milk Blondie Chiller?', '1 1/2 scoops Blondie, 2 espresso shots, fill to the 9 oz line with oat milk'),
+    O('Select the ingredients of the regular Chiller barrel.', 'Espresso, Sugar, Whole milk', ['Espresso, Sugar, Whole milk', 'Espresso, Sugar, Smooth Mix', 'Espresso, Chocolate, Whole milk', 'Espresso, Sugar, Ice cream mix']),
+    F('How many total ounces of flavor, espresso shots, and milk would be in a small almond milk mocha Chiller?', '6', ['4', '6', '8', '9']),
+    SQ('Select all syrups and/or sauces used to make a Blondie.', SY[0]),
+    M('Select all applicable examples that would require a mocha to be made without any Mocha Mix.', ['Sugar-free', 'Milk alternative', 'Skinny'], ['Decaf', 'Extra hot', 'Iced']),
+    R('What is the correct recipe for a large decaf mocha Chiller?', '4 scoops chocolate, 4 decaf espresso shots, fill to the 12 with mocha mix'),
+    F("Which temperatures are too hot for kids' drinks?", 'Anything above 120°', H),
+    R('Select the correct recipe for a large lemonade Chiller.', '8 oz lemonade concentrate, 8 oz lemonade'),
+    F("What is the correct temperature range for serving kids' drinks?", T[0], T),
+    F('How many scoops of flavor go in a medium Blondie Chiller?', '1', N),
+    F('What should you do if your espresso shots are pulling too long?', G[0], G),
+    F('What should you do if your espresso shots are pulling too short?', G[1], G),
+    F('How many scoops of flavor go in a small sugar-free Smooth 7 Chiller?', '2', N),
+    F('Which is the correct temperature range for regular hot drinks (not including "extra hot" or "drinkable")?', T[2], T),
+    F('What is the temperature range for a hot drink ordered "drinkable"?', T[1], T),
+    F('How many scoops of cream go in a medium Americano, if requested?', '2', N),
+    F('Which milk goes in a breve?', 'Smooth Mix', MK),
+    F('How many scoops of flavor go in a medium iced raspberry lemonade?', '1', N),
+    F('Which shot times are within the acceptable 7 Brew shot window?', 'Anything between 17-27 seconds', ['Anything between 15-25 seconds', 'Anything between 17-27 seconds', 'Anything between 20-30 seconds', 'Anything between 22-32 seconds']),
+    F('How many shots of espresso go in kids coffee drinks?', '1', N),
+    F('The default cream for 7 Fizz Sodas are:', '1-1-2-2', ['1-1-1-1', '1-1-2-2', '1-2-2-3', '1-2-3-4']),
+    F('What is the default cream for a 7 Fizz Soda?', 'Smooth Mix', MK),
+    F('How many scoops of flavor go in a medium raspberry green tea Chiller?', '3', N),
+    R('What is the correct recipe for a kids iced blue raspberry 7 Fizz Soda?', '1 scoop blue raspberry, fill to the 5 oz line with sparkling water'),
+    R('What is the correct recipe for a small iced caramel chai latte?', '1 scoop caramel, fill to the 8 oz line with chai latte mix'),
+    R('What is the correct recipe for a medium hot/iced caramel-cupcake mocha?', '1/2 scoop caramel, 1/2 scoop cupcake, double shot espresso, Mocha Mix'),
+    R('What is the correct way to build a large iced pineapple 7 Energy?', '2 scoops pineapple, fill to the 16 oz line with 7 Energy, then pour over ice'),
+    SQ('Select all syrups and/or sauces used to make a Brunette.', SY[3]),
+    M('Select all drink orders that would use 1 total scoop of flavor for a small, 2 total scoops for a medium, and 2 total scoops for a large.', ['Hot almond milk vanilla mocha', 'Iced sugar-free Cookie Butter Breve', 'Hot skim milk Brunette', 'Iced sugar-free Blondie'], ['Hot caramel latte', 'Iced Brunette', 'Iced Banana Bread Mocha']),
+    F('How many ounces of liquid would you add to a light ice drink?', '4 ounces', ['2 ounces', '4 ounces', '6 ounces', '8 ounces']),
+    SQ('Select all syrups and/or sauces used to make a Banana Bread Mocha.', SY[4]),
+    SQ('Select all syrups and/or sauces used to make a Cookie Butter Breve.', SY[6]),
+    R('What is the correct recipe for a medium hot/iced white chocolate-caramel breve?', '1/2 scoop white chocolate, 1/2 scoop caramel, double shot espresso, Smooth Mix'),
+    F('How many scoops of flavor go in a kids cocoa?', '1', N),
+    TF('1, 2, 3, 4 and 4, 6, 9, 12 are our main measurement numbers for making both smoothies and shakes.', true),
+    F('How many total ounces of liquid do Special 7 Chillers get for smalls, mediums, and larges?', '6, 9, 12', ['4, 6, 9', '5, 8, 12', '6, 9, 12', '8, 12, 16']),
+    TF('ALL Classic drinks use two espresso shots for a small, two for a medium, and four for a large.', false),
+    SQ('Select all syrups and/or sauces used to make a Smooth 7.', SY[5]),
+    TF('Cold foam is a $.75 upcharge.', true),
+    F('How many scoops of flavor go in a small, medium, and large sugar-free Banana Bread Mocha?', '1-2-2', P),
+    F('How many scoops of flavor go in a small watermelon 7 Energy Chiller?', '1', N),
+    SQ('Select all syrups and/or sauces used to make a Cinnamon Roll.', SY[2]),
+    O('Which question should you ask a customer who orders a 7 Fizz Soda?', 'Would you like cream in your 7 Fizz Soda?', ['Would you like cream in your 7 Fizz Soda?', 'Would you like that sugar-free?', 'Would you like an extra scoop of flavor?', 'Would you like that blended?']),
+    R('What is the correct recipe for a large hot/iced coconut mocha?', '1 scoop coconut, 4 espresso shots, Mocha Mix'),
+    F('How many scoops of flavor go in a medium sugar-free caramel mocha?', '2', N),
+    F('How many scoops of strawberry go in a large strawberry lemonade Chiller?', '2', N),
+    R('What is the correct recipe for a large almond milk Brunette Chiller?', '2 scoops Brunette, 2 scoops chocolate, 4 espresso shots, fill to the 12 oz line with almond milk'),
+    R('What is the correct recipe for a small hot/iced sugar-free mocha?', '1 scoop sugar-free chocolate, 2 espresso shots, Smooth Mix'),
+    F('How many scoops of flavor go in a medium Original Mocha?', '1', N),
+    F('Which milk goes in a hot skinny latte?', 'Skim milk', MK),
+    TF("Other than a kids drink, if you burn your milk or get it too hot, you can add cold milk to bring it down to the correct temperature.", false),
+    F('What are the normal scoops of cream for our Americanos, if requested?', '1-2-2', P),
+    M('If a medium hot or iced Brunette is ordered with almond milk, select all of the following that would change about the recipe.', ['Almond milk would be used instead of the usual milk', 'Two scoops of total flavor would be used', 'Half of the total flavor would be dark chocolate sauce'], ['The espresso shots would be left out', 'Skim milk would be used']),
+    O('Select the correct order of ingredients for a Blondie.', 'Flavor, shots, milk', ['Flavor, shots, milk', 'Shots, flavor, milk', 'Milk, flavor, shots', 'Flavor, milk, shots']),
+    M('If a small hot or iced caramel mocha is ordered "Skinny", select all of the following that would change about the recipe.', ['Skim milk would be used instead of the usual milk', 'Sugar-free flavor would be used', 'Half of the total flavor would be SF dark chocolate sauce'], ['Almond milk would be used', 'An extra espresso shot would be added']),
+    F('What are the fill lines for kids, small, medium, and large iced drinks?', '5, 8, 12, 16', ['4, 8, 12, 16', '5, 8, 12, 16', '6, 8, 10, 12', '8, 10, 14, 18']),
+    F('How many scoops of flavor go in a small, medium, and large Original Mocha?', '1-1-2', P),
+    F('How many scoops of flavor go in a large sugar-free strawberry Energy Chiller?', '4', N),
+    TF('Hot and iced chai lattes are classic drinks at 7 Brew, so they follow the same flavor scoop rules as our hot and iced classic coffee drinks.', true),
+    TF('If a mocha Chiller is only requested decaf, whole milk should be used as the milk.', false),
+    F('If a hot drink is ordered "drinkable," which temperatures would be too hot to serve?', 'Anything above 150°', H),
+    R('What is the correct recipe for a medium sugar-free strawberry 7 Energy Chiller?', '3 scoops sugar-free strawberry, fill to the 12 oz line with sugar-free 7 Energy'),
+    F('Which milk goes in an iced sugar-free mocha?', 'Smooth Mix', MK),
+    TF('This is the correct recipe for a large cherry lemon freeze: 2 scoops of cherry, fill to the 8 with lemon concentrate, fill to the 16 with ice cream mix, full cup of ice.', true),
+    F('What are the correct flavor scoops for Cold Brew?', '1-1-1', P),
+    F('How many scoops of flavor go in a medium hot/iced sugar-free Smooth 7?', '2', N),
+    R('What is the correct recipe for a large cappuccino?', '4 espresso shots, half steamed whole milk, half whole milk froth'),
+    M('Select all Classic coffee drinks.', ['Breve', 'Cappuccino', 'Americano', 'Latte', 'Mocha', 'Caramel Macchiato'], ['Blondie', 'Brunette', 'Smooth 7']),
+    R('What is the correct recipe for a large hot skinny vanilla mocha?', '1 scoop sugar-free vanilla, 1 scoop sugar-free chocolate, quad shot espresso, skim milk'),
+    F('Which milk goes in a cappuccino?', 'Whole milk', MK),
+    F('How many scoops of flavor go in large Classic drinks?', '1', N),
+    M('What are the reasons we would need to make a hand-blended Special 7 Chiller instead of using our Chiller Machine?', ['Sugar-free', 'Only 1 shot of espresso', 'Decaf', 'Milk alternative'], ['A large size is ordered', 'Whipped cream is requested']),
+    SQ('Select all syrups and/or sauces used to make a Sweet & Salty.', SY[1]),
+    R('What is the correct recipe for a medium hot/iced almond milk hazelnut mocha?', '1 scoop hazelnut, 1 scoop chocolate, 2 espresso shots, almond milk'),
+    TF('A large light ice drink will have 22 ounces of total liquid.', false, 'It would be 20.'),
+    R('What is the correct recipe for a large hot oat milk Smooth 7?', '2 scoops Smooth 7 flavor, 4 espresso shots, oat milk'),
+    F('What is the temperature range of a hot drink ordered "extra hot?"', T[3], T),
+    R('What is the correct recipe for a medium hot/iced almond milk Brunette?', '1 scoop Brunette flavor, 1 scoop chocolate, 2 espresso shots, almond milk'),
+    F('How many scoops of flavor go in a medium coconut milk Banana Bread Mocha Chiller?', '3', N),
+    TF('If a Smooth 7 Chiller is requested sugar-free, Smooth Mix should be used as the milk.', false, 'It would be whole milk.'),
+    TF('Hot and iced chai lattes use whole milk by default.', true),
+    TF('A caramel mocha, a hot Americano, and an Irish cream latte are all Classic drinks.', true),
+    F('How many scoops of flavor go in a large iced orange 7 Fizz Soda?', '4', N),
+    R('What is the correct recipe for a medium brown sugar cinnamon chai Chiller?', '1 scoop brown sugar cinnamon, fill to the 9 oz line with chai concentrate, then to the 12 with ice cream mix'),
+    R('What is the correct recipe for a medium iced Strawberry, Orange, Ocean Breeze Energy?', '1/3 scoop Strawberry, 1/3 scoop Orange, 1/3 scoop Ocean Breeze, fill to the 12 oz line with regular energy'),
+    F('How many scoops of flavor go in medium Classic drinks?', '1', N),
+    F('How many scoops of flavor go in a small, medium, and large Original Breve?', '1-2-2', P)
+  ];
+
+
+  var TAGS = 'shake sf temp shots cold shake orig chiller cold cold fill shake chiller chiller chiller chiller orig sf chiller temp chiller temp chiller shots shots chiller temp temp cream milk cold shots shots cream cream chiller cold classic classic cold orig sf fill orig orig classic classic shake chiller shots orig cream sf chiller orig cream classic sf chiller chiller sf orig milk temp cream sf classic sf fill orig chiller classic chiller temp chiller milk chiller classic sf classic classic sf milk classic chiller orig sf fill sf temp sf chiller chiller milk classic cold chiller cold classic orig'.split(' ');
+  POOL.forEach(function (p, i) { p.tp = TAGS[i]; });
+  var TOPICS = {
+    temp: ['Temperatures', 'Kids 110–120°, Drinkable 140–150°, Regular 160–170°, Extra Hot 175–180°, Burnt 181°+. Anything above the top of its range is too hot to serve, and burnt milk can’t be fixed by adding cold milk.'],
+    fill: ['Fill lines, light ice & scoop size', 'Iced fill lines are 5 / 8 / 12 / 16 oz. Light ice adds 4 oz (so a large is 20 oz), no ice means fill to the top, and 1 scoop = 1 oz.'],
+    shots: ['Espresso shots & shot window', 'The shot window is 17–27 seconds with 22 as the perfect shot. Pulling too long → grind coarser; too short → grind finer. Classics use 2-2-4 shots except Americano and cold brew, and kids coffee drinks get 1 shot.'],
+    classic: ['Classic drinks', 'Classics (lattes, mochas, breves, cappuccinos, Americanos, caramel macchiatos, chai lattes, cocoas, cold brew) get 1-1-1 scoops, and split flavors share that one scoop. Build order is flavor, shots, milk.'],
+    orig: ['Originals — syrups & scoops', 'Blondie = caramel + vanilla. Sweet & Salty = salted caramel + white chocolate. Cinnamon Roll = brown sugar cinnamon + white chocolate. Brunette = caramel + hazelnut. Banana Bread = banana + hazelnut. Smooth 7 = Irish cream + white chocolate. Cookie Butter = white chocolate + toasted marshmallow + hazelnut. Original Breves are 1-2-2 scoops; Original Mochas are 1-1-2.'],
+    sf: ['Sugar-free, milk-alternative & skinny drinks', 'These can’t use Mocha Mix, so scoops become 1-2-2 and on mochas half the flavor is (SF) chocolate sauce. Skinny = skim milk + sugar-free flavor; sugar-free alone uses Smooth Mix; a milk alternative uses that milk.'],
+    milk: ['Which milk goes in what', 'Breves and sugar-free mochas use Smooth Mix, Original Mochas use Mocha Mix, cappuccinos and chai lattes use whole milk, and skinny drinks use skim milk.'],
+    chiller: ['Chillers & blended drinks', 'Machine coffee Chillers are 1-1-2. Hand-blended Special 7s (needed for sugar-free, decaf, milk alternative or only 1 shot) are 2-3-4 scoops with 6 / 9 / 12 oz of liquid. Tea, 7 Fizz and S.F. 7 Energy Chillers are 2-3-4; 7 Energy, lemonade, matcha and chai Chillers are 1-1-2. A sugar-free Chiller uses whole milk; a decaf-only mocha Chiller still uses Mocha Mix.'],
+    cold: ['Iced lemonade, tea, 7 Fizz & 7 Energy', 'Iced lemonade and iced 7 Energy are 1-1-2, iced tea is 1-2-3, and 7 Fizz is 2-3-4 (kids always 1). Split flavors share the total.'],
+    cream: ['Cream & extras', 'Cream scoops are 1-2-2 (Americanos, if requested). 7 Fizz cream is 1-1-2-2 with Smooth Mix by default — always ask if they want cream. Cold foam is a $.75 upcharge.'],
+    shake: ['Smoothies & shakes', 'Both use the 1-2-3-4 and 4-6-9-12 numbers. A medium shake is 3 oz flavor + 9 oz ice cream mix; a medium smoothie is 9 oz smoothie mix + 3 oz ice cream mix — so shakes use more ice cream mix.']
+  };
+  var examN = 100;
+
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  var ALT = { '1': ['2', '3'], '2': ['1', '3', '4'], '3': ['2', '4'], '4': ['2', '3'], '5': ['6', '8'], '6': ['8', '9'], '8': ['6', '12'], '9': ['6', '12'],
+    '12': ['9', '16'], '16': ['12', '20'], '1/2': ['1/4', '1'], '1/4': ['1/2', '1'], '1/3': ['1/2', '2/3'], '2/3': ['1/3', '1'], '1 1/2': ['1', '2', '3'] };
+  var SWAP = [['Smooth Mix', 'Mocha Mix'], ['Mocha Mix', 'Smooth Mix'], ['mocha mix', 'smooth mix'], ['skim milk', 'whole milk'], ['whole milk', 'skim milk'],
+    ['almond milk', 'oat milk'], ['oat milk', 'almond milk'], ['double shot', 'quad shot'], ['quad shot', 'double shot']];
+  function tidy(s) {
+    return s.replace(/((?:\d+ )?\d\/\d|\d+) scoops?/g, function (m, n) { return n + (n === '1' || /^\d\/\d$/.test(n) ? ' scoop' : ' scoops'); })
+      .replace(/\b1 (decaf )?espresso shots/g, '1 $1espresso shot');
+  }
+  // wrong answers for recipe questions: the right recipe with one amount or one milk changed
+  function mutate(ans) {
+    var re = /\d+ \d\/\d|\d\/\d|\d+/g, out = {}, m, hits = [];
+    while ((m = re.exec(ans))) hits.push(m);
+    hits.forEach(function (h) {
+      if (h[0] === '7' && / Energy/.test(ans.slice(h.index + 1, h.index + 8))) return;
+      (ALT[h[0]] || []).forEach(function (alt) {
+        out[tidy(ans.slice(0, h.index) + alt + ans.slice(h.index + h[0].length))] = 1;
+      });
+    });
+    SWAP.forEach(function (p) { if (ans.indexOf(p[0]) >= 0) out[ans.split(p[0]).join(p[1])] = 1; });
+    delete out[ans];
+    return Object.keys(out);
+  }
+  function makeItem(p) {
+    var opts;
+    if (p.t === 'R') opts = shuffle([p.a].concat(shuffle(mutate(p.a)).slice(0, 3)));
+    else if (p.t === 'TF') opts = ['True', 'False'];
+    else if (p.t === 'F') opts = p.o;
+    else if (p.t === 'O') opts = shuffle(p.o);
+    else if (p.t === 'SY') opts = shuffle([p.a].concat(shuffle(SY.filter(function (x) { return x !== p.a; })).slice(0, 3)));
+    else opts = shuffle(p.a.concat(p.d));
+    return { q: p.q, opts: opts, multi: p.t === 'M', correct: p.t === 'M' ? p.a : [p.a], note: p.n, tp: p.tp };
+  }
+  var ex = null; // {items, picks, cur, done}
+  function newExam() {
+    var items = shuffle(POOL).slice(0, examN).map(makeItem);
+    ex = { items: items, picks: items.map(function () { return []; }), cur: 0, done: false, filter: 'wrong' };
+    renderExam(); scrollTop();
+  }
+  function scrollTop() { try { window.scrollTo(0, 0); } catch (e) {} }
+  function right(i) {
+    var a = ex.picks[i].slice().sort().join('|'), b = ex.items[i].correct.slice().sort().join('|');
+    return a === b;
+  }
+  function renderExam() {
+    var el = $('exam'), h;
+    if (!ex) {
+      h = '<div class="card"><h2>Practice exam</h2><p>Questions are pulled at random from the ' + POOL.length + '-question pool, in a new order every time, with the answer choices shuffled too.</p>' +
+        '<div class="hint" style="margin:0 0 8px">How many questions?</div><div class="counts">' + [10, 25, 50, 100].map(function (n) {
+          return '<button class="chip' + (n === examN ? ' on' : '') + '" data-n="' + n + '">' + (n === 100 ? 'All 100' : n) + '</button>';
+        }).join('') + '</div>' +
+        '<button class="btn primary big" data-act="new">Start exam</button></div>';
+    } else if (ex.done) {
+      var n = 0, tot = ex.items.length, by = {}, rows = '';
+      ex.items.forEach(function (it, i) {
+        var ok = right(i); if (ok) n++;
+        var t = by[it.tp] || (by[it.tp] = { miss: 0, all: 0 }); t.all++; if (!ok) t.miss++;
+        if (ex.filter === 'all' || (ex.filter === 'wrong') === !ok)
+          rows += '<li class="' + (ok ? 'rok' : 'rbad') + '"><div class="mq"><span class="tag">' + (ok ? 'Correct' : 'Wrong') + '</span> ' + esc(it.q) + '</div>' +
+            (ok ? '' : '<div class="ma bad">Your answer: ' + esc(ex.picks[i].join('; ') || 'No answer') + '</div>') +
+            '<div class="ma ok">' + (ok ? 'Answer: ' : 'Correct: ') + esc(it.correct.join('; ')) + (it.note ? ' — ' + esc(it.note) : '') + '</div></li>';
+      });
+      var weak = Object.keys(by).filter(function (k) { return by[k].miss; }).sort(function (a, b) { return by[b].miss - by[a].miss || by[b].miss / by[b].all - by[a].miss / by[a].all; });
+      var study = '';
+      if (weak.length) {
+        var top = weak[0], lead = by[top].miss >= 2 && (weak.length === 1 || by[top].miss > by[weak[1]].miss)
+          ? 'Most of your misses were about <b>' + esc(TOPICS[top][0].toLowerCase()) + '</b> — start there.'
+          : weak.length === 1 ? 'Your miss was about <b>' + esc(TOPICS[top][0].toLowerCase()) + '</b>.'
+          : 'Your misses were spread across ' + weak.length + ' topics, with no single one standing out.';
+        study = '<div class="card"><h3 class="mh">What to study</h3><p>' + lead + '</p>' + weak.map(function (k) {
+          return '<div class="topic"><div class="th"><span>' + esc(TOPICS[k][0]) + '</span><span class="tm">missed ' + by[k].miss + ' of ' + by[k].all + '</span></div><div class="tn">Remember: ' + esc(TOPICS[k][1]) + '</div></div>';
+        }).join('') + '</div>';
+      }
+      var F = [['wrong', 'Wrong (' + (tot - n) + ')'], ['correct', 'Correct (' + n + ')'], ['all', 'All (' + tot + ')']];
+      h = '<div class="card"><h2>Score: ' + n + ' / ' + tot + ' <span class="pct">(' + Math.round(100 * n / tot) + '%)</span></h2>' +
+        '<button class="btn primary big" data-act="again">New exam</button></div>' + study +
+        '<div class="card"><h3 class="mh">Review your answers</h3><div class="seg fseg">' + F.map(function (f) {
+          return '<button data-f="' + f[0] + '" aria-pressed="' + (ex.filter === f[0]) + '">' + f[1] + '</button>';
+        }).join('') + '</div>' + (rows ? '<ol class="missed">' + rows + '</ol>' : '<p style="margin-top:12px">Nothing in this list.</p>') + '</div>';
+    } else {
+      var it = ex.items[ex.cur], pk = ex.picks[ex.cur], last = ex.cur === ex.items.length - 1;
+      var answered = ex.picks.filter(function (p) { return p.length; }).length;
+      h = '<div class="card"><div class="prog"><span>Question ' + (ex.cur + 1) + ' of ' + ex.items.length + '</span><span>' + answered + ' answered</span></div>' +
+        '<div class="track"><div style="width:' + (100 * (ex.cur + 1) / ex.items.length) + '%"></div></div>' +
+        '<div class="q">' + esc(it.q) + '</div>' + (it.multi ? '<div class="hint">Select all that apply</div>' : '') +
+        '<div class="opts">' + it.opts.map(function (o, k) {
+          var on = pk.indexOf(o) >= 0;
+          return '<button class="opt' + (on ? ' on' : '') + '" data-o="' + k + '" aria-pressed="' + on + '"><span class="mk' + (it.multi ? ' sq' : '') + '"></span><span>' + esc(o) + '</span></button>';
+        }).join('') + '</div>' +
+        '<div class="exnav"><button class="btn" data-act="back"' + (ex.cur ? '' : ' disabled') + '>Back</button>' +
+        (last ? '<button class="btn primary" data-act="finish">Finish exam</button>' : '<button class="btn primary" data-act="next">Next</button>') + '</div>' +
+        (last ? '' : '<button class="link" data-act="finish">Finish now and see score</button>') + '</div>';
+    }
+    el.innerHTML = h;
+  }
+  $('exam').addEventListener('click', function (e) {
+    var o = e.target.closest('[data-o]'), a = e.target.closest('[data-act]');
+    if (o && ex && !ex.done) {
+      var it = ex.items[ex.cur], v = it.opts[+o.dataset.o], pk = ex.picks[ex.cur], at = pk.indexOf(v);
+      if (it.multi) { if (at >= 0) pk.splice(at, 1); else pk.push(v); }
+      else ex.picks[ex.cur] = [v];
+      renderExam(); return;
+    }
+    var cn = e.target.closest('[data-n]'), fb = e.target.closest('[data-f]');
+    if (cn) { examN = +cn.dataset.n; renderExam(); return; }
+    if (fb && ex) { ex.filter = fb.dataset.f; renderExam(); return; }
+    if (!a) return;
+    var act = a.dataset.act;
+    if (act === 'new') return newExam();
+    if (act === 'again') { ex = null; renderExam(); scrollTop(); return; }
+    if (act === 'next') ex.cur++;
+    if (act === 'back') ex.cur--;
+    if (act === 'finish') {
+      var left = ex.picks.filter(function (p) { return !p.length; }).length;
+      if (left && a.dataset.sure !== '1') { a.dataset.sure = '1'; a.textContent = left + ' unanswered — tap again to finish'; return; }
+      ex.done = true;
+      if (ex.items.every(function (it, i) { return right(i); })) ex.filter = 'all';
+    }
+    renderExam(); scrollTop();
+  });
+
+  window.addEventListener('resize', fit);
+  renderExam();
+  paintAll(); fit(); fromHash();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitles); else setTimeout(fitTitles, 800);
+})();
+</script>
+</body>
+</html>

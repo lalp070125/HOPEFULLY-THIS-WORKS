@@ -1,4 +1,5 @@
 [
+  { "v": 124, "title": "Brewista 101 built in", "text": "Study now opens Brewista 101, the Scoops Test and the 100-question exam right inside Shift Board, the same way as before, and it works with no internet." },
   { "v": 123, "title": "Open spots fit the crew", "text": "Open spots now only count the spots a crew your size can fill, so a small crew no longer shows a long list of open spots, the pictures show a grey dash for the spots nobody is needed on, and the orange spots-open button on the home page is back." },
   { "v": 122, "title": "Fill the rest", "text": "On the board, Fill the rest automatically keeps the spots you picked and places everyone else, and when a pick can't work it tells you why and who else has to move, with one OK to do it." },
   { "v": 121, "title": "Shorter notes", "text": "The notes on Shift Board pages are now one short line, only where they help, with the same words everywhere." },

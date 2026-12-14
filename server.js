@@ -59,6 +59,10 @@ const FILES = {
   '/shift-icon-192.png': ['shift-icon-192.png', 'image/png'],
   '/shift-icon-512.png': ['shift-icon-512.png', 'image/png'],
   '/shift-touch-icon.png': ['shift-touch-icon.png', 'image/png'],
+  '/shift-study.html': ['shift-study.html', 'text/html; charset=utf-8'], // Brewista 101 & Scoops Test, built into Shift Board's Study page
+  '/fonts/anton.woff2': ['fonts/anton.woff2', 'font/woff2'],
+  '/fonts/montserrat.woff2': ['fonts/montserrat.woff2', 'font/woff2'],
+  '/fonts/montserrat-i800.woff2': ['fonts/montserrat-i800.woff2', 'font/woff2'],
 };
 
 /* ---------- Hubspace lights API (protected by APP_PIN) ---------- */

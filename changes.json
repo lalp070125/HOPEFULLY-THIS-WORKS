@@ -1,4 +1,5 @@
 [
+  { "v": 122, "title": "Fill the rest", "text": "On the board, Fill the rest automatically keeps the spots you picked and places everyone else, and when a pick can't work it tells you why and who else has to move, with one OK to do it." },
   { "v": 121, "title": "Shorter notes", "text": "The notes on Shift Board pages are now one short line, only where they help, with the same words everywhere." },
   { "v": 120, "title": "Pick any time", "text": "Shift times can now be any quarter hour, like 6:15 to 2:45, everywhere a time is set (Team cards too), and every time in the picker has a star so you can keep it as a favorite." },
   { "v": 119, "title": "Shift Board stress tests", "text": "Shift Board now handles a machine down or a spot closed for the day, one more person for the rush, several people sent home at once, a time typed as PM instead of AM, a new hire with no spots, two people with the same name and two phones changing the same day, without reshuffling the board." },

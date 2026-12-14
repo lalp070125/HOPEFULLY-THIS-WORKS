@@ -212,6 +212,11 @@ html.offline .home-top .mn-app { display: none; }
 .pos.closed span { color: var(--mute); font-size: 15px; font-weight: 600; padding: 9px 10px; }
 .then.then-first { margin-left: 0; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .sc-note { margin: 10px 2px 0; }
+.fx-head { margin: 14px 2px 6px; font-weight: 700; font-size: 16px; }
+.fx-list { padding: 4px 14px; border-radius: 16px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); }
+.fx-line { padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.35; }
+.fx-line:last-child { border-bottom: 0; }
+#fxBody .primary { margin-top: 18px; }
 .sc-list .line span { font-size: 15px; }
 .alert { background: var(--warnbg); color: var(--warn); border-radius: 16px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
 .cov { margin-top: 14px; border-radius: 16px; font-size: 15px; } /* the coverage check (gaps in shift.js) */

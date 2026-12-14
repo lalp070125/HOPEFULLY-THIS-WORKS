@@ -454,7 +454,7 @@
     // spot, as the board does mid-rotation anyway; spots that were empty before stay as they were
     const wasOn = {};
     if (keep) all.forEach((s) => { const o = keep.assign[s.key]; if (o) wasOn[o] = s; });
-    const keyHeld = new Set(keep ? all.filter((s) => (keep.assign[s.key] || (keep.had && keep.had[s.key])) && !lunchOk(s.pos[3])).map((s) => s.key) : []);
+    const keyHeld = new Set(keep ? all.filter((s) => (keep.assign[s.key] || (keep.had && keep.had[s.key])) && (!lunchOk(s.pos[3]) || (keep.hold || []).indexOf(s.key) >= 0)).map((s) => s.key) : []); // hold: a pick on the board also keeps its other first seats filled
     const fits = (id, s) => rating(person(id), s.pos[3]) > 0 && !(lunchHere.has(id) && !lunchOk(s.pos[3]));
     const moveUp = new Set(keep ? all.filter((s) => {
       const o = keep.assign[s.key];
@@ -1795,8 +1795,8 @@
     return Math.max(0, sps.findIndex((sp) => m < sp.e));
   }
   /* a manual pick for one spot in one rotation: swap if they were somewhere else, and keep it when the board is made again */
-  function pickFor(i, k, id) {
-    const x = plan().rounds[i];
+  function applyPick(q, i, k, id) {
+    const x = q.rounds[i];
     const from = Object.keys(x.assign).find((o) => o !== k && x.assign[o] === id);
     if (id && from) {
       const other = person(x.assign[k]);
@@ -1804,10 +1804,132 @@
       x.locks = x.locks.filter((l) => l !== from);
     }
     x.locks = x.locks.filter((l) => l !== k);
-    for (const q in x.shadow) if (x.shadow[q] === id) delete x.shadow[q];
+    for (const z in x.shadow) if (x.shadow[z] === id) delete x.shadow[z];
     delete x.practice[k];
     if (id) { x.assign[k] = id; x.locks.push(k); } else delete x.assign[k];
-    view = i; save(); renderShift();
+  }
+  function pickFor(i, k, id) { applyPick(plan(), i, k, id); view = i; save(); renderShift(); }
+
+  /* ---------- a pick that does not work as is (Luis asked) ----------
+     When her pick leaves a spot with nobody, puts someone on a spot marked No, sends someone to lunch from a key spot or two of a
+     team to lunch together, the board says why and which other moves make it work (the fewest: keepFill's buildRound, with the spots
+     that had someone held); OK does them all. If nothing can make it work, it says so. Otherwise the pick is done at once, as before. */
+  function issuesAt(q, i) { // what is wrong when rotation i starts
+    const tl = timeline(q), sp = tl.spans[i], r = q.rounds[i] || emptyRound(), out = [];
+    if (!sp) return out;
+    tl.slots.filter((s) => !s.n).forEach((s) => { const g = tl.segs[s.key].find((x) => x.s === sp.s); if (g && !g.id) out.push({ k: 'empty|' + s.pos[0], text: s.pos[1] + ' would have nobody.' }); });
+    for (const key in r.assign) {
+      const pos = posOf(key), id = r.assign[key];
+      if (pos && person(id) && !level(person(id), pos[3])) out.push({ k: 'no|' + id + '|' + pos[0], no: true, id, text: nameOf(id) + ' is marked No for ' + pos[1] + '.' });
+    }
+    tl.lunches.forEach((b) => {
+      const m = lunchHalves(b.t).find((x) => x >= sp.s && x < sp.e && tl.slotAt(b.id, x) && !lunchOk(tl.slotAt(b.id, x).pos[3]));
+      if (m != null) out.push({ k: 'lunch|' + b.id, lunch: true, id: b.id, text: nameOf(b.id) + ' has lunch at ' + clock(b.t) + ', and nobody can go to lunch from ' + tl.slotAt(b.id, m).pos[1] + '.' });
+    });
+    const c = findClash(tl);
+    if (c && c.m >= sp.s && c.m < sp.e) out.push({ k: 'clash|' + c.g, text: nameOf(c.x) + ' and ' + nameOf(c.other) + ' would be at lunch from the same team at ' + clock(c.m) + '.' });
+    return out;
+  }
+  function whereAt(q, i) { // who is on which spot when rotation i starts
+    const tl = timeline(q), sp = tl.spans[i], out = {};
+    tl.slots.forEach((s) => { const g = tl.segs[s.key].find((x) => x.s === sp.s); if (g && g.id) out[g.id] = s.pos[1]; });
+    return out;
+  }
+  function movesIn(a, b, i, skip) { // "Ben: FM → FS" for everyone else who moves
+    const A = whereAt(a, i), B = whereAt(b, i), t = spans(b)[i].s;
+    return crewOf(b).filter((id) => id !== skip && here(b, id, t)).map((id) => [id, A[id] || 'extra', B[id] || 'extra'])
+      .filter(([, x, y]) => x !== y).map(([id, x, y]) => nameOf(id) + ': ' + x + ' \u2192 ' + y);
+  }
+  let fx = null; // the open sheet: { i, k, id, before, plain, fix, why, left, moves }
+  function tryPick(i, k, id) {
+    const p = plan();
+    if (!id || (p.rounds[i] && p.rounds[i].assign[k] === id)) { pickFor(i, k, id); return; }
+    const before = clone(p), plain = clone(p);
+    applyPick(plain, i, k, id);
+    const was = issuesAt(before, i), isNew = (x) => !was.some((y) => y.k === x.k);
+    const why = issuesAt(plain, i).filter(isNew);
+    if (!why.length) { state.plans[date] = plain; view = i; save(); renderShift(); return; }
+    // what makes it work: their lunch moved out of this rotation (if it is the problem and fits), then the fewest moves
+    const redo = (q, j) => { // rotation j again with the fewest moves; a key spot that had someone gets someone again
+      const keep = clone(q.rounds[j]);
+      keep.had = before.rounds[j] ? before.rounds[j].assign : {};
+      keep.hold = slots(q).filter((sl) => !sl.n).map((sl) => sl.key); // every spot's first seat that had someone gets someone again
+      rnd = mulberry((q.seed || 1) + 17 + j);
+      q.rounds[j] = buildRound(q, j, q.lunch, keep);
+      rnd = Math.random;
+    };
+    let fix = clone(plain);
+    if (why.some((x) => x.lunch && x.id === id)) {
+      const sps = spans(fix), sp = sps[i], cur = fix.lunch[id], bad0 = {};
+      const keyLunch = (q) => { const tl = timeline(q); return lunchHalves(q.lunch[id]).some((m) => { const sl = tl.slotAt(id, m); return sl && !lunchOk(sl.pos[3]); }); };
+      const worse = (q, j) => { bad0[j] = bad0[j] || issuesAt(before, j); return issuesAt(q, j).some((x) => !bad0[j].some((y) => y.k === x.k)); };
+      lunchWindow(fix, id).filter((t) => !lunchHalves(t).some((m) => m >= sp.s && m < sp.e)).sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur)).some((t) => {
+        const q = clone(fix);
+        q.lunch[id] = t; q.lunchSet[id] = t;
+        // the rotation the lunch moves into: they go to a spot lunch can start from, with the fewest moves there too
+        const js = [...new Set(lunchHalves(t).map((m) => spanOf(sps, m)))].filter((j) => j >= 0 && j !== i);
+        if (keyLunch(q)) js.forEach((j) => redo(q, j));
+        if (keyLunch(q) || clashCount(q) > clashCount(fix) || js.some((j) => worse(q, j))) return false;
+        fix = q;
+        return true;
+      });
+    }
+    redo(fix, i);
+    if (issuesAt(fix, i).some((x) => /^clash/.test(x.k) && isNew(x))) { const q = clone(fix); fixLunchGroups(q); if (clashCount(q) < clashCount(fix)) fix = q; } // two of a team out together: move a lunch or swap
+    const left = issuesAt(fix, i).filter(isNew), sps = spans(fix);
+    const lunches = crewOf(fix).filter((x) => fix.lunch[x] !== before.lunch[x] && fix.lunch[x] != null && before.lunch[x] != null).map((x) => nameOf(x) + '\u2019s lunch: ' + clock(before.lunch[x]) + ' \u2192 ' + clock(fix.lunch[x]));
+    const moves = movesIn(before, fix, i, id).concat(lunches, ...sps.map((sp, j) => (j === i ? [] : movesIn(before, fix, j, null).map((m) => m + ' (' + range(sp) + ')'))));
+    fx = { i, k, id, before, plain, fix, why, left, moves };
+    renderFx(); $('fx').hidden = false;
+  }
+  function closeFx() { $('fx').hidden = true; fx = null; renderShift(); } // the spot's list shows what it had again
+  function renderFx() {
+    if (!fx) return;
+    const f = fx, name = nameOf(f.id), pos = posOf(f.k), ok = !f.left.length, kids = [];
+    $('fxTitle').textContent = name + ' to ' + pos[1];
+    const lines = (xs) => el('div', { className: 'fx-list' }, ...xs.map((t) => el('div', { className: 'fx-line', textContent: t })));
+    if (ok) {
+      kids.push(el('p', { className: 'fx-head', textContent: 'Just that doesn\u2019t work:' }), lines(f.why.map((x) => x.text)),
+        el('p', { className: 'fx-head', textContent: 'To make it work, also:' }), lines(f.moves));
+      const go = el('button', { className: 'primary', type: 'button', textContent: 'OK, do it' });
+      go.onclick = () => applyFx('fix');
+      kids.push(go);
+    } else {
+      kids.push(el('p', { className: 'fx-head', textContent: 'This can\u2019t work:' }), lines(f.left.map((x) => x.text)));
+      if (f.left.some((x) => x.no)) kids.push(el('p', { className: 'note', textContent: 'Change it on ' + nameOf(f.left.find((x) => x.no).id) + '\u2019s Team card first.' }));
+    }
+    if (!f.why.some((x) => x.no)) { // she can still move just that person and leave the rest as it is
+      const only = el('button', { className: 'pic-btn', type: 'button', textContent: ok ? 'Only move ' + name : 'Move ' + name + ' anyway' });
+      only.onclick = () => applyFx('plain');
+      kids.push(only);
+    }
+    $('fxBody').replaceChildren(...kids);
+  }
+  function applyFx(which) {
+    const f = fx;
+    if (!f) return;
+    $('fx').hidden = true; fx = null;
+    state.plans[date] = which === 'fix' ? f.fix : f.plain;
+    view = f.i;
+    lastChange = Object.assign({ date, before: f.before }, diffBoards(f.before, peek()));
+    lastChange.who = [nameOf(f.id) + ' on ' + posOf(f.k)[1] + ', ' + range(spans(peek())[f.i])];
+    save(); renderShift();
+  }
+  /* "Fill the rest automatically" (Luis asked): her picks in this rotation stay, everyone else is placed again around them */
+  function fillRest(i) {
+    const p = plan(), before = clone(p);
+    rnd = mulberry((p.seed || 1) + 13 + i);
+    p.rounds[i] = buildRound(p, i, p.lunch);
+    rnd = Math.random;
+    if (clashCount(p) > clashCount(before)) fixLunchGroups(p);
+    const was = issuesAt(before, i);
+    view = i;
+    if (issuesAt(p, i).some((x) => !was.some((y) => y.k === x.k))) { state.plans[date] = before; renderShift(); say('Nothing changed: filling it again would make it worse.'); return; }
+    const d = diffBoards(before, peek());
+    if (!d.spots.length && !d.lunch.length) { state.plans[date] = before; renderShift(); say('Already filled: nothing to change.'); return; }
+    lastChange = Object.assign({ date, before }, d);
+    lastChange.who = ['Filled the rest of ' + range(spans(p)[i])];
+    save(); renderShift();
   }
   function renderResult(p) {
     const box = $('result');
@@ -1842,7 +1964,7 @@
       pool.map(person).sort((a, b) => rating(b, pos[3]) - rating(a, pos[3])).forEach((x) => s.append(el('option', { value: x.id, textContent: nameOf(x.id) + ' · ' + LEVEL[level(x, pos[3])] })));
       s.value = cur;
       s.className = cur ? 'l' + level(person(cur), pos[3]) : 'open';
-      s.onchange = () => pickFor(i, k, s.value);
+      s.onchange = () => tryPick(i, k, s.value);
       const label = el('label', { textContent: slot.n ? '' : pos[1] });
       if (cur && r.practice[k] === cur) label.append(el('small', { className: 'learn', textContent: 'learning' }));
       else if (cur && critical(pos[3]) && rating(person(cur), pos[3]) < S().minKey) label.append(el('small', { className: 'weak', textContent: 'not strong yet' }));
@@ -1852,6 +1974,14 @@
       if (later) spots.append(el('div', { className: 'then', textContent: later }));
     });
     box.append(spots);
+    // her picks stay; the rest of this rotation is placed again (shown when she picked someone or a spot is open, until it is over)
+    const nowM = date === dayFrom(0) ? nowMin() : -1;
+    if (sp.e > nowM && ((r.locks || []).length || tl.slots.some((sl) => tl.segs[sl.key].some((g) => g.r === i && g.s === sp.s && !g.id)))) {
+      const fr = el('button', { className: 'pic-btn fill-rest', type: 'button' });
+      fr.innerHTML = svg('spark'); fr.append('Fill the rest automatically');
+      fr.onclick = () => fillRest(i);
+      box.append(fr);
+    }
     const { shadows, floats, extras } = lineup(p, tl, i);
     const extra = [...floats.map((id) => { const x = extras.get(id); return [nameOf(id) + (x.from ? ' (from ' + hour(x.from) + ')' : tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].rs) + ')' : ''), x.label + (x.next ? ', then ' + x.next.pos[1] + ' at ' + hour(x.next.t) : '')]; }),
       ...shadows.map((x) => [nameOf(x.id), 'learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)])];
@@ -2594,6 +2724,8 @@
   $('askClose').onclick = closeAsk;
   ['ask', 'pics'].forEach((id) => { const e = $(id); e.addEventListener('scroll', () => e.classList.toggle('scrolled', e.scrollTop > 4), { passive: true }); }); // frosted top bar once scrolled
   $('tpCancel').onclick = closePicker;
+  $('fxCancel').onclick = closeFx;
+  $('fx').onclick = (e) => { if (e.target === $('fx')) closeFx(); };
   $('scCancel').onclick = closeSc;
   $('scDone').onclick = applySc;
   $('sc').onclick = (e) => { if (e.target === $('sc')) closeSc(); };

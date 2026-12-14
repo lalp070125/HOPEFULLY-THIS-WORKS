@@ -900,7 +900,7 @@
     const open = tl.slots.filter((s) => tl.segs[s.key].some((g) => g.r === i && !g.id));
     const names = (list) => [...new Set(list.map((s) => s.pos[1]))].join(', ');
     if (open.some((s) => !s.n)) out.push('Nobody on ' + names(open.filter((s) => !s.n)) + ' for part of this rotation: nobody trained is free then.');
-    if (open.some((s) => s.n)) out.push({ note: 'Fewer people than spots for part of this rotation, so ' + names(open.filter((s) => s.n)) + ' ' + (new Set(open.filter((s) => s.n).map((s) => s.pos[0])).size > 1 ? 'are' : 'is') + ' one or more short.' });
+    if (open.some((s) => s.n)) out.push({ note: 'Not enough people yet for every seat on ' + names(open.filter((s) => s.n)) + '.' });
     tl.slots.forEach((s) => {
       if (!critical(s.pos[3])) return;
       tl.segs[s.key].filter((g) => g.r === i && g.id).forEach((g) => { if (rating(person(g.id), s.pos[3]) < S().minKey) out.push(nameOf(g.id) + ' is on ' + s.pos[1] + ' but is not strong there yet: nobody stronger is free.'); });
@@ -993,10 +993,10 @@
       }
       const hrs = (s, e) => ' (' + half((e - s) / 60) + ' h' + ((e - s) / 60 > CFG.lunchOver ? '' : ', no lunch') + ')';
       note = !ol.kind ? 'What happened?'
-        : ol.kind === 'out' ? 'Takes ' + who + ' off the board. Their spots go to someone free and trained; everyone else stays where they are.'
+        : ol.kind === 'out' ? who + (many ? ' come' : ' comes') + ' off the board. Everyone else stays where they are.'
           : ol.t == null ? 'Pick the time.'
-            : ol.kind === 'late' ? who + (many ? ' come in at ' : ' comes in at ') + clock(ol.t) + (many ? '.' : ' and still leaves at ' + clock(T.re) + hrs(ol.t, T.re) + '.') + ' Until then their spots go to someone else; everyone else stays.'
-              : who + (many ? ' leave at ' : ' leaves at ') + clock(ol.t) + (many ? '.' : ' instead of ' + clock(T.re) + hrs(T.rs, ol.t) + '.') + ' After that their spots go to someone else; everyone else stays.';
+            : ol.kind === 'late' ? who + (many ? ' come in at ' : ' comes in at ') + clock(ol.t) + (many ? '.' : ', still leaves at ' + clock(T.re) + hrs(ol.t, T.re) + '.') + ' Everyone else stays.'
+              : who + (many ? ' leave at ' : ' leaves at ') + clock(ol.t) + (many ? '.' : ' instead of ' + clock(T.re) + hrs(T.rs, ol.t) + '.') + ' Everyone else stays.';
     }
     const others = state.people.filter((x) => p.working.indexOf(x.id) < 0).sort(byName);
     if (others.length) {
@@ -1006,10 +1006,10 @@
         const name = nameOf(ol.add);
         kids.push(el('div', { className: 'trow tp-row ol-time' }, el('span', { textContent: name + ' comes in' }),
           timeButton(ol.s, ol.h, name, name + ' \u00b7 ' + day, (s, h) => { if (ol) { ol.s = s; ol.h = h; renderOl(); } })));
-        note = name + ' joins ' + span(ol.s, ol.h) + ' and takes spots that are empty first; the rest of the board stays.';
+        note = name + ' joins ' + span(ol.s, ol.h) + ', on empty spots first. Everyone else stays.';
       }
     }
-    kids.push(el('p', { className: 'note ol-note', textContent: note }), el('p', { className: 'note small', textContent: 'Rotation times and other lunches stay. For a fresh board instead, use Shuffle again on the board.' }));
+    kids.push(el('p', { className: 'note ol-note', textContent: note }));
     $('olBody').replaceChildren(...kids);
     $('olDone').disabled = !(ol.kind === 'add' ? ol.add : ids.length && (ol.kind === 'out' || (ol.kind === 'late' || ol.kind === 'early') && ol.t != null));
   }
@@ -1124,12 +1124,12 @@
           chip('The end', sc.e === ALL_DAY[1], () => { sc.e = ALL_DAY[1]; renderSc(); }, 'small'),
           ...untils.map((t) => chip(clock(t), sc.e === t, () => { sc.e = t; renderSc(); }, 'small'))));
         const when = allDay ? 'all day' : sc.e === ALL_DAY[1] ? 'from ' + clock(sc.s) : fromTo(sc.s, sc.e);
-        note = sc.kind === 'closed' ? pos[1] + ' closes ' + when + '. Whoever is on it moves to an empty spot they are trained for, or helps as an extra; everyone else stays.'
-          : sc.kind === 'more' ? 'One more on ' + pos[1] + ' ' + when + ': someone free, or an extra from a shared spot, takes it, then goes back.'
+        note = sc.kind === 'closed' ? pos[1] + ' closes ' + when + '. Whoever is on it moves to an empty spot or helps as an extra. Everyone else stays.'
+          : sc.kind === 'more' ? 'One more on ' + pos[1] + ' ' + when + ', from someone free or an extra. Everyone else stays.'
             : pos[1] + ' goes back to ' + n + (n === 1 ? ' person ' : ' people ') + when + '.';
       } else note = 'What changes?';
     }
-    kids.push(el('p', { className: 'note ol-note', textContent: note }), el('p', { className: 'note small', textContent: 'For this day only. To change it for every day, use People per spot in Settings.' }));
+    kids.push(el('p', { className: 'note ol-note', textContent: note }), el('p', { className: 'note small', textContent: 'For this day only.' }));
     $('scBody').replaceChildren(...kids);
     $('scDone').disabled = !(sc.k && sc.kind && sc.s != null);
   }
@@ -1168,7 +1168,7 @@
     const box = el('div', { className: 'cov bad', role: 'status' }, el('b', { textContent: g.length === 1 ? '1 spot has nobody for part of the day' : g.length + ' spots have nobody for part of the day' }));
     // a key spot nobody working that day is trained for (nobody for shots): said first, so it is not lost among the other gaps
     const none = g.filter((x) => critical(x.pos[3]) && !crewOf(p).some((id) => level(person(id), x.pos[3]))).map((x) => x.pos[1]);
-    if (none.length) box.append(el('p', { className: 'cov-key', textContent: 'Nobody working ' + (date === dayFrom(0) ? 'today' : date === dayFrom(1) ? 'tomorrow' : 'that day') + ' is trained for ' + whoList(none) + '. The board never puts someone there who is marked No: add someone who is trained, or it stays open.' }));
+    if (none.length) box.append(el('p', { className: 'cov-key', textContent: 'Nobody working ' + (date === dayFrom(0) ? 'today' : date === dayFrom(1) ? 'tomorrow' : 'that day') + ' is trained for ' + whoList(none) + '. Add someone who is, or it stays open.' }));
     g.slice(0, 6).forEach((x) => {
       const go = el('button', { className: 'cov-go', type: 'button' }, el('span', {}, el('b', { textContent: x.pos[1] }), ' ' + x.list.map((y) => fromTo(y.s, y.e)).join(', ')));
       if (jump) { go.insertAdjacentHTML('beforeend', svg('chev')); go.onclick = () => jump(x.list[0].r); } else go.disabled = true;
@@ -1182,7 +1182,7 @@
       box.append(row);
     });
     if (g.length > 6) box.append(el('p', { className: 'cov-more', textContent: 'and ' + (g.length - 6) + ' more' }));
-    box.append(el('p', { className: 'cov-tip', textContent: jump ? 'Tap one to see that rotation and pick someone, or change who works. Left open, the picture says OPEN.' : 'Left open, the picture says OPEN there.' }));
+    box.append(el('p', { className: 'cov-tip', textContent: jump ? 'Tap one to pick someone. Left open, the picture says OPEN.' : 'Left open, the picture says OPEN.' }));
     return box;
   }
 
@@ -1421,7 +1421,7 @@
       files.forEach((f) => { const a = el('a', { href: URL.createObjectURL(f), download: f.name }); document.body.appendChild(a); a.click(); a.remove(); });
       say('This browser cannot send pictures, so both were downloaded.');
     };
-    return el('div', { className: 'send-box' }, b, el('p', { className: 'note', textContent: 'Sends the whole-day board and \u201cWho goes where\u201d together: pick the crew chat in Messages. Or save each one below.' }));
+    return el('div', { className: 'send-box' }, b, el('p', { className: 'note', textContent: 'Both pictures at once: pick the crew chat. Or save each one below.' }));
   }
   function showPictures() {
     const p = peek();
@@ -1721,7 +1721,7 @@
       a.append(icon('book'), el('span', { className: 'study-t' }, el('b', { textContent: x.title }), x.note ? el('small', { textContent: x.note }) : null, el('small', { className: 'study-h', textContent: host })), go);
       kids.push(a);
     });
-    if (list.length) kids.push(el('p', { className: 'note small', textContent: 'Opens on top of Shift Board; tap Done to come back. Your answers there are not saved here.' }));
+    if (list.length) kids.push(el('p', { className: 'note small', textContent: 'Tap Done to come back.' }));
     box.replaceChildren(...kids);
   }
 
@@ -1730,7 +1730,7 @@
     const mk = (d, label) => { const b = el('button', { type: 'button' }, label, el('small', { textContent: shortDate(d) })); b.setAttribute('aria-pressed', String(date === d)); b.onclick = () => { date = d; view = null; renderShift(); }; return b; };
     const box = $(id);
     box.replaceChildren(mk(dayFrom(0), 'Today'), mk(dayFrom(1), 'Tomorrow'));
-    if (date !== dayFrom(0) && date !== dayFrom(1)) box.append(el('p', { className: 'note', textContent: 'Showing ' + longDate(date) + '. Pick Today or Tomorrow to go back.' }));
+    if (date !== dayFrom(0) && date !== dayFrom(1)) box.append(el('p', { className: 'note', textContent: 'Showing ' + longDate(date) + '.' }));
   }
   function renderWorking(p) {
     const box = $('working');
@@ -1763,7 +1763,7 @@
         timeButton(t.rs, t.rh, nameOf(x.id), nameOf(x.id) + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); })));
     }));
     const st = S();
-    box.replaceChildren(...[oddBox(p), el('p', { className: 'note small', textContent: 'Shift: ' + clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60) + ' (Settings). Each person\'s usual times are on their Team card; changes here are for this day only.' }), setAll, list].filter(Boolean));
+    box.replaceChildren(...[oddBox(p), el('p', { className: 'note small', textContent: 'For this day only.' }), setAll, list].filter(Boolean));
   }
   function renderMode(p) {
     const box = $('mode'), m = modeOf(p);
@@ -1774,8 +1774,8 @@
       return b;
     }));
     $('modeNote').textContent = m === 'training'
-      ? 'Up to ' + S().learners + ' people try a spot they are still learning each rotation (never a key spot: ' + SKILLS.filter(([k]) => critical(k)).map(([, n]) => n).join(', ') + '), and it says who is learning.'
-      : 'Everyone goes where they are best. Nobody is learning today' + (crewOf(p).some((id) => !SKILLS.some(([k]) => level(person(id), k))) ? ', except someone with no spot yet: they watch someone strong.' : '.');
+      ? 'Up to ' + S().learners + ' people learn a spot each rotation, never ' + whoList(SKILLS.filter(([k]) => critical(k)).map(([, n]) => n)) + '.'
+      : 'Everyone goes where they are best.' + (crewOf(p).some((id) => !SKILLS.some(([k]) => level(person(id), k))) ? ' Someone with no spots yet watches someone strong.' : '');
     $('make').textContent = p.done && crewOf(p).length ? 'Open the board' : 'Make the board';
     $('make').disabled = !crewOf(p).length;
     $('shiftCov').replaceChildren(...(p.done && crewOf(p).length && spans(p).length ? [changeCard(), coverageBox(p, timeline(p), (k) => { view = k; go('board'); }), olButton(), scButton(), seatNote(p)]
@@ -1859,7 +1859,7 @@
     // lunches, all day; each time can be changed
     const lunchBox = el('details', { className: 'card', open: true }, el('summary', { textContent: 'Lunches (' + tl.lunches.length + ')' }));
     const noLunch = crewOf(p).filter((id) => timeOf(p, id).rh <= CFG.lunchOver).map(nameOf).sort();
-    lunchBox.append(el('p', { className: 'note small', textContent: 'Everyone working over ' + hrsText(CFG.lunchOver) + ' that day, all day, in time order. The times you can pick run from ' + half(S().lunchEarliest / 60) + ' h to ' + half(S().lunchLatest / 60) + ' h after they come in. Picking one keeps it and plans the rest around it.' }));
+    lunchBox.append(el('p', { className: 'note small', textContent: 'Tap a time to change a lunch. The others are planned around it.' }));
     if (!tl.lunches.length) lunchBox.append(el('p', { className: 'note', textContent: 'Nobody works over ' + hrsText(CFG.lunchOver) + ', so no lunches.' }));
     tl.lunches.forEach((b) => {
       const w = lunchWindow(p, b.id), sel = el('select');
@@ -1896,7 +1896,7 @@
     const d = reviewDue();
     if (!d) {
       rvDraft = null;
-      box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'All caught up' }), el('p', { className: 'note', textContent: 'When a shift ends, a few questions show up here: how it went and which spots were slow. Never about people.' })));
+      box.replaceChildren(el('div', { className: 'au-box empty' }, el('b', { textContent: 'All caught up' }), el('p', { className: 'note', textContent: 'After each shift, a few quick questions show up here.' })));
       return;
     }
     const p = fixPlan(state.plans[d]), sps = spans(p);
@@ -1906,7 +1906,6 @@
     const many = (key, v, none) => { const l = rv[key]; if (v === none) rv[key] = l.indexOf(none) >= 0 ? [] : [none]; else { const k = l.indexOf(none); if (k >= 0) l.splice(k, 1); toggle(l, v); } renderReview(); };
     const card = el('div', { className: 'card rv' },
       el('h3', { textContent: 'How did ' + (d === dayFrom(0) ? 'today' : longDate(d)) + ' go?' }),
-      el('p', { className: 'note', textContent: 'A few taps. It asks about spots, never about people.' }),
       el('p', { className: 'q', textContent: '1. Overall' }),
       el('div', { className: 'chips' }, ...[['smooth', 'Smooth'], ['okay', 'Okay'], ['rough', 'Rough']].map(([k, t]) => chip(t, rv.overall === k, () => one('overall', k)))),
       el('p', { className: 'q', textContent: '2. Which spots were slow?' }),
@@ -1931,7 +1930,7 @@
   }
   function renderHistory() {
     const days = Object.keys(state.plans).filter((d) => state.plans[d].review || state.plans[d].reviewSkipped).sort().reverse().slice(0, 14);
-    if (!days.length) { $('history').replaceChildren(el('p', { className: 'note', textContent: 'Nothing yet. Your answers after each shift show up here.' })); return; }
+    if (!days.length) { $('history').replaceChildren(el('p', { className: 'note', textContent: 'Nothing yet.' })); return; }
     $('history').replaceChildren(el('div', { className: 'au-box hist' }, ...days.map((d) => {
       const rv = state.plans[d].review;
       const right = rv ? el('span', { className: 'pillo ' + rv.overall, textContent: rv.overall.replace(/^./, (x) => x.toUpperCase()) }) : el('small', { textContent: 'Skipped' });
@@ -1969,14 +1968,14 @@
     box.replaceChildren(
       lbl('Shift hours'), el('div', { className: 'au-box' },
         setRow('From \u2013 to', half(st.shiftHours) + ' hours', timeButton(st.shiftStart, st.shiftHours, 'Shift hours', 'Shift hours', (s, h) => { st.shiftStart = s; st.shiftHours = h; save(); renderShift(); renderSettings(); })),
-        el('p', { className: 'note', textContent: 'Anyone without usual times on their Team card comes in at the start and works the length. Boards already made keep their times.' })),
+        el('p', { className: 'note', textContent: 'For anyone without their own time on their Team card.' })),
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
       lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
-      lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board, every day. For one day only (a machine down, the rush), use Spot closed or rush? on the board.' }), counts),
+      lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Every day. Tap to change; 0 takes a spot off the board. For one day, use Spot closed or rush?' }), counts),
       lbl('Lunch'), el('div', { className: 'au-box' },
         setRow('Lunch starts by', 'Over ' + hrsText(CFG.lunchOver) + ' gets ' + CFG.lunchMin + ' minutes', select(LATEST_OPTS.filter(([m]) => m >= st.lunchEarliest), st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
         setRow('One out per team at a time', 'Only one at lunch from BnB, each Text team, Lane or Expo', sw(st.onePerGroup, 'One out per team', () => { st.onePerGroup = !st.onePerGroup; after(); })),
-        SKILL_NAME.dr ? setRow('Lunch from DR', 'Allow lunch straight from DR (not decided yet)', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); })) : null),
+        SKILL_NAME.dr ? setRow('Lunch from DR', 'Allow lunch straight from DR', sw(st.lunchOk.dr, 'Lunch from DR', () => { st.lunchOk.dr = !st.lunchOk.dr; after(); })) : null),
       lbl('Key spots (only strong people)'), el('div', { className: 'au-box' }, keys,
         setRow('Strong means a score of at least', null, select([[50, '50'], [60, '60'], [70, '70']], st.minKey, 'Minimum score on key spots', (v) => { st.minKey = Number(v); after(); }))),
       lbl('Training'), el('div', { className: 'au-box' }, setRow('People learning per rotation', null, select([[1, '1'], [2, '2'], [3, '3']], st.learners, 'People learning', (v) => { st.learners = Number(v); after(); }))),
@@ -2014,7 +2013,7 @@
         prof.replaceChildren(
           el('p', {}, el('b', { textContent: 'Strong: ' }), g.best.length ? g.best.map((x) => x.n).join(', ') : 'nothing yet'),
           el('p', {}, el('b', { textContent: 'Still learning: ' }), g.weak.length ? g.weak.map((x) => x.n).join(', ') : 'nothing'),
-          el('p', { className: 'note', textContent: worked.length ? 'Rotations worked: ' + worked.join(' · ') : 'No real shifts counted yet. Counting starts with the first real board.' }),
+          el('p', { className: 'note', textContent: worked.length ? 'Rotations worked: ' + worked.join(' · ') : 'No shifts counted yet.' }),
           ...g.rated.sort((a, b) => b.r - a.r).map((x) => { const bar = el('div', { className: 'bar' }, el('span', { textContent: x.n }), el('i'), el('b', { textContent: String(x.r) })); bar.querySelector('i').style.setProperty('--w', x.r + '%'); return bar; }));
       };
       const grid = el('div', { className: 'skills' }, ...SKILLS.map(([k, label]) => {
@@ -2038,7 +2037,7 @@
       d.ontoggle = () => { if (d.open) openCards.add(per.id); else openCards.delete(per.id); };
       return d;
     });
-    $('people').replaceChildren(...(cards.length ? [el('p', { className: 'note', textContent: cards.length + ' people. Tap a name to set their spots.' }), ...cards] : [el('p', { className: 'note', textContent: 'No one yet. Add names above. To see how it works first, go back and tap Test shift.' })]));
+    $('people').replaceChildren(...(cards.length ? [el('p', { className: 'note', textContent: cards.length + ' people' }), ...cards] : [el('p', { className: 'note', textContent: 'No one yet. Add names above, or try Test shift on the home page.' })]));
   }
 
   /* ---------- Developer page: Luis only (the server answers the lead's code with 401 on /api/shift/dev/*) ----------
@@ -2475,7 +2474,7 @@
       else { const t = timeFor(blank(), x.id, x, S()); cp.rows.push({ id: x.id, s: t.rs, h: t.rh }); }
       renderCopy();
     })));
-    const lead = el('p', { className: 'note', textContent: 'From ' + dayName(cp.from) + '. Change anything here; nothing is saved until you tap Save.' });
+    const lead = el('p', { className: 'note', textContent: 'From ' + dayName(cp.from) + '. Nothing changes until you tap Save.' });
     out.push(el('p', { className: 'au-lbl', textContent: 'Who is working' }), el('div', { className: 'au-box' }, lead, chips,
       el('p', { className: 'count' }, el('b', { textContent: cp.rows.length + ' working' }), cp.gone ? ' \u00b7 ' + cp.gone + (cp.gone === 1 ? ' person' : ' people') + ' from that day ' + (cp.gone === 1 ? 'is' : 'are') + ' no longer on the team' : '')));
     const rows = cp.rows.slice().sort((a, b) => a.s - b.s || nameOf(a.id).localeCompare(nameOf(b.id)));

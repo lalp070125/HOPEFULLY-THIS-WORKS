@@ -76,7 +76,7 @@
     <p class="au-sub">Strengths, scores and progress</p>
     <p class="au-lbl">Add people</p>
     <div class="row"><input id="newName" placeholder="Name, or several: Ana, Leo, Mia" autocomplete="off" aria-label="New names"><button id="add" type="button">Add</button></div>
-    <p class="note">Tap a spot to set how good someone is there: <b>No → OK → Good → Best</b>. Nobody is ever put on a spot marked No. Scores out of 100 start from these and change a little after each shift; they stay in this app and never go on the board picture.</p>
+    <p class="note">Tap a name, then a spot: <b>No → OK → Good → Best</b>. Nobody goes on a spot marked No.</p>
     <div id="people"></div>
   </section>
 
@@ -135,7 +135,7 @@
 <div id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle" hidden>
   <div class="pics-in">
     <div class="pics-top"><b id="askTitle">Ask Luis</b><button id="askClose" type="button">Close</button></div>
-    <p class="note">Something on the board to fix, or a question about it? Type it here. Luis sees it on his phone and marks it done.</p>
+    <p class="note">A fix or a question? Luis sees it and marks it done.</p>
     <textarea id="askText" rows="5" maxlength="1000" placeholder="For example: the lunch times on tomorrow's board look off" aria-label="Your fix request or question"></textarea>
     <p class="note ask-where" id="askWhere"></p>
     <button class="primary" id="askSend" type="button" disabled>Send to Luis</button>

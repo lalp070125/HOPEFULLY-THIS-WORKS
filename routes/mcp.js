@@ -23,6 +23,24 @@ module.exports = (ctx) => async (req, res) => {
       lightModes: fx.status(), spotify: spotify.status(),
     };
   };
+  /* Shift Board, names left out (they are coworkers'): how many people, how many still have no levels picked, each name as a short
+     key (first 8 hex of sha256 of the lowercased name, so a session holding a list can check who is on the team) and the last
+     Developer saves with the "Added N people" count, in Pacific time */
+  const shiftSummary = () => {
+    const { shift } = ctx;
+    if (!shift || !shift.get) return null;
+    try {
+      const doc = shift.get().doc || {}, people = Array.isArray(doc.people) ? doc.people : [];
+      const key = (n) => require('crypto').createHash('sha256').update(String(n || '').trim().toLowerCase()).digest('hex').slice(0, 8);
+      const pt = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/Tijuana', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      return {
+        people: people.length,
+        notPicked: people.filter((x) => x && x.unset).length,
+        team: people.map((x) => key(x && x.name) + (x && x.unset ? ':u' : ':' + Object.keys((x && x.sk) || {}).length)),
+        saves: shift.history().slice(0, 6).map((x) => { const m = /Added (\d+) (?:person|people)/.exec(x.label || ''); return { at: pt(x.at), added: m ? Number(m[1]) : 0, peopleBefore: x.people }; }),
+      };
+    } catch (e) { return { error: e.message }; }
+  };
   const deps = {
     log: claudeLog,
     usage: usageStore,
@@ -33,7 +51,7 @@ module.exports = (ctx) => async (req, res) => {
     weather: () => weather.get(false),
     getLights: async () => (await hs.lights(false)),
     setLight: (id, patch) => hs.setLight(id, patch),
-    snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors, sky: skySummary() }),
+    snapshot: () => ({ claudeUsage: usageStore.get(), railway: railway.snapshot(), lightsOnSecToday: metrics.snapshot().onSec, uptimeSec: Math.round(process.uptime()), requestsToday: metrics.snapshot().requests, errorsToday: metrics.snapshot().errors, sky: skySummary(), shiftBoard: shiftSummary() }),
   };
   // Everything Claude does through the connector shows up in the app's terminal
   const label = (name, a) => { const who = a && typeof a === 'object' ? (a.name || a.title || a.task || a.id || a.agent || '') : ''; return who ? name + ' \u00b7 ' + String(who).slice(0, 50) : name; };

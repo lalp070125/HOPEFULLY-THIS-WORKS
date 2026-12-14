@@ -99,7 +99,7 @@ const TOOLS = [
   },
   {
     name: 'get_dashboard',
-    description: 'Read the dashboard: Claude usage, lights (id, name, on/off, brightness), server health, Railway spend, and today\'s lights-on time.',
+    description: 'Read the dashboard: Claude usage, lights (id, name, on/off, brightness), server health, Railway spend, today\'s lights-on time, and a Shift Board team summary without names.',
     inputSchema: { type: 'object', properties: {} },
   },
   {

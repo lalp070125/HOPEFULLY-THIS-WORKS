@@ -144,7 +144,12 @@
     const same = state.people.filter((x) => sameName(x.name, per.name));
     return same.length > 1 ? per.name + ' (' + (same.indexOf(per) + 1) + ')' : per.name;
   };
-  const level = (per, skill) => (per && per.sk[skill]) || 0;
+  /* someone Luis added for her with no levels picked yet (per.unset, Luis: "let her pick that on her own time"): a spot she has
+     not picked counts as OK, so the board can place them (not strong, so key spots go to someone strong first) */
+  const notPicked = (per, skill) => !!(per && per.unset && per.sk[skill] == null);
+  const level = (per, skill) => (per ? (notPicked(per, skill) ? 1 : per.sk[skill] || 0) : 0);
+  const toPick = (per) => (per && per.unset ? SKILLS.filter(([k]) => per.sk[k] == null).length : 0);
+  const picked = (per) => { if (per.unset && !toPick(per)) delete per.unset; }; // every spot picked: an ordinary card
   const rating = (per, skill) => { const l = level(per, skill); return l ? Math.round(clamp(BASE[l] + ((per.adj && per.adj[skill]) || 0), 1, 100)) : 0; };
   const critical = (skill) => !!S().critical[skill];
   const lunchOk = (skill) => !!S().lunchOk[skill];
@@ -1312,7 +1317,7 @@
 
   /* ---------- profiles ---------- */
   function profile(per) {
-    const rated = SKILLS.filter(([k]) => level(per, k)).map(([k, n]) => ({ k, n, r: rating(per, k), st: per.stats[k] || {} }));
+    const rated = SKILLS.filter(([k]) => level(per, k) && !notPicked(per, k)).map(([k, n]) => ({ k, n, r: rating(per, k), st: per.stats[k] || {} }));
     const best = rated.filter((x) => x.r >= 70).sort((a, b) => b.r - a.r);
     let tag = 'Learning';
     if (best.length) {
@@ -1320,6 +1325,8 @@
       else tag = GROUPS.map(([n, ks]) => [n, ks.reduce((t, k) => t + rating(per, k), 0) / ks.length]).sort((a, b) => b[1] - a[1])[0][0];
     }
     if (per.role) tag = per.role; // a test day's stand manager or shift lead
+    const n = toPick(per);
+    if (n) return { tag: 'Pick levels', rated, best, weak: rated.filter((x) => x.r < 55), usual: n === SKILLS.length ? 'No levels picked yet' : n + (n === 1 ? ' spot' : ' spots') + ' still to pick', unset: n };
     return { tag, rated, best, weak: rated.filter((x) => x.r < 55), usual: best.length ? 'Best at: ' + best.slice(0, 3).map((x) => x.n).join(', ') : 'No strong spot yet' };
   }
 
@@ -2015,7 +2022,11 @@
     // how many spots this crew covers (Luis asked: not every day has 20 people); the board fills them top to bottom
     const sp0 = spans(p)[0], firsts = slots(p).filter((s) => !s.n && openAt(p, s, sp0 ? sp0.s : S().shiftStart)).length, n = crewOf(p).length;
     const cover = !n ? '' : n < firsts ? ' · enough for ' + n + ' of ' + firsts + ' spots' : ' · enough for every spot';
-    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover), copyBtn()));
+    const fresh = crewOf(p).map(person).filter((x) => toPick(x)).sort(byName), names = fresh.slice(0, 2).map((x) => nameOf(x.id)).join(', ') + (fresh.length > 2 ? ' and ' + (fresh.length - 2) + ' more' : '');
+    const pick = fresh.length ? el('button', { className: 'mini', type: 'button', textContent: 'Pick levels' }) : null;
+    if (pick) pick.onclick = () => go('team');
+    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover),
+      ...(fresh.length ? [el('p', { className: 'note pick-note', textContent: 'No levels picked yet for ' + names + ': they count as OK on every spot.' }), pick] : []), copyBtn()));
   }
   function renderTimes(p) {
     const box = $('times');
@@ -2231,7 +2242,7 @@
       const s = el('select');
       s.setAttribute('aria-label', pos[2] + (count(pos[0]) > 1 ? ' ' + (slot.n + 1) : ''));
       s.append(el('option', { value: '', textContent: cur ? '— let the board pick —' : '— open —' }));
-      pool.map(person).sort((a, b) => rating(b, pos[3]) - rating(a, pos[3])).forEach((x) => s.append(el('option', { value: x.id, textContent: nameOf(x.id) + ' · ' + LEVEL[level(x, pos[3])] })));
+      pool.map(person).sort((a, b) => rating(b, pos[3]) - rating(a, pos[3])).forEach((x) => s.append(el('option', { value: x.id, textContent: nameOf(x.id) + ' · ' + (notPicked(x, pos[3]) ? 'not picked' : LEVEL[level(x, pos[3])]) })));
       s.value = cur;
       s.className = cur ? 'l' + level(person(cur), pos[3]) : exp(k, sp.s) ? 'open' : 'open-ok'; // grey when nobody here could fill it yet
       s.onchange = () => tryPick(i, k, s.value);
@@ -2386,7 +2397,7 @@
   function renderTeam() {
     const cards = state.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map((per) => {
       const f = profile(per);
-      const tagEl = el('span', { className: 'tag', textContent: f.tag }), usual = el('span', { className: 'usual', textContent: f.usual }), title = el('b', { textContent: nameOf(per.id) });
+      const tagEl = el('span', { className: 'tag' + (f.unset ? ' pick' : ''), textContent: f.tag }), usual = el('span', { className: 'usual', textContent: f.usual }), title = el('b', { textContent: nameOf(per.id) });
       const name = el('input', { value: per.name });
       name.setAttribute('aria-label', 'Name');
       name.onchange = () => {
@@ -2405,10 +2416,10 @@
         }
         else { del.dataset.sure = 1; del.textContent = 'Tap again to remove'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Remove'; }, 3000); }
       };
-      const prof = el('div', { className: 'prof' });
+      const prof = el('div', { className: 'prof' }), pickNote = el('p', { className: 'note', textContent: 'Tap each ? to pick a level. Until then it counts as OK.' });
       const paintProfile = () => {
         const g = profile(per);
-        tagEl.textContent = g.tag; usual.textContent = g.usual;
+        tagEl.textContent = g.tag; usual.textContent = g.usual; tagEl.classList.toggle('pick', !!g.unset); pickNote.hidden = !g.unset;
         const worked = SKILLS.filter(([k]) => per.stats[k] && per.stats[k].n).map(([k, n]) => n + ' ' + per.stats[k].n);
         prof.replaceChildren(
           el('p', {}, el('b', { textContent: 'Strong: ' }), g.best.length ? g.best.map((x) => x.n).join(', ') : 'nothing yet'),
@@ -2418,10 +2429,10 @@
       };
       const grid = el('div', { className: 'skills' }, ...SKILLS.map(([k, label]) => {
         const b = el('button', { className: 'sk', type: 'button' });
-        const paint = () => { const l = level(per, k); b.dataset.l = l; b.replaceChildren(el('span', { textContent: label }), el('b', { textContent: LEVEL[l] })); };
+        const paint = () => { const u = notPicked(per, k), l = level(per, k); b.dataset.l = u ? 'u' : l; b.replaceChildren(el('span', { textContent: label }), el('b', { textContent: u ? '?' : LEVEL[l] })); };
         b.onclick = () => {
-          const l = (level(per, k) + 1) % 4, n = l ? 0 : onSkill(per.id, k); // boards already made that have them on this spot type
-          per.sk[k] = l; paint(); paintProfile();
+          const l = notPicked(per, k) ? 1 : (level(per, k) + 1) % 4, n = l ? 0 : onSkill(per.id, k); // boards already made that have them on this spot type
+          per.sk[k] = l; picked(per); paint(); paintProfile();
           // set to No: those boards take them off it; everyone else stays where they are
           if (n) keepMade((q) => crewOf(q).indexOf(per.id) >= 0);
           save();
@@ -2433,7 +2444,7 @@
       paintProfile();
       const times = el('div', { className: 'trow tp-row ptimes' }, el('span', { textContent: 'Usually works' }, el('small', { textContent: usualNote(per) })),
         usualButton(per, S(), () => { save(); renderShift(); renderTeam(); }));
-      const d = el('details', { className: 'card pcard', open: openCards.has(per.id) }, el('summary', {}, title, tagEl, usual), grid, times, prof, el('div', { className: 'prow' }, name, del));
+      const d = el('details', { className: 'card pcard', open: openCards.has(per.id) }, el('summary', {}, title, tagEl, usual), pickNote, grid, times, prof, el('div', { className: 'prow' }, name, del));
       d.ontoggle = () => { if (d.open) openCards.add(per.id); else openCards.delete(per.id); };
       return d;
     });
@@ -2543,14 +2554,19 @@
     const score = (k) => { const l = per.sk[k] || 0; return l ? Math.round(clamp(C.base[l] + (per.adj[k] || 0), 1, 100)) : 0; };
     const title = el('b', { textContent: per.name }), info = el('small');
     const paintInfo = () => {
-      const on = C.skills.filter((x) => per.sk[x.k]);
+      const on = C.skills.filter((x) => per.sk[x.k]), left = per.unset ? C.skills.filter((x) => per.sk[x.k] == null).length : 0;
       const top = on.slice().sort((a, b) => score(b.k) - score(a.k))[0];
-      info.textContent = on.length ? on.length + ' spots · best ' + top.name + ' ' + score(top.k) : 'No spots yet';
+      info.textContent = (on.length ? on.length + ' spots · best ' + top.name + ' ' + score(top.k) : 'No spots yet') + (left ? ' · ' + left + ' not picked' : '');
     };
     const paints = [];
     const rows = C.skills.map((x) => {
       const row = el('div', { className: 'dv-skr' });
-      const lv = select(LEVEL.map((t, i) => [i, t]), per.sk[x.k] || 0, per.name + ', ' + x.name + ' level', (v) => { per.sk[x.k] = Number(v); paint(); paintInfo(); mark(per.name + '\'s levels'); });
+      const unpicked = per.unset && per.sk[x.k] == null; // added with no levels: "Not picked" (counts as OK) until a level is chosen
+      const lv = select((unpicked ? [['u', 'Not picked']] : []).concat(LEVEL.map((t, i) => [i, t])), unpicked ? 'u' : per.sk[x.k] || 0, per.name + ', ' + x.name + ' level', (v) => {
+        if (v === 'u') { delete per.sk[x.k]; per.unset = true; } else per.sk[x.k] = Number(v);
+        if (per.unset && C.skills.every((y) => per.sk[y.k] != null)) delete per.unset;
+        paint(); paintInfo(); mark(per.name + '\'s levels');
+      });
       const sc = numIn(score(x.k) || '', 1, 100, 1, per.name + ', ' + x.name + ' score', (v) => {
         const l = per.sk[x.k] || 0;
         if (!l) return;
@@ -2776,6 +2792,17 @@
     });
     return out;
   }
+  /* the names in a pasted crew, times or not (for Add to the team): each line up to its first time, without a role at the end */
+  function crewNames(text) {
+    const out = [];
+    String(text || '').split(/\r?\n/).forEach((raw) => {
+      const line = raw.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();
+      if (!line || parseCrew(line).date) return; // a date line
+      const n = line.replace(/[\s,(-]+(stand manager|store manager|manager|shift lead|lead)\)?$/i, '').replace(/[\s,:]*\d.*$/, '').trim().slice(0, 40);
+      if (n && !out.some((x) => sameName(x, n))) out.push(n);
+    });
+    return out;
+  }
   function devTestDay() {
     let saved = '';
     try { saved = localStorage.getItem(TESTDAY_KEY) || ''; } catch (e) {}
@@ -2785,8 +2812,10 @@
     const info = el('p', { className: 'note' }), bad = el('p', { className: 'dv-bad' });
     const start = el('button', { className: 'primary', type: 'button', textContent: 'Open test day' });
     const clear = el('button', { className: 'mini', type: 'button', textContent: 'Clear' });
+    const addAll = el('button', { className: 'mini', type: 'button', textContent: 'Add to the team' });
     const paint = () => {
       const c = parseCrew(box.value), d = c.date || dayFrom(1);
+      addAll.disabled = !crewNames(box.value).length;
       if (c.people.length) {
         const from = Math.min(...c.people.map((x) => x.s)), to = Math.max(...c.people.map((x) => x.s + x.h * 60));
         info.textContent = c.people.length + (c.people.length === 1 ? ' person' : ' people') + ' \u00b7 ' + longDate(d) + ' \u00b7 ' + clock(from) + ' to ' + clock(to) +
@@ -2798,6 +2827,15 @@
     };
     box.oninput = () => { try { localStorage.setItem(TESTDAY_KEY, box.value); } catch (e) {} paint(); };
     clear.onclick = () => { box.value = ''; box.oninput(); };
+    // Luis: put these names on her real Team, levels left for her to pick ("let her pick that on her own time"). Into this page's
+    // draft, so Save keeps a copy first and Undo can take it back; names already on the team are left as they are.
+    addAll.onclick = () => {
+      const D = dev.d, add = [], had = [];
+      crewNames(box.value).forEach((n) => { if (D.people.concat(add).some((x) => sameName(x.name, n))) had.push(n); else add.push({ id: newId(), name: n, sk: {}, adj: {}, stats: {}, unset: true }); });
+      if (add.length) { D.people.push(...add); mark('Added ' + add.length + (add.length === 1 ? ' person' : ' people') + ' (levels not picked)'); redo('team'); }
+      say((add.length ? add.length + (add.length === 1 ? ' person' : ' people') + ' added with no levels picked. Tap Save to keep them.' : 'Nobody new to add.') +
+        (had.length ? ' Already on the team: ' + had.slice(0, 4).join(', ') + (had.length > 4 ? ' and ' + (had.length - 4) + ' more' : '') + '.' : ''), 6000);
+    };
     start.onclick = () => {
       const c = parseCrew(box.value);
       if (!c.people.length) return;
@@ -2807,7 +2845,9 @@
     };
     paint();
     return [el('p', { className: 'note', textContent: 'Opens as a test shift: each person gets a made-up mix of levels (the same every time), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead": that person is Best on every spot and leads (the stand manager when he is in), running the floor. The list stays on this phone only.' }),
-      box, info, bad, el('div', { className: 'row' }, start, clear)];
+      box, info, bad, el('div', { className: 'row' }, start, clear),
+      el('p', { className: 'note', textContent: 'Add to the team puts these names on her real Team (not the test day) with no levels picked: she picks them, and until then a spot counts as OK. Names already there are skipped. Then tap Save.' }),
+      el('div', { className: 'row' }, addAll)];
   }
   function devHist() {
     const out = [];

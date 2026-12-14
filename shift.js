@@ -133,7 +133,15 @@
   }
   const S = () => state.settings;
   const person = (id) => state.people.find((x) => x.id === id);
-  const nameOf = (id) => (person(id) || {}).name || '?';
+  /* two people with the same name (typed the same on the Team page): the board tells them apart, "Ava" and "Ava (2)", until one
+     gets a last initial; new names that are already used are refused */
+  const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const nameOf = (id) => {
+    const per = person(id);
+    if (!per) return '?';
+    const same = state.people.filter((x) => sameName(x.name, per.name));
+    return same.length > 1 ? per.name + ' (' + (same.indexOf(per) + 1) + ')' : per.name;
+  };
   const level = (per, skill) => (per && per.sk[skill]) || 0;
   const rating = (per, skill) => { const l = level(per, skill); return l ? Math.round(clamp(BASE[l] + ((per.adj && per.adj[skill]) || 0), 1, 100)) : 0; };
   const critical = (skill) => !!S().critical[skill];
@@ -204,13 +212,58 @@
     let kept = 0, lost = 0;
     const part = (b, m, t, set) => { if (same(m, b)) return; if (same(t, b)) { set(m); kept++; } else if (!same(m, t)) lost++; };
     ['people', 'settings'].forEach((k) => part(base[k], mine[k], theirs[k], (v) => { out[k] = v; }));
-    new Set(Object.keys(base.plans).concat(Object.keys(mine.plans), Object.keys(theirs.plans))).forEach((d) =>
-      part(base.plans[d], mine.plans[d], theirs.plans[d], (v) => { if (v === undefined) delete out.plans[d]; else out.plans[d] = v; }));
-    return { doc: out, kept, lost };
+    const fix = {};
+    new Set(Object.keys(base.plans).concat(Object.keys(mine.plans), Object.keys(theirs.plans))).forEach((d) => {
+      const b = base.plans[d], m = mine.plans[d], t = theirs.plans[d];
+      if (m && t && !same(m, b) && !same(t, b) && !same(m, t)) { // both phones changed this day (two leads at once): person by person
+        const r = mergePlan(b, m, t);
+        out.plans[d] = r.plan; kept += r.kept; lost += r.lost;
+        if (r.fix) fix[d] = r.fix;
+        return;
+      }
+      part(b, m, t, (v) => { if (v === undefined) delete out.plans[d]; else out.plans[d] = v; });
+    });
+    return { doc: out, kept, lost, fix };
+  }
+  /* one day changed on both phones: who works, each person's time, picked lunches and spot changes are merged (where both changed
+     the same thing the server's copy wins); the board comes from the phone that changed it (the server's if both did) and is then
+     kept with keepFill, so the other phone's changes go on it the way out or late does */
+  const BY_HAND = ['working', 'times', 'lunchSet', 'seats'];
+  function mergePlan(b, m, t) {
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    b = fixPlan(clone(b || blank())); m = fixPlan(clone(m)); t = fixPlan(clone(t));
+    const board = (q) => { const o = clone(q); BY_HAND.forEach((k) => { delete o[k]; }); return o; }, hand = (q) => BY_HAND.map((k) => q[k]);
+    const src = same(board(t), board(b)) && !same(board(m), board(b)) ? m : t, out = clone(src);
+    let kept = 0, lost = 0;
+    const pick = (bv, mv, tv) => { // one value: whoever changed it; both changed it differently: the server's
+      if (same(mv, bv)) return tv;
+      if (same(tv, bv)) { kept++; return mv; }
+      if (!same(mv, tv)) lost++;
+      return tv;
+    };
+    out.working = t.working.concat(m.working.filter((id) => t.working.indexOf(id) < 0)).filter((id) => {
+      const inB = b.working.indexOf(id) >= 0, inM = m.working.indexOf(id) >= 0, inT = t.working.indexOf(id) >= 0;
+      if (inM !== inB && inT === inB) kept++;
+      return inB ? inM && inT : inM || inT; // added on either phone: in; taken off on either: out
+    });
+    ['times', 'lunchSet'].forEach((k) => {
+      out[k] = {};
+      new Set(Object.keys(b[k]).concat(Object.keys(m[k]), Object.keys(t[k]))).forEach((id) => { const v = pick(b[k][id], m[k][id], t[k][id]); if (v !== undefined) out[k][id] = v; });
+    });
+    const seats = pick(b.seats, m.seats, t.seats);
+    if (seats && seats.length) out.seats = seats; else delete out.seats;
+    if (src === t && same(hand(m), hand(b)) && !same(board(m), board(b))) lost++; // a pick on her board, not a change to who works
+    return { plan: out, kept, lost, fix: out.done && !same(hand(out), hand(src)) ? src : null };
   }
   function takeServer(doc, v) {
     const theirs = norm(doc), m = baseDoc ? mergeDocs(baseDoc, state, theirs) : { doc: theirs, kept: 0, lost: 1 };
     version = v; baseDoc = JSON.stringify(theirs); state = norm(m.doc); syncedAt = Date.now();
+    Object.keys(m.fix || {}).forEach((d) => { // a day both phones changed: keep its board with both changes on it
+      const d0 = date, v0 = view;
+      date = d;
+      try { keepFill(fixPlan(m.fix[d])); } finally { date = d0; view = v0; }
+      if (lastChange && lastChange.date === d) lastChange = null; // its Undo would drop the other phone's change
+    });
     pending = m.kept > 0; cache(); render();
     if (pending) push();
     say(m.kept ? (m.lost ? 'Saved. A few of your changes clashed with newer ones from another phone, so those show the newer ones.' : 'Saved, together with newer changes from another phone.') : 'It changed on another phone, so this shows the newest copy.', 4500);
@@ -317,10 +370,18 @@
     if (b.length > 2 && b[b.length - 1] - b[b.length - 2] < 60) b.splice(b.length - 2, 1);
     return b.slice(1).map((e, i) => ({ s: b[i], e }));
   }
-  /* one slot per person needed; every spot gets its first person before any gets a second */
-  function slots() {
+  /* spot changes for one day (Luis asked, from the stress tests): a machine down from 9:30, Text 2 closed all day, one more on
+     Lane 1 from 7 to 8 for the rush. p.seats: [{ k: spot key, n: people (0 = closed), s, e: minutes }], the newest wins; the rest
+     of the day the spot has its usual number (Settings). A change on a made board goes through adjust, like out or late. */
+  const seatsAt = (p, k, t) => { let n = count(k); ((p && p.seats) || []).forEach((x) => { if (x.k === k && x.s <= t && t < x.e) n = x.n; }); return n; };
+  const openAt = (p, slot, t) => slot.n < seatsAt(p, slot.pos[0], t);
+  /* one slot per person needed (with the day's spot changes, every seat it can have); every spot gets its first person before any gets a second */
+  function slots(p) {
     const out = [];
-    POS.forEach((pos, i) => { for (let n = 0; n < count(pos[0]); n++) out.push({ key: n ? pos[0] + '#' + (n + 1) : pos[0], pos, n, rank: (5 - n) * 20 + POS.length - i }); });
+    POS.forEach((pos, i) => {
+      const most = Math.max(count(pos[0]), ...((p && p.seats) || []).filter((x) => x.k === pos[0]).map((x) => x.n));
+      for (let n = 0; n < most; n++) out.push({ key: n ? pos[0] + '#' + (n + 1) : pos[0], pos, n, rank: (5 - n) * 20 + POS.length - i });
+    });
     return out;
   }
   /* lunch: over 5 hours gets 30 minutes (Developer page rules), starting 2 h after they come in at the earliest and before the 5th hour ends */
@@ -379,7 +440,7 @@
   const STAY = 1e6, KEYFILL = 2e6, MOVEUP = 1.5e6; // keepFill: staying put beats any small gain; a key spot left empty beats staying put
   function buildRound(p, i, lunch, keep) { // keep: this rotation as it was before a change (keepFill)
     const sp = spans(p)[i], old = keep || p.rounds[i] || emptyRound();
-    const pool = crewOf(p).filter((id) => here(p, id, sp.s)), all = slots();
+    const pool = crewOf(p).filter((id) => here(p, id, sp.s)), all = slots(p).filter((s) => openAt(p, s, sp.s)); // a seat that opens later in it is filled on the way (timeline)
     const { prev, done, practiced } = dayHistory(p, i);
     const last = i ? p.rounds[i - 1] : null;
     const benched = new Set(last ? pool.filter((id) => here(p, id, sp.s - 30) && Object.values(last.assign).indexOf(id) < 0) : []);
@@ -389,7 +450,7 @@
     // spot, as the board does mid-rotation anyway; spots that were empty before stay as they were
     const wasOn = {};
     if (keep) all.forEach((s) => { const o = keep.assign[s.key]; if (o) wasOn[o] = s; });
-    const keyHeld = new Set(keep ? all.filter((s) => keep.assign[s.key] && !lunchOk(s.pos[3])).map((s) => s.key) : []);
+    const keyHeld = new Set(keep ? all.filter((s) => (keep.assign[s.key] || (keep.had && keep.had[s.key])) && !lunchOk(s.pos[3])).map((s) => s.key) : []);
     const fits = (id, s) => rating(person(id), s.pos[3]) > 0 && !(lunchHere.has(id) && !lunchOk(s.pos[3]));
     const moveUp = new Set(keep ? all.filter((s) => {
       const o = keep.assign[s.key];
@@ -455,11 +516,12 @@
       for (const k in keep.shadow) { const id = keep.shadow[k]; if (assign[k] && pool.indexOf(id) >= 0 && !busy.has(id)) kept.shadow[k] = id; }
       return { assign, practice: kept.practice, shadow: kept.shadow, locks: Object.keys(locked) };
     }
-    // Training: people left over learn next to someone strong (key spots included: watching is safe)
-    const shadow = {};
-    if (want) {
+    // Training: people left over learn next to someone strong (key spots included: watching is safe); someone with no spot at
+    // all yet (a new hire's first day) does this in Safe mode too, and is never put on a spot
+    const shadow = {}, rookie = (id) => !SKILLS.some(([k]) => level(person(id), k));
+    if (want || pool.some(rookie)) {
       const busy = new Set(Object.values(assign));
-      pool.filter((id) => !busy.has(id)).forEach((id) => {
+      pool.filter((id) => !busy.has(id) && (want || rookie(id))).forEach((id) => {
         const spot = all.filter((s) => assign[s.key] && !shadow[s.key] && level(person(id), s.pos[3]) < 2 && rating(person(assign[s.key]), s.pos[3]) >= 70)
           .map((s) => ({ s, score: (critical(s.pos[3]) ? 20 : 0) - ((person(id).stats[s.pos[3]] || {}).n || 0) * 2 - (done[id] && done[id].has(s.pos[3]) ? 50 : 0) + rnd() }))
           .sort((a, b) => b.score - a.score)[0];
@@ -471,7 +533,8 @@
 
   /* ---------- the whole day: who holds each spot, hand-offs when people come and go, lunches ---------- */
   function timeline(p) {
-    const crew = crewOf(p), sps = spans(p), all = slots(), T = {}, lunch = p.lunch || {};
+    const crew = crewOf(p), sps = spans(p), all = slots(p), T = {}, lunch = p.lunch || {}, byKey = {};
+    all.forEach((s) => { byKey[s.key] = s; });
     crew.forEach((id) => { T[id] = timeOf(p, id); });
     const segs = {};
     all.forEach((s) => { segs[s.key] = []; });
@@ -480,19 +543,21 @@
     const byRank = all.slice().sort((a, b) => b.rank - a.rank);
     let now = {};
     sps.forEach((sp, r) => {
+      const locks = (p.rounds[r] && p.rounds[r].locks) || [];
+      // someone marked No for a spot (changed on their Team card after the board was made) is never put there, unless she picked them
+      const can = (id, s) => level(person(id), s.pos[3]) || locks.indexOf(s.key) >= 0;
       for (let t = sp.s; t < sp.e; t += 30) {
         if (t === sp.s) {
           now = {};
-          all.forEach((s) => { const own = p.rounds[r] && p.rounds[r].assign[s.key]; if (own && T[own] && here(p, own, t) && Object.values(now).indexOf(own) < 0) now[s.key] = own; });
+          all.forEach((s) => { const own = p.rounds[r] && p.rounds[r].assign[s.key]; if (own && T[own] && here(p, own, t) && can(own, s) && openAt(p, s, t) && Object.values(now).indexOf(own) < 0) now[s.key] = own; });
         } else {
-          for (const k in now) if (!here(p, now[k], t)) delete now[k];
+          for (const k in now) if (!here(p, now[k], t) || !openAt(p, byKey[k], t)) delete now[k]; // gone, or the spot closed (a machine down)
           // someone the rotation holds a spot for who comes in later (only on a board kept after a change) takes it when they arrive
           const own = p.rounds[r] && p.rounds[r].assign;
-          if (own) all.forEach((s) => { const id = own[s.key]; if (id && !now[s.key] && T[id] && here(p, id, t) && !here(p, id, t - 30) && Object.values(now).indexOf(id) < 0) now[s.key] = id; });
+          if (own) all.forEach((s) => { const id = own[s.key]; if (id && !now[s.key] && T[id] && here(p, id, t) && !here(p, id, t - 30) && can(id, s) && openAt(p, s, t) && Object.values(now).indexOf(id) < 0) now[s.key] = id; });
         }
-        const locks = (p.rounds[r] && p.rounds[r].locks) || [];
         byRank.forEach((s) => { // someone left or a spot is empty: the best free person takes it
-          if (now[s.key]) return;
+          if (now[s.key] || !openAt(p, s, t)) return;
           const busy = new Set(Object.values(now));
           const ok = (id) => here(p, id, t) && level(person(id), s.pos[3]) && !atLunch(id, t) && !(lunchIn(id, sp) && !lunchOk(s.pos[3]));
           let next = crew.filter((id) => !busy.has(id) && ok(id)).sort((a, b) => rating(person(b), s.pos[3]) - rating(person(a), s.pos[3]) || T[b].e - T[a].e)[0];
@@ -503,6 +568,7 @@
           if (next) now[s.key] = next;
         });
         all.forEach((s) => {
+          if (!openAt(p, s, t)) return; // closed then: no part on the board
           const list = segs[s.key], last = list[list.length - 1], id = now[s.key] || null;
           if (last && last.r === r && last.id === id && last.e === t) last.e = t + 30; else list.push({ id, s: t, e: t + 30, r });
         });
@@ -511,7 +577,8 @@
     const slotAt = (id, t) => all.find((s) => segs[s.key].some((g) => g.id === id && g.s <= t && t < g.e)) || null;
     const lunches = crew.filter((id) => lunch[id] != null).map((id) => ({ id, t: lunch[id], slot: slotAt(id, lunch[id]) }))
       .sort((a, b) => a.t - b.t || nameOf(a.id).localeCompare(nameOf(b.id)));
-    return { T, spans: sps, slots: all, segs, lunches, slotAt };
+    const openIn = (pos, i) => all.some((s) => s.pos === pos && segs[s.key].some((g) => g.r === i)); // the spot has a seat open in rotation i
+    return { T, spans: sps, slots: all, segs, lunches, slotAt, openIn };
   }
 
   /* lunch times: spread out, inside each person's window, where they are already on a shared spot if possible */
@@ -656,6 +723,7 @@
       const k = clone(keeps[i]), a = {}, used = new Set(), t = sps[i].s;
       tb.slots.forEach((s) => { const g = tb.segs[s.key].find((x) => x.s <= t && t < x.e); if (g && g.id) { a[s.key] = g.id; used.add(g.id); } });
       for (const key in k.assign) if (!a[key] && !used.has(k.assign[key])) { a[key] = k.assign[key]; used.add(k.assign[key]); }
+      k.had = k.assign; // what the plan had on each spot (a key spot it had someone on stays filled, even if the board showed it empty)
       k.assign = a;
       return k;
     };
@@ -670,7 +738,7 @@
       const sp = sps[i], used = new Set(Object.values(r.assign));
       crewOf(p).forEach((id) => {
         const T = timeOf(p, id), sl = T.s > sp.s && T.s < sp.e && !used.has(id) ? tb.slotAt(id, T.s) : null;
-        if (!sl || r.assign[sl.key] || !level(person(id), sl.pos[3]) || (!lunchOk(sl.pos[3]) && lunchInSpan(p.lunch[id], sp))) return;
+        if (!sl || r.assign[sl.key] || !openAt(p, sl, T.s) || !level(person(id), sl.pos[3]) || (!lunchOk(sl.pos[3]) && lunchInSpan(p.lunch[id], sp))) return;
         r.assign[sl.key] = id; used.add(id);
       });
       return r;
@@ -700,22 +768,23 @@
     });
     const at = (tl, pos, t) => tl.slots.filter((s) => s.pos === pos).map((s) => (tl.segs[s.key].find((g) => g.s <= t && t < g.e) || {}).id).filter(Boolean);
     const all = ta.spans.concat(tb.spans), t0 = Math.min(...all.map((x) => x.s)), t1 = Math.max(...all.map((x) => x.e));
-    POS.filter((pos) => count(pos[0])).forEach((pos) => {
+    const closedAt = (tl, pos, t) => !tl.slots.some((s) => s.pos === pos && tl.segs[s.key].some((g) => g.s <= t && t < g.e)); // a spot change closed it
+    POS.filter((pos) => ta.slots.concat(tb.slots).some((s) => s.pos === pos)).forEach((pos) => {
       let cur = null;
       for (let t = t0; t <= t1; t += 30) {
         let sig = null, add = [], gone = [];
         if (t < t1 && t >= now) {
           const A = at(ta, pos, t), B = at(tb, pos, t);
           add = A.filter((id) => B.indexOf(id) < 0); gone = B.filter((id) => A.indexOf(id) < 0);
-          if (add.length || gone.length) sig = add.join() + '|' + gone.join() + '|' + (A.length ? 1 : 0);
+          if (add.length || gone.length) sig = add.join() + '|' + gone.join() + '|' + (A.length ? 1 : 0) + (closedAt(ta, pos, t) ? '|x' : '');
         }
         if (cur && cur.sig === sig) { cur.e = t + 30; continue; }
         if (cur) out.spots.push(cur);
-        cur = sig ? { sig, pos, s: t, e: t + 30, add, gone, none: !at(ta, pos, t).length } : null;
+        cur = sig ? { sig, pos, s: t, e: t + 30, add, gone, none: !at(ta, pos, t).length, closed: closedAt(ta, pos, t) && !closedAt(tb, pos, t) } : null;
       }
     });
     out.spots = out.spots.sort((a, b) => a.s - b.s || POS.indexOf(a.pos) - POS.indexOf(b.pos)).map((c) => c.pos[1] + ' ' + fromTo(c.s, c.e) + ': ' +
-      (c.add.length ? fmt(c.add) + (c.gone.length ? ' instead of ' + fmt(c.gone) : ' added') : (c.none ? 'nobody' : 'one fewer') + ' (was ' + fmt(c.gone) + ')'));
+      (c.add.length ? fmt(c.add) + (c.gone.length ? ' instead of ' + fmt(c.gone) : ' added') : (c.closed ? 'closed' : c.none ? 'nobody' : 'one fewer') + ' (was ' + fmt(c.gone) + ')'));
     crewOf(after).forEach((id) => {
       const a = after.lunch[id], b = (before.lunch || {})[id];
       if (a === b || a == null && b == null) return;
@@ -736,6 +805,31 @@
     const n = lastChange.spots.length;
     say(peek().done ? 'Board kept: ' + (n ? n + (n === 1 ? ' change' : ' changes') + ', everyone else stays.' : 'nobody else moves.') : 'Nobody is working now, so the board is cleared.');
   }
+  /* a Team change that touches boards already made (someone set to No for a spot, someone removed): each board from today on
+     whose crew it touches is kept as with out or late (keepFill), so only that person's spots change. Returns how many changed. */
+  function keepMade(touch) {
+    const d0 = date, v0 = view, t = dayFrom(0);
+    let n = 0;
+    try {
+      Object.keys(state.plans).filter((d) => d >= t && state.plans[d] && state.plans[d].done).sort().forEach((d) => {
+        date = d;
+        const p = plan(), before = clone(p);
+        if (!touch(p)) return;
+        keepFill(before);
+        const c = diffBoards(before, peek());
+        if (c.spots.length || c.lunch.length || !peek().done) n++;
+        if (lastChange && lastChange.date === d) lastChange = null; // its Undo would bring back the old team
+      });
+    } finally { date = d0; view = v0; }
+    return n;
+  }
+  function onSkill(id, k) { // how many boards made for today and later have this person on a spot of this type, from now on
+    const t = dayFrom(0);
+    return Object.keys(state.plans).filter((d) => d >= t && state.plans[d] && state.plans[d].done).filter((d) => {
+      const p = fixPlan(state.plans[d]), tl = timeline(p), from = d === t ? nowMin() - 30 : -1;
+      return tl.slots.some((s) => s.pos[3] === k && tl.segs[s.key].some((g) => g.id === id && g.e > from));
+    }).length;
+  }
   function undoChange() {
     if (!lastChange) return;
     state.plans[lastChange.date] = lastChange.before;
@@ -745,13 +839,16 @@
 
   /* what goes on the board for one rotation: one line per spot */
   function rows(p, tl, i, star) {
-    const r = p.rounds[i] || emptyRound();
-    return POS.filter((pos) => count(pos[0])).map((pos) => {
+    const r = p.rounds[i] || emptyRound(), sp = tl.spans[i];
+    return POS.filter((pos) => tl.slots.some((s) => s.pos === pos)).map((pos) => {
       const names = tl.slots.filter((s) => s.pos === pos).map((s) => {
         const parts = tl.segs[s.key].filter((g) => g.r === i);
-        return parts.map((g, n) => (g.id ? nameOf(g.id) + (star && star.has(g.id) ? '*' : '') + (r.practice[s.key] === g.id && !n ? ' (learning)' : '') : 'OPEN') + (n ? ' at ' + hour(g.s) : '')).join(' → ');
-      });
-      return [pos, names.join(', ')];
+        if (!parts.length) return ''; // this seat is closed all through this rotation
+        const txt = parts.map((g, n) => (g.id ? nameOf(g.id) + (star && star.has(g.id) ? '*' : '') + (r.practice[s.key] === g.id && !n ? ' (learning)' : '') : 'OPEN') + (n ? ' at ' + hour(g.s) : '')).join(' → ');
+        const a = parts[0].s, b = parts[parts.length - 1].e; // a seat that opens or closes partway (one more for the rush, a machine down)
+        return a > sp.s && b < sp.e && parts.length === 1 ? txt + ' ' + hour(a) + '\u2013' + hour(b) : txt + (a > sp.s ? ' from ' + hour(a) : '') + (b < sp.e ? ' until ' + hour(b) : '');
+      }).filter(Boolean);
+      return [pos, names.length ? names.join(', ') : 'Closed'];
     });
   }
   function lineup(p, tl, i) {
@@ -761,29 +858,37 @@
     const learning = new Set(shadows.map((x) => x.id));
     // extras: here but not on a spot when they start this rotation (more people than spots); they may pick one up later
     const floats = crewOf(p).filter((id) => { const T = tl.T[id]; return T.s < sp.e && T.e > sp.s && !learning.has(id) && !busyAt(id, Math.max(sp.s, T.s)); });
-    return { shadows, floats, extras: extraSpots(tl, i, floats) };
+    // someone whose spot closed partway through (a machine down) and who has no other spot is an extra from then on
+    const from = new Map();
+    crewOf(p).forEach((id) => {
+      const T = tl.T[id];
+      if (T.s >= sp.e || T.e <= sp.s || learning.has(id) || floats.indexOf(id) >= 0) return;
+      for (let t = Math.max(sp.s, T.s) + 30; t < Math.min(sp.e, T.e); t += 30) if (!busyAt(id, t)) { from.set(id, t); break; }
+    });
+    floats.push(...from.keys());
+    return { shadows, floats, extras: extraSpots(tl, i, floats, from) };
   }
   /* each extra gets a shared spot to help on (BnB, Text, Lane, Expo; never one marked No): the one they pick up later if it is
      shared, else the one with the fewest extras, then the one they are best at. Only words on the board: the plan does not change. */
-  function extraSpots(tl, i, floats) {
-    const out = new Map(), load = {}, shared = POS.filter((pos) => count(pos[0]) && lunchOk(pos[3]));
+  function extraSpots(tl, i, floats, from) {
+    const out = new Map(), load = {}, shared = POS.filter((pos) => tl.openIn(pos, i) && lunchOk(pos[3])); // open spots only (not a closed Text 2)
     floats.slice().sort((a, b) => tl.T[a].s - tl.T[b].s || nameOf(a).localeCompare(nameOf(b))).forEach((id) => {
-      const per = person(id);
+      const per = person(id), t0 = (from && from.get(id)) || 0;
       let next = null; // the set spot they pick up later in this rotation
-      tl.slots.forEach((s) => tl.segs[s.key].forEach((g) => { if (g.r === i && g.id === id && (!next || g.s < next.t)) next = { t: g.s, pos: s.pos }; }));
+      tl.slots.forEach((s) => tl.segs[s.key].forEach((g) => { if (g.r === i && g.id === id && g.s > t0 && (!next || g.s < next.t)) next = { t: g.s, pos: s.pos }; }));
       const can = shared.filter((pos) => level(per, pos[3]));
       const pos = (next && can.indexOf(next.pos) >= 0 ? next.pos : null)
         || can.slice().sort((a, b) => (load[a[0]] || 0) - (load[b[0]] || 0) || rating(per, b[3]) - rating(per, a[3]) || shared.indexOf(a) - shared.indexOf(b))[0]
-        || POS.filter((x) => count(x[0]) && level(per, x[3])).sort((a, b) => rating(per, b[3]) - rating(per, a[3]))[0] || null;
+        || POS.filter((x) => tl.openIn(x, i) && level(per, x[3])).sort((a, b) => rating(per, b[3]) - rating(per, a[3]))[0] || null;
       if (pos) load[pos[0]] = (load[pos[0]] || 0) + 1;
-      out.set(id, { pos, label: pos ? 'extra on ' + pos[1] : 'help where needed', next });
+      out.set(id, { pos, label: pos ? 'extra on ' + pos[1] : 'help where needed', next, from: t0 || null });
     });
     return out;
   }
   const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
   /* "Ana* (in at 7, then Lane 1 at 9:30)" */
   const extraName = (tl, sp, id, x, starred) => {
-    const more = (tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].s)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
+    const more = (x && x.from ? ['from ' + hour(x.from)] : tl.T[id].s > sp.s ? ['in at ' + hour(tl.T[id].s)] : []).concat(x && x.next ? ['then ' + x.next.pos[1] + ' at ' + hour(x.next.t)] : []);
     return nameOf(id) + (starred && starred.has(id) ? '*' : '') + (more.length ? ' (' + more.join(', ') + ')' : '');
   };
   function problems(p, tl, i) {
@@ -841,20 +946,24 @@
   }
   /* the "Someone out or late?" sheet: pick who, then not coming, coming in later or leaving early (or an extra person and
      their time); Done changes the board with adjust, so everyone else stays where they are */
-  let ol = null; // { id, kind: 'out' | 'late' | 'early' | 'add', t, s, h }
-  function openOl() { ol = {}; renderOl(); $('ol').hidden = false; }
+  let ol = null; // { ids: [crew picked], kind: 'out' | 'late' | 'early', t } or { add: id, kind: 'add', s, h }
+  function openOl() { ol = { ids: [] }; renderOl(); $('ol').hidden = false; }
   function closeOl() { $('ol').hidden = true; ol = null; }
+  const whoList = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' or ' + xs[xs.length - 1] : xs.join(''));
+  const whoText = (ids) => (ids.length > 3 ? ids.slice(0, 2).map(nameOf).join(', ') + ' and ' + (ids.length - 2) + ' more' : ids.length > 1 ? ids.slice(0, -1).map(nameOf).join(', ') + ' and ' + nameOf(ids[ids.length - 1]) : ids.map(nameOf).join(''));
   function renderOl() {
     if (!ol) return;
-    const p = peek(), day = dayWord(date), kids = [];
+    const p = peek(), day = dayWord(date), kids = [], now = nowHalf(), ids = ol.ids || [];
     $('olTitle').textContent = 'Out or late \u00b7 ' + day;
     const crew = crewOf(p).slice().sort((a, b) => timeOf(p, a).s - timeOf(p, b).s || nameOf(a).localeCompare(nameOf(b)));
-    kids.push(el('p', { className: 'au-lbl', textContent: 'Who?' }),
-      el('div', { className: 'chips' }, ...crew.map((id) => { const T = timeOf(p, id); return chip(nameOf(id) + ' \u00b7 ' + hour(T.s) + '\u2013' + hour(T.e), ol.id === id && ol.kind !== 'add', () => { ol = { id }; renderOl(); }); })));
+    // several at once (a slow day: five sent home together): one change, one card, one Undo
+    kids.push(el('p', { className: 'au-lbl', textContent: 'Who? Pick one or more' }),
+      el('div', { className: 'chips' }, ...crew.map((id) => { const T = timeOf(p, id); return chip(nameOf(id) + ' \u00b7 ' + hour(T.s) + '\u2013' + hour(T.e), ids.indexOf(id) >= 0, () => { const x = ids.indexOf(id) >= 0 ? ids.filter((y) => y !== id) : ids.concat([id]); ol = { ids: x, kind: ol.kind === 'add' ? null : ol.kind }; renderOl(); }); })));
     let note = 'Pick who it is.';
-    if (ol.id && ol.kind !== 'add') {
-      const T = timeOf(p, ol.id), name = nameOf(ol.id);
-      kids.push(el('p', { className: 'au-lbl', textContent: name + ' \u00b7 ' + fromTo(T.s, T.e) }),
+    if (ids.length) {
+      const Ts = ids.map((id) => timeOf(p, id)), many = ids.length > 1, who = whoText(ids), T = Ts[0];
+      const s0 = Math.max(...Ts.map((x) => x.s)), e0 = Math.min(...Ts.map((x) => x.e)); // times that work for everyone picked
+      kids.push(el('p', { className: 'au-lbl', textContent: many ? ids.length + ' people \u00b7 ' + who : who + ' \u00b7 ' + fromTo(T.s, T.e) }),
         el('div', { className: 'ol-opts' }, ...[['out', 'Not coming'], ['late', 'Coming in later'], ['early', 'Leaving early']].map(([k, label]) => {
           const b = el('button', { className: 'ol-opt', type: 'button', textContent: label });
           b.setAttribute('aria-pressed', String(ol.kind === k));
@@ -863,23 +972,26 @@
         })));
       if (ol.kind === 'late' || ol.kind === 'early') {
         const ts = [];
-        if (ol.kind === 'late') for (let t = T.s + 30; t <= T.e - 60; t += 30) ts.push(t); else for (let t = T.s + 60; t <= T.e - 30; t += 30) ts.push(t);
+        // today: only from the half hour it is now (someone sent home sick at 10:15 leaves at 10:00 on the board, or later)
+        if (ol.kind === 'late') for (let t = Math.max(s0 + 30, now); t <= e0 - 60; t += 30) ts.push(t); else for (let t = Math.max(s0 + 30, now); t <= e0 - 30; t += 30) ts.push(t);
+        if (ol.t != null && ts.indexOf(ol.t) < 0) ol.t = null;
         kids.push(el('p', { className: 'au-lbl', textContent: ol.kind === 'late' ? 'Comes in at' : 'Leaves at' }),
-          ts.length ? el('div', { className: 'chips' }, ...ts.map((t) => chip(clock(t), ol.t === t, () => { ol.t = t; renderOl(); }, 'small'))) : el('p', { className: 'note', textContent: 'The shift is too short to change.' }));
+          ts.length ? el('div', { className: 'chips' }, ...ts.map((t) => chip((t === now ? 'Now, ' : '') + clock(t), ol.t === t, () => { ol.t = t; renderOl(); }, 'small')))
+            : el('p', { className: 'note', textContent: many ? 'Their times are too different to change together: pick them one at a time.' : 'The shift is too short to change.' }));
       }
       const hrs = (s, e) => ' (' + half((e - s) / 60) + ' h' + ((e - s) / 60 > CFG.lunchOver ? '' : ', no lunch') + ')';
       note = !ol.kind ? 'What happened?'
-        : ol.kind === 'out' ? 'Takes ' + name + ' off the board. Their spots go to someone free and trained; everyone else stays where they are.'
+        : ol.kind === 'out' ? 'Takes ' + who + ' off the board. Their spots go to someone free and trained; everyone else stays where they are.'
           : ol.t == null ? 'Pick the time.'
-            : ol.kind === 'late' ? name + ' comes in at ' + clock(ol.t) + ' and still leaves at ' + clock(T.e) + hrs(ol.t, T.e) + '. Until then their spots go to someone else; everyone else stays.'
-              : name + ' leaves at ' + clock(ol.t) + ' instead of ' + clock(T.e) + hrs(T.s, ol.t) + '. After that their spots go to someone else; everyone else stays.';
+            : ol.kind === 'late' ? who + (many ? ' come in at ' : ' comes in at ') + clock(ol.t) + (many ? '.' : ' and still leaves at ' + clock(T.e) + hrs(ol.t, T.e) + '.') + ' Until then their spots go to someone else; everyone else stays.'
+              : who + (many ? ' leave at ' : ' leaves at ') + clock(ol.t) + (many ? '.' : ' instead of ' + clock(T.e) + hrs(T.s, ol.t) + '.') + ' After that their spots go to someone else; everyone else stays.';
     }
     const others = state.people.filter((x) => p.working.indexOf(x.id) < 0).sort(byName);
     if (others.length) {
       kids.push(el('p', { className: 'au-lbl', textContent: 'Someone extra coming in?' }),
-        el('div', { className: 'chips' }, ...others.map((x) => chip(x.name, ol.id === x.id && ol.kind === 'add', () => { const T = timeFor(p, x.id, x, S()); ol = { id: x.id, kind: 'add', s: T.s, h: T.h }; renderOl(); }, 'small'))));
+        el('div', { className: 'chips' }, ...others.map((x) => chip(nameOf(x.id), ol.add === x.id, () => { const T = timeFor(p, x.id, x, S()); ol = { ids: [], add: x.id, kind: 'add', s: T.s, h: T.h }; renderOl(); }, 'small'))));
       if (ol.kind === 'add') {
-        const name = nameOf(ol.id);
+        const name = nameOf(ol.add);
         kids.push(el('div', { className: 'trow tp-row ol-time' }, el('span', { textContent: name + ' comes in' }),
           timeButton(ol.s, ol.h, name, name + ' \u00b7 ' + day, (s, h) => { if (ol) { ol.s = s; ol.h = h; renderOl(); } })));
         note = name + ' joins ' + span(ol.s, ol.h) + ' and takes spots that are empty first; the rest of the board stays.';
@@ -887,19 +999,21 @@
     }
     kids.push(el('p', { className: 'note ol-note', textContent: note }), el('p', { className: 'note small', textContent: 'Rotation times and other lunches stay. For a fresh board instead, use Shuffle again on the board.' }));
     $('olBody').replaceChildren(...kids);
-    $('olDone').disabled = !(ol.id && (ol.kind === 'out' || ol.kind === 'add' || ol.t != null));
+    $('olDone').disabled = !(ol.kind === 'add' ? ol.add : ids.length && (ol.kind === 'out' || (ol.kind === 'late' || ol.kind === 'early') && ol.t != null));
   }
   function applyOl() {
     const o = ol;
-    if (!o || !o.id || !o.kind || (o.kind === 'late' || o.kind === 'early') && o.t == null) return;
+    if (!o || !o.kind || (o.kind === 'add' ? !o.add : !o.ids.length || (o.kind === 'late' || o.kind === 'early') && o.t == null)) return;
     closeOl();
     view = null;
     adjust((q) => {
-      const T = timeOf(q, o.id);
-      if (o.kind === 'out') q.working = q.working.filter((x) => x !== o.id);
-      else if (o.kind === 'late') q.times[o.id] = Object.assign({}, q.times[o.id], { s: o.t, h: (T.e - o.t) / 60 });
-      else if (o.kind === 'early') q.times[o.id] = Object.assign({}, q.times[o.id], { s: T.s, h: (o.t - T.s) / 60 });
-      else { if (q.working.indexOf(o.id) < 0) q.working.push(o.id); q.times[o.id] = { s: o.s, h: o.h }; }
+      if (o.kind === 'add') { if (q.working.indexOf(o.add) < 0) q.working.push(o.add); q.times[o.add] = { s: o.s, h: o.h }; return; }
+      o.ids.forEach((id) => {
+        const T = timeOf(q, id);
+        if (o.kind === 'out') q.working = q.working.filter((x) => x !== id);
+        else if (o.kind === 'late') q.times[id] = Object.assign({}, q.times[id], { s: o.t, h: (T.e - o.t) / 60 });
+        else q.times[id] = Object.assign({}, q.times[id], { s: T.s, h: (o.t - T.s) / 60 });
+      });
     });
     if (page !== 'board') go('board');
   }
@@ -918,8 +1032,117 @@
     }
     const undo = el('button', { className: 'mini', type: 'button', textContent: 'Undo' }), ok = el('button', { className: 'mini', type: 'button', textContent: 'OK' });
     undo.onclick = undoChange; ok.onclick = () => { lastChange = null; renderShift(); };
+    if (c.date >= dayFrom(0) && peek().done) { // pictures the crew already has are out of date now (a last-minute add after they were sent)
+      const send = el('button', { className: 'pic-btn chg-send', type: 'button' });
+      send.innerHTML = svg('send'); send.append('Send the new pictures');
+      send.onclick = showPictures;
+      box.append(send);
+    }
     box.append(el('div', { className: 'chg-btns' }, undo, ok));
     return box;
+  }
+  /* a time that is probably a slip (6 PM picked for 6 AM): someone who overlaps the rest of the crew by less than an hour, with at
+     least 3 people working. Offers the same time 12 hours the other way when that fits with everyone else. */
+  function oddTimes(p) {
+    const crew = crewOf(p);
+    if (crew.length < 3) return [];
+    const T = {};
+    crew.forEach((id) => { T[id] = timeOf(p, id); });
+    const overlap = (id, s, e) => { let n = 0; for (let m = s; m < e; m += 30) if (crew.some((o) => o !== id && T[o].s <= m && m < T[o].e)) n += 30; return n; };
+    return crew.filter((id) => overlap(id, T[id].s, T[id].e) < 60).map((id) => {
+      const s2 = T[id].s >= 720 ? T[id].s - 720 : T[id].s + 720, ok = s2 >= 240 && s2 + T[id].h * 60 <= 1500 && overlap(id, s2, s2 + T[id].h * 60) >= 60;
+      return { id, T: T[id], fix: ok ? s2 : null };
+    });
+  }
+  function oddBox(p) {
+    const odd = oddTimes(p);
+    if (!odd.length) return null;
+    const box = el('div', { className: 'cov bad', role: 'status' }, el('b', { textContent: odd.length === 1 ? 'Check ' + nameOf(odd[0].id) + '\u2019s time' : 'Check these times' }));
+    odd.forEach((x) => {
+      const row = el('div', { className: 'cov-row' }, el('p', { className: 'cov-tip', textContent: nameOf(x.id) + ': ' + fromTo(x.T.s, x.T.e) + '. Nobody else is working then' + (x.fix != null ? '. Did you mean ' + fromTo(x.fix, x.fix + x.T.h * 60) + '?' : '.') }));
+      if (x.fix != null) {
+        const b = el('button', { className: 'mini cov-mv', type: 'button', textContent: 'Make it ' + fromTo(x.fix, x.fix + x.T.h * 60) });
+        b.onclick = () => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s: x.fix, h: x.T.h }); }, nameOf(x.id) + ' now ' + fromTo(x.fix, x.fix + x.T.h * 60));
+        row.append(b);
+      }
+      box.append(row);
+    });
+    return box;
+  }
+  /* the "Spot closed or rush?" sheet (Luis asked, from the stress tests): a spot closes (a machine down, Text 2 not used today),
+     takes one more person for a while (the rush), or goes back to normal. On a made board it goes through adjust, like out or
+     late: whoever is on a closed spot moves to an empty spot they are trained for (or helps as an extra), everyone else stays. */
+  let sc = null; // { k, kind: 'closed' | 'more' | 'normal', s, e }
+  const ALL_DAY = [0, 2880];
+  const dayRange = (p) => { const sps = spans(p); return sps.length ? { s: sps[0].s, e: sps[sps.length - 1].e } : { s: S().shiftStart, e: S().shiftStart + S().shiftHours * 60 }; };
+  const nowHalf = () => (date === dayFrom(0) ? Math.floor(nowMin() / 30) * 30 : -1);
+  function seatText(x, p) { // "Blender closed from 9:30 AM", "Lane 1 one more 7–8 AM", "Text 2 closed all day"
+    const D = dayRange(p), pos = posOf(x.k), n = count(x.k);
+    const when = x.s <= D.s && x.e >= D.e ? 'all day' : x.s <= D.s ? 'until ' + clock(x.e) : x.e >= D.e ? 'from ' + clock(x.s) : fromTo(x.s, x.e);
+    return (pos ? pos[1] : x.k) + (x.n === 0 ? ' closed ' : x.n === n ? ' back to normal ' : x.n > n ? (x.n - n === 1 ? ' one more ' : ' ' + (x.n - n) + ' more ') : ': ' + x.n + ' people ') + when;
+  }
+  function openSc() { sc = {}; renderSc(); $('sc').hidden = false; }
+  function closeSc() { $('sc').hidden = true; sc = null; }
+  function renderSc() {
+    if (!sc) return;
+    const p = peek(), D = dayRange(p), now = nowHalf(), list = p.seats || [], kids = [];
+    $('scTitle').textContent = 'Spots \u00b7 ' + dayWord(date);
+    if (list.length) kids.push(el('p', { className: 'au-lbl', textContent: 'Changes so far' }), el('div', { className: 'au-box sc-list' }, ...list.map((x) => el('div', { className: 'line' }, el('span', { textContent: seatText(x, p) })))));
+    const spots = POS.filter((pos) => count(pos[0]) || list.some((x) => x.k === pos[0]));
+    kids.push(el('p', { className: 'au-lbl', textContent: 'Which spot?' }), el('div', { className: 'chips' }, ...spots.map((pos) => chip(pos[1], sc.k === pos[0], () => { sc = { k: pos[0] }; renderSc(); }, 'small'))));
+    let note = 'Pick the spot.';
+    const started = now >= D.s, first = started ? now : D.s;
+    if (sc.k) {
+      const pos = posOf(sc.k), n = count(sc.k), has = list.some((x) => x.k === sc.k);
+      const opts = [['closed', 'Closed (a machine down, or not used)'], ['more', 'One more person for a while (the rush)']].concat(has ? [['normal', 'Back to normal']] : []);
+      kids.push(el('div', { className: 'ol-opts' }, ...opts.map(([k, label]) => {
+        const b = el('button', { className: 'ol-opt', type: 'button', textContent: label });
+        b.setAttribute('aria-pressed', String(sc.kind === k));
+        b.onclick = () => { sc.kind = k; if (k === 'more') { sc.s = first; sc.e = first + 60; } else if (started) { sc.s = first; sc.e = ALL_DAY[1]; } else { sc.s = ALL_DAY[0]; sc.e = ALL_DAY[1]; } renderSc(); };
+        return b;
+      })));
+      if (sc.kind) {
+        const allDay = sc.s === ALL_DAY[0] && sc.e === ALL_DAY[1], froms = [], untils = [];
+        for (let t = first; t < D.e; t += 30) froms.push(t);
+        for (let t = Math.max(sc.s, first) + 30; t < D.e; t += 30) untils.push(t);
+        kids.push(el('p', { className: 'au-lbl', textContent: 'From' }), el('div', { className: 'chips' },
+          ...(started || sc.kind === 'more' ? [] : [chip('All day', allDay, () => { sc.s = ALL_DAY[0]; sc.e = ALL_DAY[1]; renderSc(); }, 'small')]),
+          ...froms.map((t) => chip((started && t === first ? 'Now, ' : '') + clock(t), !allDay && sc.s === t, () => { sc.s = t; if (sc.e <= t || sc.e === ALL_DAY[1] && sc.kind === 'more') sc.e = sc.kind === 'more' ? t + 60 : ALL_DAY[1]; renderSc(); }, 'small'))));
+        if (!allDay) kids.push(el('p', { className: 'au-lbl', textContent: 'Until' }), el('div', { className: 'chips' },
+          chip('The end', sc.e === ALL_DAY[1], () => { sc.e = ALL_DAY[1]; renderSc(); }, 'small'),
+          ...untils.map((t) => chip(clock(t), sc.e === t, () => { sc.e = t; renderSc(); }, 'small'))));
+        const when = allDay ? 'all day' : sc.e === ALL_DAY[1] ? 'from ' + clock(sc.s) : fromTo(sc.s, sc.e);
+        note = sc.kind === 'closed' ? pos[1] + ' closes ' + when + '. Whoever is on it moves to an empty spot they are trained for, or helps as an extra; everyone else stays.'
+          : sc.kind === 'more' ? 'One more on ' + pos[1] + ' ' + when + ': someone free, or an extra from a shared spot, takes it, then goes back.'
+            : pos[1] + ' goes back to ' + n + (n === 1 ? ' person ' : ' people ') + when + '.';
+      } else note = 'What changes?';
+    }
+    kids.push(el('p', { className: 'note ol-note', textContent: note }), el('p', { className: 'note small', textContent: 'For this day only. To change it for every day, use People per spot in Settings.' }));
+    $('scBody').replaceChildren(...kids);
+    $('scDone').disabled = !(sc.k && sc.kind && sc.s != null);
+  }
+  function applySc() {
+    const o = sc;
+    if (!o || !o.k || !o.kind || o.s == null) return;
+    closeSc();
+    view = null;
+    const p = peek(), x = { k: o.k, n: o.kind === 'closed' ? 0 : o.kind === 'more' ? seatsAt(p, o.k, o.s) + 1 : count(o.k), s: o.s, e: o.e };
+    adjust((q) => {
+      // a newer change for the same spot replaces the ones it covers; back to normal for the whole day clears them
+      q.seats = o.kind === 'normal' && x.s <= dayRange(q).s && x.e >= dayRange(q).e ? (q.seats || []).filter((y) => y.k !== x.k)
+        : (q.seats || []).filter((y) => !(y.k === x.k && y.s >= x.s && y.e <= x.e)).concat([x]);
+      if (!q.seats.length) delete q.seats;
+    }, seatText(x, p));
+    if (page !== 'board' && peek().done) go('board');
+  }
+  function scButton() {
+    const b = el('button', { className: 'pic-btn', type: 'button' });
+    b.innerHTML = svg('tool'); b.append('Spot closed or rush?');
+    b.onclick = openSc;
+    return b;
+  }
+  function seatNote(p) { // the day's spot changes, under the buttons
+    return p.seats && p.seats.length ? el('p', { className: 'note sc-note', textContent: 'Spot changes: ' + p.seats.map((x) => seatText(x, p)).join(' \u00b7 ') + '.' }) : null;
   }
   function olButton() {
     const b = el('button', { className: 'pic-btn', type: 'button' });
@@ -931,6 +1154,9 @@
     const g = gaps(p, tl);
     if (!g.length) { const ok = el('p', { className: 'cov ok' }); ok.innerHTML = svg('check'); ok.append('Every spot has someone all day'); return ok; }
     const box = el('div', { className: 'cov bad', role: 'status' }, el('b', { textContent: g.length === 1 ? '1 spot has nobody for part of the day' : g.length + ' spots have nobody for part of the day' }));
+    // a key spot nobody working that day is trained for (nobody for shots): said first, so it is not lost among the other gaps
+    const none = g.filter((x) => critical(x.pos[3]) && !crewOf(p).some((id) => level(person(id), x.pos[3]))).map((x) => x.pos[1]);
+    if (none.length) box.append(el('p', { className: 'cov-key', textContent: 'Nobody working ' + (date === dayFrom(0) ? 'today' : date === dayFrom(1) ? 'tomorrow' : 'that day') + ' is trained for ' + whoList(none) + '. The board never puts someone there who is marked No: add someone who is trained, or it stays open.' }));
     g.slice(0, 6).forEach((x) => {
       const go = el('button', { className: 'cov-go', type: 'button' }, el('span', {}, el('b', { textContent: x.pos[1] }), ' ' + x.list.map((y) => fromTo(y.s, y.e)).join(', ')));
       if (jump) { go.insertAdjacentHTML('beforeend', svg('chev')); go.onclick = () => jump(x.list[0].r); } else go.disabled = true;
@@ -1074,7 +1300,7 @@
           const lines = wrap(g, names, 760);
           if (!dry) {
             g.fillStyle = INK; font(g, 46, 800); g.fillText(pos[1] + ':', 50, y + 44, 212);
-            g.fillStyle = names === 'OPEN' ? '#b23a1e' : DARK; font(g, 46, 700); lines.forEach((line, k) => g.fillText(line, 270, y + 44 + k * 56, 760));
+            g.fillStyle = names === 'OPEN' ? '#b23a1e' : names === 'Closed' ? GREY : DARK; font(g, 46, 700); lines.forEach((line, k) => g.fillText(line, 270, y + 44 + k * 56, 760));
           }
           y += lines.length * 56 + 18;
         });
@@ -1102,12 +1328,16 @@
     tl.spans.forEach((sp, i) => {
       if (T.e <= sp.s || T.s >= sp.e) return;
       const r = p.rounds[i] || emptyRound();
-      const mine = tl.slots.flatMap((s) => tl.segs[s.key].filter((g) => g.r === i && g.id === id).map((g) => ({ t: g.s, what: s.pos[1] }))).sort((a, b) => a.t - b.t);
+      const mine = tl.slots.flatMap((s) => tl.segs[s.key].filter((g) => g.r === i && g.id === id).map((g) => ({ t: g.s, e: g.e, what: s.pos[1] }))).sort((a, b) => a.t - b.t);
       const extra = () => { const x = lineup(p, tl, i).extras.get(id); return x ? x.label : 'help where needed'; };
       if (!mine.length) {
         const k = Object.keys(r.shadow).find((q) => r.shadow[q] === id && r.assign[q] && posOf(q));
         mine.push({ t: Math.max(sp.s, T.s), what: k ? 'learn ' + posOf(k)[1] : extra() });
-      } else if (mine[0].t > Math.max(sp.s, T.s)) mine.unshift({ t: Math.max(sp.s, T.s), what: extra() });
+      } else {
+        if (mine[0].t > Math.max(sp.s, T.s)) mine.unshift({ t: Math.max(sp.s, T.s), what: extra() });
+        const end = Math.max(...mine.map((m) => m.e || 0)); // their spot closed partway (a machine down): an extra from then
+        if (end < Math.min(sp.e, T.e)) mine.push({ t: end, what: extra() });
+      }
       mine.forEach((m) => { if (!steps.length || steps[steps.length - 1].what !== m.what) steps.push(m); });
     });
     const lunch = tl.lunches.find((b) => b.id === id);
@@ -1225,6 +1455,7 @@
     offline: '<path d="M3 9a14 14 0 0 1 4.3-2.7M10.4 5.1A14 14 0 0 1 21 9"/><path d="M6 12.6a9 9 0 0 1 3-1.8M14.2 10.5A9 9 0 0 1 18 12.6"/><path d="M9 16.1a4.4 4.4 0 0 1 6 0"/><path d="M12 19.6v.01"/><path d="M4 4l16 16"/>',
     send: '<path d="M20.5 3.5L10 14"/><path d="M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
+    tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.3-3.3a5.5 5.5 0 0 1-7.3 7.3l-6.4 6.4a2 2 0 0 1-2.8-2.8l6.4-6.4a5.5 5.5 0 0 1 7.3-7.3z"/>',
   };
   const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
   function icon(k, cls) { const n = el('span', { className: cls || 'lv-ic' }); n.innerHTML = svg(k); return n; }
@@ -1478,10 +1709,10 @@
       return;
     }
     const people = state.people.slice().sort((a, b) => a.name.localeCompare(b.name));
-    const chips = el('div', { className: 'chips' }, ...people.map((x) => chip(x.name, p.working.indexOf(x.id) >= 0, () => adjust((q) => toggle(q.working, x.id))))); // a made board is kept
+    const chips = el('div', { className: 'chips' }, ...people.map((x) => chip(nameOf(x.id), p.working.indexOf(x.id) >= 0, () => adjust((q) => toggle(q.working, x.id))))); // a made board is kept
     const every = crewOf(p).length === state.people.length;
     chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small ghosty'));
-    const n = crewOf(p).length, need = slots().length;
+    const sp0 = spans(p)[0], need = slots(p).filter((s) => openAt(p, s, sp0 ? sp0.s : S().shiftStart)).length, n = crewOf(p).length;
     box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), ' · ' + need + ' spots to fill' + (n && n < need ? ' (some will be open when nobody is free)' : '')), copyBtn()));
   }
   function renderTimes(p) {
@@ -1494,12 +1725,12 @@
       timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h }; }); changed(); }));
     const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
-      const name = el('span', { textContent: x.name }, el('small', { textContent: half(t.h) + ' h' + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
+      const name = el('span', { textContent: nameOf(x.id) }, el('small', { textContent: half(t.h) + ' h' + (t.h > CFG.lunchOver ? '' : ' · no lunch') }));
       return el('div', { className: 'trow tp-row' }, name,
-        timeButton(t.s, t.h, x.name, x.name + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); })));
+        timeButton(t.s, t.h, nameOf(x.id), nameOf(x.id) + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); })));
     }));
     const st = S();
-    box.replaceChildren(el('p', { className: 'note small', textContent: 'Shift: ' + clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60) + ' (Settings). Each person\'s usual times are on their Team card; changes here are for this day only.' }), setAll, list);
+    box.replaceChildren(...[oddBox(p), el('p', { className: 'note small', textContent: 'Shift: ' + clock(st.shiftStart) + ' to ' + clock(st.shiftStart + st.shiftHours * 60) + ' (Settings). Each person\'s usual times are on their Team card; changes here are for this day only.' }), setAll, list].filter(Boolean));
   }
   function renderMode(p) {
     const box = $('mode'), m = modeOf(p);
@@ -1511,10 +1742,11 @@
     }));
     $('modeNote').textContent = m === 'training'
       ? 'Up to ' + S().learners + ' people try a spot they are still learning each rotation (never a key spot: ' + SKILLS.filter(([k]) => critical(k)).map(([, n]) => n).join(', ') + '), and it says who is learning.'
-      : 'Everyone goes where they are best. Nobody is learning today.';
+      : 'Everyone goes where they are best. Nobody is learning today' + (crewOf(p).some((id) => !SKILLS.some(([k]) => level(person(id), k))) ? ', except someone with no spot yet: they watch someone strong.' : '.');
     $('make').textContent = p.done && crewOf(p).length ? 'Open the board' : 'Make the board';
     $('make').disabled = !crewOf(p).length;
-    $('shiftCov').replaceChildren(...(p.done && crewOf(p).length && spans(p).length ? [changeCard(), coverageBox(p, timeline(p), (k) => { view = k; go('board'); }), olButton()].filter(Boolean) : []));
+    $('shiftCov').replaceChildren(...(p.done && crewOf(p).length && spans(p).length ? [changeCard(), coverageBox(p, timeline(p), (k) => { view = k; go('board'); }), olButton(), scButton(), seatNote(p)]
+      : crewOf(p).length ? [scButton(), seatNote(p)] : []).filter(Boolean)); // a spot can be closed for the day before the board is made
   }
   function renderSetup() {
     const p = peek();
@@ -1559,16 +1791,22 @@
     pics.onclick = showPictures;
     const tabs = el('div', { className: 'rtabs' }, ...tl.spans.map((x, k) => chip(range(x), k === i, () => { view = k; renderShift(); })));
     const jump = (k) => { view = k; renderShift(); const h = $('result').querySelector('.rhead'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-    box.append(...[changeCard(), coverageBox(p, tl, jump), pics, olButton()].filter(Boolean), tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
+    box.append(...[changeCard(), oddBox(p), coverageBox(p, tl, jump), pics, olButton(), scButton(), seatNote(p)].filter(Boolean), tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
     problems(p, tl, i).forEach((t) => box.append(t.note ? el('p', { className: 'note', textContent: t.note }) : el('div', { className: 'alert', textContent: t })));
     const spots = el('div', { className: 'au-box' });
     const pool = crewOf(p).filter((id) => here(p, id, sp.s));
     tl.slots.slice().sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.n - b.n).forEach((slot) => {
       const k = slot.key, pos = slot.pos, first = tl.segs[k].find((g) => g.r === i && g.s === sp.s), cur = (first && first.id) || '';
+      if (!first) { // a spot change: closed at the start of this rotation, or one more that starts later in it
+        const parts = tl.segs[k].filter((g) => g.r === i);
+        if (parts.length) spots.append(el('div', { className: 'then' + (slot.n ? '' : ' then-first') }, (slot.n ? 'One more on ' + pos[1] : pos[1]) + ' ' + fromTo(parts[0].s, parts[parts.length - 1].e) + ': ' + parts.map((g) => (g.id ? nameOf(g.id) : 'nobody free') + (g.s > parts[0].s ? ' at ' + hour(g.s) : '')).join(' \u2192 ')));
+        else if (!slot.n) spots.append(el('div', { className: 'pos closed' }, el('label', { textContent: pos[1] }), el('span', { textContent: 'Closed' })));
+        return;
+      }
       const s = el('select');
       s.setAttribute('aria-label', pos[2] + (count(pos[0]) > 1 ? ' ' + (slot.n + 1) : ''));
       s.append(el('option', { value: '', textContent: cur ? '— let the board pick —' : '— open —' }));
-      pool.map(person).sort((a, b) => rating(b, pos[3]) - rating(a, pos[3])).forEach((x) => s.append(el('option', { value: x.id, textContent: x.name + ' · ' + LEVEL[level(x, pos[3])] })));
+      pool.map(person).sort((a, b) => rating(b, pos[3]) - rating(a, pos[3])).forEach((x) => s.append(el('option', { value: x.id, textContent: nameOf(x.id) + ' · ' + LEVEL[level(x, pos[3])] })));
       s.value = cur;
       s.className = cur ? 'l' + level(person(cur), pos[3]) : 'open';
       s.onchange = () => pickFor(i, k, s.value);
@@ -1576,12 +1814,13 @@
       if (cur && r.practice[k] === cur) label.append(el('small', { className: 'learn', textContent: 'learning' }));
       else if (cur && critical(pos[3]) && rating(person(cur), pos[3]) < S().minKey) label.append(el('small', { className: 'weak', textContent: 'not strong yet' }));
       spots.append(el('div', { className: 'pos' }, label, s));
-      const later = tl.segs[k].filter((g) => g.r === i && g.s > sp.s).map((g) => (g.id ? 'then ' + nameOf(g.id) + ' at ' + clock(g.s) : 'open from ' + clock(g.s))).join(', ');
+      const mine = tl.segs[k].filter((g) => g.r === i), shut = mine[mine.length - 1].e < sp.e ? mine[mine.length - 1].e : null; // closes partway (a machine down)
+      const later = mine.filter((g) => g.s > sp.s).map((g) => (g.id ? 'then ' + nameOf(g.id) + ' at ' + clock(g.s) : 'open from ' + clock(g.s))).concat(shut ? ['closed from ' + clock(shut)] : []).join(', ');
       if (later) spots.append(el('div', { className: 'then', textContent: later }));
     });
     box.append(spots);
     const { shadows, floats, extras } = lineup(p, tl, i);
-    const extra = [...floats.map((id) => { const x = extras.get(id); return [nameOf(id) + (tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].s) + ')' : ''), x.label + (x.next ? ', then ' + x.next.pos[1] + ' at ' + hour(x.next.t) : '')]; }),
+    const extra = [...floats.map((id) => { const x = extras.get(id); return [nameOf(id) + (x.from ? ' (from ' + hour(x.from) + ')' : tl.T[id].s > sp.s ? ' (in at ' + hour(tl.T[id].s) + ')' : ''), x.label + (x.next ? ', then ' + x.next.pos[1] + ' at ' + hour(x.next.t) : '')]; }),
       ...shadows.map((x) => [nameOf(x.id), 'learning ' + x.slot.pos[1] + ' with ' + nameOf(x.with)])];
     if (extra.length) box.append(el('details', { className: 'card' }, el('summary', { textContent: (floats.length && shadows.length ? 'Extras and learning' : floats.length ? 'Extras' : 'Learning') + ' (' + extra.length + ')' }), ...extra.map(([a, b]) => el('div', { className: 'line' }, el('span', { textContent: a }), el('small', { textContent: b })))));
     // lunches, all day; each time can be changed
@@ -1700,7 +1939,7 @@
         el('p', { className: 'note', textContent: 'Anyone without usual times on their Team card comes in at the start and works the length. Boards already made keep their times.' })),
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
       lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
-      lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board.' }), counts),
+      lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Tap to change (0 to 4). 0 takes a spot off the board, every day. For one day only (a machine down, the rush), use Spot closed or rush? on the board.' }), counts),
       lbl('Lunch'), el('div', { className: 'au-box' },
         setRow('Lunch starts by', 'Over ' + hrsText(CFG.lunchOver) + ' gets ' + CFG.lunchMin + ' minutes', select(LATEST_OPTS.filter(([m]) => m >= st.lunchEarliest), st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
         setRow('One out per team at a time', 'Only one at lunch from BnB, each Text team, Lane or Expo', sw(st.onePerGroup, 'One out per team', () => { st.onePerGroup = !st.onePerGroup; after(); })),
@@ -1715,13 +1954,23 @@
   function renderTeam() {
     const cards = state.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map((per) => {
       const f = profile(per);
-      const tagEl = el('span', { className: 'tag', textContent: f.tag }), usual = el('span', { className: 'usual', textContent: f.usual }), title = el('b', { textContent: per.name });
+      const tagEl = el('span', { className: 'tag', textContent: f.tag }), usual = el('span', { className: 'usual', textContent: f.usual }), title = el('b', { textContent: nameOf(per.id) });
       const name = el('input', { value: per.name });
       name.setAttribute('aria-label', 'Name');
-      name.onchange = () => { per.name = name.value.trim().slice(0, 40) || per.name; name.value = title.textContent = per.name; save(); };
+      name.onchange = () => {
+        const v = name.value.trim().slice(0, 40);
+        if (v && state.people.some((x) => x !== per && sameName(x.name, v))) { name.value = per.name; say('There is already a ' + v + '. Add a last initial, like ' + v + ' R.', 4500); return; }
+        per.name = v || per.name; name.value = per.name; title.textContent = nameOf(per.id); save(); render();
+      };
       const del = el('button', { type: 'button', textContent: 'Remove' });
       del.onclick = () => {
-        if (del.dataset.sure) { state.people = state.people.filter((x) => x.id !== per.id); Object.values(state.plans).forEach((pl) => { pl.working = (pl.working || []).filter((i) => i !== per.id); }); save(); render(); }
+        if (del.dataset.sure) {
+          // boards made for today and later keep everyone else where they are (as when someone is not coming)
+          const n = keepMade((q) => { if (q.working.indexOf(per.id) < 0) return false; q.working = q.working.filter((i) => i !== per.id); return true; });
+          state.people = state.people.filter((x) => x.id !== per.id); Object.values(state.plans).forEach((pl) => { pl.working = (pl.working || []).filter((i) => i !== per.id); });
+          save(); render();
+          say(per.name + ' removed.' + (n ? ' ' + (n === 1 ? 'A board already made keeps' : n + ' boards already made keep') + ' everyone else where they were.' : ''));
+        }
         else { del.dataset.sure = 1; del.textContent = 'Tap again to remove'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Remove'; }, 3000); }
       };
       const prof = el('div', { className: 'prof' });
@@ -1738,7 +1987,14 @@
       const grid = el('div', { className: 'skills' }, ...SKILLS.map(([k, label]) => {
         const b = el('button', { className: 'sk', type: 'button' });
         const paint = () => { const l = level(per, k); b.dataset.l = l; b.replaceChildren(el('span', { textContent: label }), el('b', { textContent: LEVEL[l] })); };
-        b.onclick = () => { per.sk[k] = (level(per, k) + 1) % 4; paint(); paintProfile(); save(); };
+        b.onclick = () => {
+          const l = (level(per, k) + 1) % 4, n = l ? 0 : onSkill(per.id, k); // boards already made that have them on this spot type
+          per.sk[k] = l; paint(); paintProfile();
+          // set to No: those boards take them off it; everyone else stays where they are
+          if (n) keepMade((q) => crewOf(q).indexOf(per.id) >= 0);
+          save();
+          if (n) { renderShift(); say(per.name + ' is off ' + label + ' on ' + (n === 1 ? 'a board' : n + ' boards') + ' already made; everyone else stays.'); }
+        };
         paint();
         return b;
       }));
@@ -2181,7 +2437,7 @@
     }
     // who works: the same chips as the Tomorrow page; someone added here starts at their usual times
     const ids = cp.rows.map((r) => r.id);
-    const chips = el('div', { className: 'chips' }, ...state.people.slice().sort(byName).map((x) => chip(x.name, ids.indexOf(x.id) >= 0, () => {
+    const chips = el('div', { className: 'chips' }, ...state.people.slice().sort(byName).map((x) => chip(nameOf(x.id), ids.indexOf(x.id) >= 0, () => {
       const i = cp.rows.findIndex((r) => r.id === x.id);
       if (i >= 0) cp.rows.splice(i, 1);
       else { const t = timeFor(blank(), x.id, x, S()); cp.rows.push({ id: x.id, s: t.s, h: t.h }); }
@@ -2224,12 +2480,14 @@
     renderHome(); renderSetup(); renderBoard(); renderReview(); renderHistory(); renderSettings(); renderTeam(); renderStudy();
   }
   function addPeople() {
-    const names = $('newName').value.split(',').map((s) => s.trim().slice(0, 40)).filter(Boolean);
-    if (!names.length) return;
+    const typed = $('newName').value.split(',').map((s) => s.trim().slice(0, 40)).filter(Boolean), names = [], dup = [];
+    typed.forEach((n) => { const had = state.people.concat(names.map((x) => ({ name: x }))).find((x) => sameName(x.name, n)); if (had) dup.push(had.name); else names.push(n); });
+    if (!names.length && !dup.length) return;
     names.forEach((n) => state.people.push({ id: newId(), name: n, sk: {}, adj: {}, stats: {} }));
-    $('newName').value = '';
-    save(); render();
-    say(names.length + (names.length === 1 ? ' person' : ' people') + ' added. Tap each name to set their spots.');
+    $('newName').value = dup.join(', ');
+    if (names.length) { save(); render(); }
+    say((names.length ? names.length + (names.length === 1 ? ' person' : ' people') + ' added. Tap each name to set their spots.' : '') +
+      (dup.length ? (names.length ? ' ' : '') + 'Already on the team: ' + dup.join(', ') + '. For a second person with that name, add a last initial, like ' + dup[0] + ' R.' : ''), dup.length ? 5000 : undefined);
   }
 
   /* ---------- Ask Luis: the lead types a fix request or question; Luis reads it in his HOME app and marks it done ----------
@@ -2305,6 +2563,9 @@
   $('askClose').onclick = closeAsk;
   ['ask', 'pics'].forEach((id) => { const e = $(id); e.addEventListener('scroll', () => e.classList.toggle('scrolled', e.scrollTop > 4), { passive: true }); }); // frosted top bar once scrolled
   $('tpCancel').onclick = closePicker;
+  $('scCancel').onclick = closeSc;
+  $('scDone').onclick = applySc;
+  $('sc').onclick = (e) => { if (e.target === $('sc')) closeSc(); };
   $('olCancel').onclick = closeOl;
   $('olDone').onclick = applyOl;
   $('ol').onclick = (e) => { if (e.target === $('ol')) closeOl(); };

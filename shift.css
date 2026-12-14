@@ -208,6 +208,11 @@ html.offline .home-top .mn-app { display: none; }
 .pos select.l1 { background: var(--l1); } .pos select.l2 { background: var(--l2); } .pos select.l3 { background: var(--l3); }
 .pos select.open { background: var(--warnbg); color: var(--warn); }
 .then { color: var(--mute); font-size: 13px; margin: -1px 0 4px 92px; }
+/* spot changes for one day: a closed spot, one more for the rush */
+.pos.closed span { color: var(--mute); font-size: 15px; font-weight: 600; padding: 9px 10px; }
+.then.then-first { margin-left: 0; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sc-note { margin: 10px 2px 0; }
+.sc-list .line span { font-size: 15px; }
 .alert { background: var(--warnbg); color: var(--warn); border-radius: 16px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
 .cov { margin-top: 14px; border-radius: 16px; font-size: 15px; } /* the coverage check (gaps in shift.js) */
 .cov.ok { display: flex; align-items: center; gap: 8px; padding: 11px 14px; background: rgba(48,209,88,0.14); color: #86e3a6; font-weight: 600; }
@@ -229,6 +234,8 @@ html.offline .home-top .mn-app { display: none; }
 .chg-line { padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; }
 .chg-more { display: block; width: 100%; min-height: 44px; padding: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--lav); font-size: 14px; font-weight: 600; text-align: left; }
 .chg-btns { display: flex; gap: 8px; margin-top: 8px; }
+.chg .chg-send { margin-top: 10px; }
+.cov-key { margin: 6px 0 4px; font-size: 14px; font-weight: 600; line-height: 1.35; }
 .chg-btns .mini { flex: 1; min-height: 44px; background: rgba(255,255,255,0.12); }
 .ol-opts { display: grid; gap: 8px; }
 .ol-opt { width: 100%; min-height: 50px; text-align: left; padding: 12px 16px; border-radius: 16px; font-size: 16px; font-weight: 600; }

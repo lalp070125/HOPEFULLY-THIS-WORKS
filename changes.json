@@ -1,4 +1,5 @@
 [
+  { "v": 119, "title": "Shift Board stress tests", "text": "Shift Board now handles a machine down or a spot closed for the day, one more person for the rush, several people sent home at once, a time typed as PM instead of AM, a new hire with no spots, two people with the same name and two phones changing the same day, without reshuffling the board." },
   { "v": 118, "title": "Study page", "text": "Shift Board has a Study tile for both of you that opens practice tests like the Brewista 101 study game; you add or change the links on the Developer page under Study pages, so they never go into the public code." },
   { "v": 117, "title": "Same Shift Board as the lead", "text": "Your Shift Board home page now looks exactly like the lead's, with the same tiles and words; your Developer page moved to the code button at the top right, where her Ask button is." },
   { "v": 116, "title": "Someone out or late", "text": "When someone calls out, comes in late, leaves early or an extra person shows up, Shift Board changes only what it must and keeps everyone else where they were, shows what changed with an Undo, and suggests who could cover an open spot." },

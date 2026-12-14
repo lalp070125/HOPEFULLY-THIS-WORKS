@@ -2000,7 +2000,7 @@
     box.append(...[changeCard(), oddBox(p), coverageBox(p, tl, jump), pics, olButton(), scButton(), seatNote(p)].filter(Boolean), tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
     problems(p, tl, i).forEach((t) => box.append(t.note ? el('p', { className: 'note', textContent: t.note }) : el('div', { className: 'alert', textContent: t })));
     const spots = el('div', { className: 'au-box' });
-    const pool = crewOf(p).filter((id) => here(p, id, sp.s));
+    const pool = crewOf(p).filter((id) => here(p, id, sp.s)), exp = expected(p, tl);
     tl.slots.slice().sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.n - b.n).forEach((slot) => {
       const k = slot.key, pos = slot.pos, first = tl.segs[k].find((g) => g.r === i && g.s === sp.s), cur = (first && first.id) || '';
       if (!first) { // a spot change: closed at the start of this rotation, or one more that starts later in it
@@ -2014,7 +2014,7 @@
       s.append(el('option', { value: '', textContent: cur ? '— let the board pick —' : '— open —' }));
       pool.map(person).sort((a, b) => rating(b, pos[3]) - rating(a, pos[3])).forEach((x) => s.append(el('option', { value: x.id, textContent: nameOf(x.id) + ' · ' + LEVEL[level(x, pos[3])] })));
       s.value = cur;
-      s.className = cur ? 'l' + level(person(cur), pos[3]) : 'open';
+      s.className = cur ? 'l' + level(person(cur), pos[3]) : exp(k, sp.s) ? 'open' : 'open-ok'; // grey when nobody here could fill it yet
       s.onchange = () => tryPick(i, k, s.value);
       const label = el('label', { textContent: slot.n ? '' : pos[1] });
       if (cur && r.practice[k] === cur) label.append(el('small', { className: 'learn', textContent: 'learning' }));
@@ -2027,7 +2027,6 @@
     box.append(spots);
     // her picks stay; the rest of this rotation is placed again (shown when she picked someone or a spot is open, until it is over)
     const nowM = date === dayFrom(0) ? nowMin() : -1;
-    const exp = expected(p, tl);
     if (sp.e > nowM && ((r.locks || []).length || tl.slots.some((sl) => exp(sl.key, sp.s) && tl.segs[sl.key].some((g) => g.r === i && g.s === sp.s && !g.id)))) {
       const fr = el('button', { className: 'pic-btn fill-rest', type: 'button' });
       fr.innerHTML = svg('spark'); fr.append('Fill the rest automatically');

@@ -1,4 +1,5 @@
 [
+  { "v": 126, "title": "Calmer empty spots", "text": "On the Board page, an empty spot that nobody in yet could take is now grey instead of red, so red only means a spot that needs someone." },
   { "v": 125, "title": "Back from lunch", "text": "Someone back from lunch now moves onto an empty shots or milk spot instead of staying on a shared spot, and the board pictures show real start and end times like 5:15." },
   { "v": 124, "title": "Brewista 101 built in", "text": "Study now opens Brewista 101, the Scoops Test and the 100-question exam right inside Shift Board, the same way as before, and it works with no internet." },
   { "v": 123, "title": "Open spots fit the crew", "text": "Open spots now only count the spots a crew your size can fill, so a small crew no longer shows a long list of open spots, the pictures show a grey dash for the spots nobody is needed on, and the orange spots-open button on the home page is back." },

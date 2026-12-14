@@ -207,6 +207,7 @@ html.offline .home-top .mn-app { display: none; }
 .pos select { width: 100%; border-radius: 12px; padding: 9px 10px; }
 .pos select.l1 { background: var(--l1); } .pos select.l2 { background: var(--l2); } .pos select.l3 { background: var(--l3); }
 .pos select.open { background: var(--warnbg); color: var(--warn); }
+.pos select.open-ok { color: var(--mute); }
 .then { color: var(--mute); font-size: 13px; margin: -1px 0 4px 92px; }
 /* spot changes for one day: a closed spot, one more for the rush */
 .pos.closed span { color: var(--mute); font-size: 15px; font-weight: 600; padding: 9px 10px; }

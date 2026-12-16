@@ -1094,6 +1094,7 @@
     loadMainEnergy();
     if (getPin() && Date.now() - lastWxAt > 5 * 60 * 1000) loadWeather(false);
     skyLoadMain();
+    loadRail();
   }
   function goLightsAt(id) {
     navTo(function () { goTab('lights'); }, 'fwd');
@@ -1201,8 +1202,68 @@
     g.appendChild(wxCard());
     // 7. Shift Board, the shift tool for the coffee shop lead (/shift)
     g.appendChild(shiftBar());
+    paintRail();
     fitMain();
   }
+  // Railway usage (Luis asked: an icon that tells him his Railway usage): a small pill at the top right of the main page, in the
+  // HOME label's row so the page keeps its height. It shows this billing period's spend (yellow from 60% of the included $5,
+  // red from 90%, like the Stats tile); a tap opens a small card with the details. Data: /api/server (railway.js), loaded on
+  // start and again every 5 minutes while the main page is open (loadRail).
+  var railAt = 0;
+  function railPct(r) { return r.included ? r.used / r.included * 100 : 0; }
+  function railTone(r) { var p = railPct(r); return p >= 90 ? 'hot' : p >= 60 ? 'warm' : ''; }
+  function paintRail() {
+    var b = $('mnRail'), r = lastServer && lastServer.railway;
+    if (!b) return;
+    if (!r || typeof r.used !== 'number') { b.hidden = true; return; }
+    b.hidden = false;
+    b.className = 'mn-rail' + (railTone(r) ? ' ' + railTone(r) : '');
+    b.setAttribute('aria-label', 'Railway usage: ' + money(r.used) + ' of $' + r.included + (r.source === 'railway' ? ' this period' : ', estimated'));
+    var p = el('span', 'rp');
+    p.appendChild(uiIcon('gauge'));
+    p.appendChild(el('b', '', (r.source === 'railway' ? '' : '~') + money(r.used)));
+    b.replaceChildren(p);
+  }
+  function loadRail() {
+    if (!getPin() || (faceOn() && !memPin) || Date.now() - railAt < 5 * 60 * 1000) return;
+    railAt = Date.now();
+    loadServer();
+  }
+  function closeRail() { ['railScrim', 'railPop'].forEach(function (id) { var e = $(id); if (e) e.remove(); }); }
+  function openRail() {
+    var r = lastServer && lastServer.railway;
+    if (!r) return;
+    closeRail();
+    var day = function (t) { return new Date(t).toLocaleDateString('en-US', { timeZone: 'America/Tijuana', month: 'short', day: 'numeric' }); };
+    var scr = el('div', 'rail-scrim'); scr.id = 'railScrim';
+    var card = el('div', 'rail-pop' + (railTone(r) ? ' ' + railTone(r) : '')); card.id = 'railPop';
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Railway usage');
+    card.appendChild(el('h3', '', 'Railway'));
+    var big = el('div', 'big', money(r.used) + ' ');
+    big.appendChild(el('small', '', r.source === 'railway' ? 'of $' + r.included + ' included' : 'estimated so far'));
+    card.appendChild(big);
+    var bar = el('div', 'bar'), fill = el('i');
+    fill.style.width = Math.max(2, Math.min(100, railPct(r))) + '%';
+    bar.appendChild(fill); card.appendChild(bar);
+    var lines = [];
+    if (r.source === 'railway') {
+      if (r.projected != null) lines.push('On pace for about ' + money(r.projected) + (r.projected > r.included ? ': the part over $' + r.included + ' costs extra.' : ' by the end of the period.'));
+      if (r.periodEnd) lines.push('Period ends ' + day(r.periodEnd) + (r.daysLeft != null ? ' \u00b7 ' + r.daysLeft + (r.daysLeft === 1 ? ' day' : ' days') + ' left' : ''));
+      if (r.error) lines.push('Last refresh failed: ' + r.error);
+    } else {
+      lines.push('From this server\u2019s own CPU and memory, so the real number is higher.');
+      lines.push(r.hasToken ? 'Railway didn\u2019t answer: ' + (r.error || 'unknown error') : 'For the exact number, add RAILWAY_API_TOKEN in Railway Variables.');
+    }
+    lines.forEach(function (x) { card.appendChild(el('p', '', x)); });
+    var at = $('mnRail').getBoundingClientRect();
+    card.style.top = Math.round(at.bottom + 2) + 'px';
+    scr.addEventListener('click', closeRail);
+    card.addEventListener('click', closeRail);
+    document.body.appendChild(scr);
+    document.body.appendChild(card);
+  }
+  $('mnRail').addEventListener('click', openRail);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeRail(); });
   // The main page is one screen with no scroll (Luis: like an app). When its cards are taller than the screen (a shorter
   // iPhone, Safari's toolbars, longer values), drop the least useful lines one step at a time until it fits: the date,
   // the sky tiles' third line, the big cards' grey line, then tighter gaps and cards (CSS: #view-main.fit1 to .fit5 in app.css).
@@ -3989,7 +4050,7 @@
   async function loadServer() {
     if (!getPin()) { renderStats(null); return; }
     var r = await api('/api/server');
-    if (r.status === 200) { lastServer = r.data; renderStats(r.data); renderQuick(); loadLog(); loadHealth(); return; }
+    if (r.status === 200) { lastServer = r.data; railAt = Date.now(); renderStats(r.data); renderQuick(); paintRail(); loadLog(); loadHealth(); return; }
     if (r.status === 401) { setPin(''); renderStats(null); return; }
     renderStats(false);
   }
@@ -4551,6 +4612,7 @@
       if (document.hidden) return;
       if ($('view-home').classList.contains('active')) { refreshQuick(); pingServer(); }
       if ($('view-stats').classList.contains('active')) loadServer();
+      if ($('view-main').classList.contains('active')) loadRail(); // the Railway pill, every 5 minutes
       pullUsage();
       if (Date.now() - lastWxAt > 5 * 60 * 1000 && ['view-home', 'view-weather', 'view-main', 'view-wx'].some(function (v) { return $(v).classList.contains('active'); })) loadWeather(false);
     }, 30000);

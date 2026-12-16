@@ -174,6 +174,11 @@
   .missed li { padding-left:2px; }
   .tag { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:20px; vertical-align:1px; }
   .rok .tag { background:var(--okbg); color:var(--ok); } .rbad .tag { background:var(--badbg); color:var(--bad); }
+  .rnone .tag { background:#eceef1; color:#555; } .ma.none { color:#555; }
+  /* submit with questions left: asks first (Luis asked, after an exam was submitted by mistake) */
+  .confirm { padding:12px; border-radius:12px; background:#fff4e5; border:1.5px solid #f0b35a; }
+  .confirm b { display:block; font-size:16px; margin-bottom:4px; } .confirm p { margin:0 0 10px; font-size:14px; line-height:1.4; }
+  .big + .big { margin-top:8px; }
 </style>
 </head>
 <body>
@@ -613,11 +618,32 @@
     else opts = shuffle(p.a.concat(p.d));
     return { q: p.q, opts: opts, multi: p.t === 'M', correct: p.t === 'M' ? p.a : [p.a], note: p.n, tp: p.tp };
   }
-  var ex = null; // {items, picks, cur, done}
+  var ex = null; // {items, picks, cur, done, filter}
+  /* The exam is kept on this phone after every tap (Luis asked, after an exam submitted by mistake was lost): closing the app,
+     an update or a reload never loses it. After a reload it offers Continue; one submitted with questions left can be
+     continued too, and its results don't show the answers to the questions left. */
+  var EXAM_KEY = 'brew-exam', resumed = false, confirming = false, restartSure = false;
+  function saveExam() {
+    try {
+      if (ex) localStorage.setItem(EXAM_KEY, JSON.stringify({ v: 1, at: Date.now(), items: ex.items, picks: ex.picks, cur: ex.cur, done: ex.done, filter: ex.filter }));
+      else localStorage.removeItem(EXAM_KEY);
+    } catch (e) { /* private mode or full: the exam still works, it just isn't kept */ }
+  }
+  function loadExam() {
+    try {
+      var s = JSON.parse(localStorage.getItem(EXAM_KEY) || 'null');
+      if (!s || s.v !== 1 || !Array.isArray(s.items) || !Array.isArray(s.picks) || !s.items.length || s.items.length !== s.picks.length) return null;
+      if (!s.items.every(function (it) { return it && typeof it.q === 'string' && Array.isArray(it.opts) && Array.isArray(it.correct); })) return null;
+      return { items: s.items, picks: s.picks.map(function (p) { return Array.isArray(p) ? p : []; }), cur: Math.min(Math.max(0, s.cur | 0), s.items.length - 1), done: !!s.done, filter: s.filter || 'wrong' };
+    } catch (e) { return null; }
+  }
+  function leftCount() { return ex.picks.filter(function (p) { return !p.length; }).length; }
+  function firstOpen() { for (var i = 0; i < ex.picks.length; i++) if (!ex.picks[i].length) return i; return ex.cur; }
   function newExam() {
     var items = shuffle(POOL).slice(0, examN).map(makeItem);
     ex = { items: items, picks: items.map(function () { return []; }), cur: 0, done: false, filter: 'wrong' };
-    renderExam(); scrollTop();
+    resumed = false; confirming = false; restartSure = false;
+    saveExam(); renderExam(); scrollTop();
   }
   function scrollTop() { try { window.scrollTo(0, 0); } catch (e) {} }
   function right(i) {
@@ -626,21 +652,27 @@
   }
   function renderExam() {
     var el = $('exam'), h;
-    if (!ex) {
+    if (ex && resumed && !ex.done) {
+      h = '<div class="card"><h2>Exam in progress</h2><p>Question ' + (ex.cur + 1) + ' of ' + ex.items.length + ' \u00b7 ' + (ex.items.length - leftCount()) + ' answered. Your answers are saved on this phone.</p>' +
+        '<button class="btn primary big" data-act="resume">Continue exam</button>' +
+        '<button class="link" data-act="restart">' + (restartSure ? 'Tap again to drop this exam and start a new one' : 'Start a new exam instead') + '</button></div>';
+    } else if (!ex) {
       h = '<div class="card"><h2>Practice exam</h2><p>Questions are pulled at random from the ' + POOL.length + '-question pool, in a new order every time, with the answer choices shuffled too.</p>' +
         '<div class="hint" style="margin:0 0 8px">How many questions?</div><div class="counts">' + [10, 25, 50, 100].map(function (n) {
           return '<button class="chip' + (n === examN ? ' on' : '') + '" data-n="' + n + '">' + (n === 100 ? 'All 100' : n) + '</button>';
         }).join('') + '</div>' +
         '<button class="btn primary big" data-act="new">Start exam</button></div>';
     } else if (ex.done) {
-      var n = 0, tot = ex.items.length, by = {}, rows = '';
+      var n = 0, tot = ex.items.length, by = {}, rows = '', left = leftCount();
       ex.items.forEach(function (it, i) {
-        var ok = right(i); if (ok) n++;
-        var t = by[it.tp] || (by[it.tp] = { miss: 0, all: 0 }); t.all++; if (!ok) t.miss++;
+        var ok = right(i), none = !ex.picks[i].length; if (ok) n++;
+        if (!none && TOPICS[it.tp]) { var t = by[it.tp] || (by[it.tp] = { miss: 0, all: 0 }); t.all++; if (!ok) t.miss++; } // questions left are not misses to study
         if (ex.filter === 'all' || (ex.filter === 'wrong') === !ok)
-          rows += '<li class="' + (ok ? 'rok' : 'rbad') + '"><div class="mq"><span class="tag">' + (ok ? 'Correct' : 'Wrong') + '</span> ' + esc(it.q) + '</div>' +
-            (ok ? '' : '<div class="ma bad">Your answer: ' + esc(ex.picks[i].join('; ') || 'No answer') + '</div>') +
-            '<div class="ma ok">' + (ok ? 'Answer: ' : 'Correct: ') + esc(it.correct.join('; ')) + (it.note ? ' — ' + esc(it.note) : '') + '</div></li>';
+          rows += none // left unanswered: no answer shown, so continuing still counts
+            ? '<li class="rnone"><div class="mq"><span class="tag">Not answered</span> ' + esc(it.q) + '</div><div class="ma none">Continue this exam to answer it.</div></li>'
+            : '<li class="' + (ok ? 'rok' : 'rbad') + '"><div class="mq"><span class="tag">' + (ok ? 'Correct' : 'Wrong') + '</span> ' + esc(it.q) + '</div>' +
+              (ok ? '' : '<div class="ma bad">Your answer: ' + esc(ex.picks[i].join('; ')) + '</div>') +
+              '<div class="ma ok">' + (ok ? 'Answer: ' : 'Correct: ') + esc(it.correct.join('; ')) + (it.note ? ' — ' + esc(it.note) : '') + '</div></li>';
       });
       var weak = Object.keys(by).filter(function (k) { return by[k].miss; }).sort(function (a, b) { return by[b].miss - by[a].miss || by[b].miss / by[b].all - by[a].miss / by[a].all; });
       var study = '';
@@ -653,9 +685,11 @@
           return '<div class="topic"><div class="th"><span>' + esc(TOPICS[k][0]) + '</span><span class="tm">missed ' + by[k].miss + ' of ' + by[k].all + '</span></div><div class="tn">Remember: ' + esc(TOPICS[k][1]) + '</div></div>';
         }).join('') + '</div>';
       }
-      var F = [['wrong', 'Wrong (' + (tot - n) + ')'], ['correct', 'Correct (' + n + ')'], ['all', 'All (' + tot + ')']];
-      h = '<div class="card"><h2>Score: ' + n + ' / ' + tot + ' <span class="pct">(' + Math.round(100 * n / tot) + '%)</span></h2>' +
-        '<button class="btn primary big" data-act="again">New exam</button></div>' + study +
+      var F = [['wrong', (left ? 'Wrong or left (' : 'Wrong (') + (tot - n) + ')'], ['correct', 'Correct (' + n + ')'], ['all', 'All (' + tot + ')']];
+      h = '<div class="card"><h2>' + (left ? 'Score so far: ' : 'Score: ') + n + ' / ' + tot + ' <span class="pct">(' + Math.round(100 * n / tot) + '%)</span></h2>' +
+        (left ? '<p>' + left + (left === 1 ? ' question is' : ' questions are') + ' not answered yet. Continue to answer ' + (left === 1 ? 'it' : 'them') + ', then submit for your full score.</p>' +
+          '<button class="btn primary big" data-act="continue">Continue this exam</button><button class="btn big" data-act="again">New exam</button></div>'
+          : '<button class="btn primary big" data-act="again">New exam</button></div>') + study +
         '<div class="card"><h3 class="mh">Review your answers</h3><div class="seg fseg">' + F.map(function (f) {
           return '<button data-f="' + f[0] + '" aria-pressed="' + (ex.filter === f[0]) + '">' + f[1] + '</button>';
         }).join('') + '</div>' + (rows ? '<ol class="missed">' + rows + '</ol>' : '<p style="margin-top:12px">Nothing in this list.</p>') + '</div>';
@@ -669,9 +703,11 @@
           var on = pk.indexOf(o) >= 0;
           return '<button class="opt' + (on ? ' on' : '') + '" data-o="' + k + '" aria-pressed="' + on + '"><span class="mk' + (it.multi ? ' sq' : '') + '"></span><span>' + esc(o) + '</span></button>';
         }).join('') + '</div>' +
-        '<div class="exnav"><button class="btn" data-act="back"' + (ex.cur ? '' : ' disabled') + '>Back</button>' +
-        (last ? '<button class="btn primary" data-act="finish">Finish exam</button>' : '<button class="btn primary" data-act="next">Next</button>') + '</div>' +
-        (last ? '' : '<button class="link" data-act="finish">Finish now and see score</button>') + '</div>';
+        (confirming ? '<div class="confirm"><b>Submit with ' + leftCount() + ' unanswered?</b><p>Unanswered questions count as wrong. Your answers are saved, so you can also come back later.</p>' +
+          '<div class="exnav"><button class="btn" data-act="submit">Submit anyway</button><button class="btn primary" data-act="keep">Keep going</button></div></div>'
+          : '<div class="exnav"><button class="btn" data-act="back"' + (ex.cur ? '' : ' disabled') + '>Back</button>' +
+          (last ? '<button class="btn primary" data-act="finish">Finish exam</button>' : '<button class="btn primary" data-act="next">Next</button>') + '</div>' +
+          (last ? '' : '<button class="link" data-act="finish">Finish now and see score</button>')) + '</div>';
     }
     el.innerHTML = h;
   }
@@ -681,7 +717,7 @@
       var it = ex.items[ex.cur], v = it.opts[+o.dataset.o], pk = ex.picks[ex.cur], at = pk.indexOf(v);
       if (it.multi) { if (at >= 0) pk.splice(at, 1); else pk.push(v); }
       else ex.picks[ex.cur] = [v];
-      renderExam(); return;
+      confirming = false; saveExam(); renderExam(); return;
     }
     var cn = e.target.closest('[data-n]'), fb = e.target.closest('[data-f]');
     if (cn) { examN = +cn.dataset.n; renderExam(); return; }
@@ -689,19 +725,24 @@
     if (!a) return;
     var act = a.dataset.act;
     if (act === 'new') return newExam();
-    if (act === 'again') { ex = null; renderExam(); scrollTop(); return; }
+    if (act === 'again') { ex = null; resumed = false; confirming = false; saveExam(); renderExam(); scrollTop(); return; }
+    if (act === 'restart') { if (!restartSure) { restartSure = true; renderExam(); return; } ex = null; resumed = false; restartSure = false; saveExam(); renderExam(); scrollTop(); return; }
+    if (act === 'resume') resumed = false;
     if (act === 'next') ex.cur++;
     if (act === 'back') ex.cur--;
-    if (act === 'finish') {
-      var left = ex.picks.filter(function (p) { return !p.length; }).length;
-      if (left && a.dataset.sure !== '1') { a.dataset.sure = '1'; a.textContent = left + ' unanswered — tap again to finish'; return; }
-      ex.done = true;
-      if (ex.items.every(function (it, i) { return right(i); })) ex.filter = 'all';
+    if (act === 'keep') { confirming = false; ex.cur = firstOpen(); } // back to the first question left
+    if (act === 'continue') { ex.done = false; confirming = false; ex.cur = firstOpen(); }
+    if (act === 'finish' && leftCount()) { confirming = true; renderExam(); return; } // asks first: Submit with 48 unanswered?
+    if (act === 'finish' || act === 'submit') {
+      confirming = false; ex.done = true;
+      ex.filter = ex.items.every(function (it, i) { return right(i); }) ? 'all' : 'wrong';
     }
-    renderExam(); scrollTop();
+    if (act === 'next' || act === 'back') confirming = false;
+    saveExam(); renderExam(); scrollTop();
   });
 
   window.addEventListener('resize', fit);
+  ex = loadExam(); resumed = !!(ex && !ex.done); // an exam kept on this phone: Continue, or its results
   renderExam();
   paintAll(); fit(); fromHash();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitles); else setTimeout(fitTitles, 800);

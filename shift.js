@@ -330,6 +330,10 @@
   const peek = () => fixPlan(state.plans[date] || blank());
   const modeOf = (p) => p.mode || S().mode;
   const crewOf = (p) => p.working.filter(person);
+  /* a shift lead's day (Luis): usually 6 hours, often 7 to 8, never more than 8; their usual shifts are 5 AM to 12 PM, 12 to 6:30 PM
+     and 3 or 4 PM to 10:30 PM (the time picker offers them). Everyone else can work up to 10 hours. */
+  const LEAD_MAX = 8, LEAD_TIMES = [[300, 7], [720, 6.5], [900, 7.5], [960, 6.5]];
+  const maxHours = (per) => (per && per.role === 'Shift lead' ? LEAD_MAX : 10);
   /* when someone comes in and for how long: that day's time, else their usual time, else the day's "everyone", else the shift.
      Times can be any quarter hour (rs, re, rh: what she picked, shown everywhere); the board plans in half hours, so s, e and h
      are inside them: in at 6:15 is on the board from 6:30, out at 2:15 until 2:00. Half-hour times are the same either way. */
@@ -337,7 +341,7 @@
     const t = (p.times && p.times[id]) || {};
     per = per || {};
     const rs = t.s != null ? t.s : per.start != null ? per.start : p.start != null ? p.start : st.shiftStart;
-    const rh = t.h || per.hrs || st.shiftHours, re = rs + rh * 60;
+    const h0 = t.h || per.hrs || st.shiftHours, rh = per.role === 'Shift lead' ? Math.min(h0, LEAD_MAX) : h0, re = rs + rh * 60;
     const s = Math.ceil(rs / 30) * 30, e = Math.max(s, Math.floor(re / 30) * 30);
     return { s, h: (e - s) / 60, e, rs, rh, re };
   }
@@ -452,14 +456,16 @@
   /* who leads then (Luis): the stand manager when he is in, else the shift lead (who is then a regular crew member). The lead runs
      the floor: places people, helps where drinks back up, refills, helps someone on a spot. So the board gives them a spot only
      when it would have nobody (never a 2nd or 3rd seat), and last; otherwise they are "lead, runs the floor". Nothing to set
-     each day. A role comes from a test day's list for now (person.role); without one, nothing changes. */
+     each day. Two shift leads in at once (the 12 to 6:30 one and the closer from 3 or 4): the one who came in first leads until
+     they leave, then the other takes over. A role comes from a test day's list for now (person.role); without one, nothing changes. */
   function leadAt(p, t) {
-    let shift = null;
+    let shift = null, from = 0;
     for (const id of crewOf(p)) {
       const r = person(id) && person(id).role;
       if (!r || !here(p, id, t)) continue;
       if (r === 'Stand manager') return id;
-      if (!shift) shift = id;
+      const s = timeOf(p, id).s;
+      if (!shift || s < from) { shift = id; from = s; }
     }
     return shift;
   }
@@ -917,7 +923,7 @@
       for (let t = Math.max(sp.s, T.s) + 30; t < Math.min(sp.e, T.e); t += 30) if (!busyAt(id, t)) { from.set(id, t); break; }
     });
     floats.push(...from.keys());
-    const leads = new Set(floats.filter((id) => leadAt(p, Math.max(sp.s, tl.T[id].s)) === id));
+    const leads = new Set(floats.filter((id) => leadAt(p, from.get(id) || Math.max(sp.s, tl.T[id].s)) === id)); // from: they took over partway
     return { shadows, floats, extras: extraSpots(tl, i, floats, from, leads) };
   }
   /* each extra gets a shared spot to help on (BnB, Text, Lane, Expo; never one marked No): the one they pick up later if it is
@@ -1086,7 +1092,7 @@
       if (ol.kind === 'add') {
         const name = nameOf(ol.add);
         kids.push(el('div', { className: 'trow tp-row ol-time' }, el('span', { textContent: name + ' comes in' }),
-          timeButton(ol.s, ol.h, name, name + ' \u00b7 ' + day, (s, h) => { if (ol) { ol.s = s; ol.h = h; renderOl(); } })));
+          timeButton(ol.s, ol.h, name, name + ' \u00b7 ' + day, (s, h) => { if (ol) { ol.s = s; ol.h = h; renderOl(); } }, null, person(ol.add))));
         note = name + ' joins ' + span(ol.s, ol.h) + ', on empty spots first. Everyone else stays.';
       }
     }
@@ -1784,10 +1790,10 @@
   const sameTime = (a, b) => a[0] === b[0] && a[1] === b[1];
   const okPick = (t) => t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 4 % 1 === 0;
   let tp = null; // the open picker: { title, s, h, apply, clear: { label, fn, on } }
-  function timeButton(s, h, label, title, apply, clear) {
+  function timeButton(s, h, label, title, apply, clear, per) { // per: whose time it is (a shift lead gets their shifts, up to 8 h)
     const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
     b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
-    b.onclick = () => { tp = { title, s, h, apply, clear }; renderPicker(); $('tp').hidden = false; };
+    b.onclick = () => { const max = maxHours(per), lead = max === LEAD_MAX; tp = { title, s, h: Math.min(h, max), apply, clear, max, lead }; renderPicker(); $('tp').hidden = false; };
     return b;
   }
   function closePicker() { $('tp').hidden = true; tp = null; }
@@ -1825,7 +1831,7 @@
     from.onchange = () => { tp.s = Number(from.value); renderPicker(); }; // the length stays, so To moves with it
     const to = el('select');
     to.setAttribute('aria-label', 'To');
-    for (let n = 3; n <= 10; n += 0.25) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
+    for (let n = 3; n <= tp.max; n += 0.25) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
     to.value = String(tp.h);
     to.onchange = () => { tp.h = Number(to.value); renderPicker(); };
     const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '★ Favorite' : '☆ Add to favorites' });
@@ -1841,8 +1847,8 @@
       sb.onclick = () => starTime(t);
       return el('span', { className: 'tp-pair' }, b, sb);
     };
-    const quick = [];
-    st.recentTimes.concat(usualTimes()).forEach((t) => { if (!isFav(t) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
+    const fits = (t) => t[1] <= tp.max, favs = st.favTimes.filter(fits), quick = [];
+    st.recentTimes.concat(usualTimes()).forEach((t) => { if (fits(t) && !isFav(t) && !(tp.lead && LEAD_TIMES.some((x) => sameTime(x, t))) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
     const e = tp.s + tp.h * 60, off = tp.s % 30 || e % 30; // the board plans in half hours
     const kids = [el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
       el('div', { className: 'tp-len' }, el('span', { textContent: half(tp.h) + ' hours' }), star)];
@@ -1853,8 +1859,9 @@
       c.onclick = () => { const fn = tp.clear.fn; closePicker(); fn(); };
       kids.push(el('div', { className: 'chips tp-clr' }, c));
     }
+    if (tp.lead) kids.push(el('p', { className: 'au-lbl' }, 'Shift lead shifts \u00b7 up to 8 hours'), el('div', { className: 'chips' }, ...LEAD_TIMES.map(pick)));
     kids.push(el('p', { className: 'au-lbl' }, 'Favorites'),
-      st.favTimes.length ? el('div', { className: 'chips' }, ...st.favTimes.map(pick)) : el('p', { className: 'note', textContent: 'Tap ☆ on any time to keep it here.' }),
+      favs.length ? el('div', { className: 'chips' }, ...favs.map(pick)) : el('p', { className: 'note', textContent: 'Tap ☆ on any time to keep it here.' }),
       el('p', { className: 'au-lbl' }, 'Quick picks'),
       quick.length ? el('div', { className: 'chips' }, ...quick.map(pick)) : el('p', { className: 'note', textContent: 'Times you pick show up here.' }));
     $('tpBody').replaceChildren(...kids);
@@ -1864,7 +1871,7 @@
   function usualButton(per, st, fn) {
     const own = per.start != null || !!per.hrs, s = per.start != null ? per.start : st.shiftStart, h = per.hrs || st.shiftHours;
     return timeButton(s, h, per.name + ' usually works', per.name + ' usually works', (s2, h2) => { per.start = s2; per.hrs = h2; fn(); },
-      { label: 'The shift’s hours, ' + span(st.shiftStart, st.shiftHours), on: !own, fn: () => { delete per.start; delete per.hrs; fn(); } });
+      { label: 'The shift’s hours, ' + span(st.shiftStart, st.shiftHours), on: !own, fn: () => { delete per.start; delete per.hrs; fn(); } }, per);
   }
   const usualNote = (per) => (per.start != null || per.hrs ? 'Their own' : 'The shift’s hours');
   const changed = () => { refill(); save(); renderShift(); };
@@ -2032,12 +2039,12 @@
     const ts = crew.map((x) => timeOf(p, x.id)), same = ts.every((t) => t.rs === ts[0].rs && t.rh === ts[0].rh); // all the same: show that time
     const allS = same ? ts[0].rs : p.start != null ? p.start : S().shiftStart, allH = same ? ts[0].rh : S().shiftHours, day = dayWord(date);
     const setAll = el('div', { className: 'setall' }, el('span', { textContent: 'Everyone' }),
-      timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h }; }); changed(); }));
+      timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h: Math.min(h, maxHours(person(id))) }; }); changed(); }));
     const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
       const name = el('span', { textContent: nameOf(x.id) }, el('small', { textContent: half(t.rh) + ' h' + (t.rh > CFG.lunchOver ? '' : ' · no lunch') }));
       return el('div', { className: 'trow tp-row' }, name,
-        timeButton(t.rs, t.rh, nameOf(x.id), nameOf(x.id) + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); })));
+        timeButton(t.rs, t.rh, nameOf(x.id), nameOf(x.id) + ' \u00b7 ' + day, (s, h) => adjust((q) => { q.times[x.id] = Object.assign({}, q.times[x.id], { s, h }); }), null, x));
     }));
     const st = S();
     box.replaceChildren(...[oddBox(p), el('p', { className: 'note small', textContent: 'For this day only.' }), setAll, list].filter(Boolean));
@@ -2784,6 +2791,7 @@
       a = Math.round(a / 15) * 15;
       const h = Math.round((b - a) / 15) / 4;
       if (h < 3 || h > 10) { out.bad.push(no + 'a shift is 3 to 10 hours'); return; }
+      if (role === 'Shift lead' && h > LEAD_MAX) { out.bad.push(no + 'a shift lead works up to 8 hours'); return; }
       if (out.people.length >= 40) { out.bad.push(no + 'up to 40 people'); return; }
       out.people.push({ name, s: a, h, role });
     });
@@ -2841,7 +2849,7 @@
       say('Test day: ' + c.people.length + ' people. Nothing is saved.', 4500);
     };
     paint();
-    return [el('p', { className: 'note', textContent: 'Opens as a test shift: each person gets a made-up mix of levels (the same every time), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead": that person is Best on every spot and leads (the stand manager when he is in), running the floor. The list stays on this phone only.' }),
+    return [el('p', { className: 'note', textContent: 'Opens as a test shift: each person gets a made-up mix of levels (the same every time), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead": that person is Best on every spot and leads (the stand manager when he is in), running the floor. A shift lead works up to 8 hours (usually 5 AM - 12 PM, 12 - 6:30 PM, or 3 or 4 PM - 10:30 PM); with two in, the one who came in first leads until they leave. The list stays on this phone only.' }),
       box, info, bad, el('div', { className: 'row' }, start, clear),
       el('p', { className: 'note', textContent: 'Add to the team puts these names on her real Team (not the test day) with no levels picked: she picks them, and until then a spot counts as OK. Names already there are skipped. Then tap Save.' }),
       el('div', { className: 'row' }, addAll)];
@@ -2996,7 +3004,7 @@
     const rows = cp.rows.slice().sort((a, b) => a.s - b.s || nameOf(a.id).localeCompare(nameOf(b.id)));
     out.push(el('p', { className: 'au-lbl', textContent: 'When they come in' }), el('div', { className: 'au-box' }, ...rows.map((r) => {
       return el('div', { className: 'trow tp-row' }, el('span', { textContent: nameOf(r.id) }, el('small', { textContent: half(r.h) + ' h' + (r.h > CFG.lunchOver ? '' : ' \u00b7 no lunch') })),
-        timeButton(r.s, r.h, nameOf(r.id), nameOf(r.id) + ' \u00b7 ' + dayWord(cp.target), (s, h) => { r.s = s; r.h = h; renderCopy(); }));
+        timeButton(r.s, r.h, nameOf(r.id), nameOf(r.id) + ' \u00b7 ' + dayWord(cp.target), (s, h) => { r.s = s; r.h = h; renderCopy(); }, null, person(r.id)));
     })));
     const now = crewOn(cp.target).length, made = madeFor(cp.target), word = dayWord(cp.target) === shortDate(cp.target) ? shortDate(cp.target) : dayWord(cp.target).toLowerCase();
     if (now || made) out.push(el('p', { className: 'note', textContent: (now ? 'Saving replaces the ' + now + (now === 1 ? ' person' : ' people') + ' picked for ' + word + ' now.' : '') + (made ? (now ? ' ' : '') + 'The board for ' + word + ' is made already, so it will be made again.' : '') }));

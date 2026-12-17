@@ -1,4 +1,5 @@
 [
+  { "v": 138, "title": "Shift lead hours", "text": "On Shift Board a shift lead now works up to 8 hours, their time picker offers 5 AM to 12 PM, 12 to 6:30 PM and 3 or 4 PM to 10:30 PM, and when two shift leads are in at once the one who came in first leads until they leave." },
   { "v": 137, "title": "Exam keeps its answers", "text": "The Shift Board practice exam now saves each answer on the phone, asks \"Submit with 48 unanswered?\" before an early submit, and can be continued after closing the app or after submitting too early." },
   { "v": 136, "title": "Railway usage on HOME", "text": "A small pill at the top right of HOME shows what Railway has used this period (yellow from $3, red from $4.50 of the included $5); tap it for how much you are on pace for and how many days are left." },
   { "v": 135, "title": "Claude can add to the team", "text": "When you ask, Claude can now put a list of names on the Shift Board team itself with no levels picked, and you can undo it under Developer > Change history." },

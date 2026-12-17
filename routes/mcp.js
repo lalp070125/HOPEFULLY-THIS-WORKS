@@ -37,6 +37,8 @@ module.exports = (ctx) => async (req, res) => {
         people: people.length,
         notPicked: people.filter((x) => x && x.unset).length,
         team: people.map((x) => key(x && x.name) + (x && x.unset ? ':u' : ':' + Object.keys((x && x.sk) || {}).length)),
+        // who leads (Developer > Who leads), as the same keys, so a session can check they are set
+        roles: (() => { const r = (doc.config && doc.config.roles) || {}, k = (id) => { const x = people.find((q) => q && q.id === id); return x ? key(x.name) : null; }; return { standManager: k(r.manager), shiftLead: k(r.lead) }; })(),
         saves: shift.history().slice(0, 6).map((x) => { const m = /Added (\d+) (?:person|people)/.exec(x.label || ''); return { at: pt(x.at), added: m ? Number(m[1]) : 0, peopleBefore: x.people }; }),
       };
     } catch (e) { return { error: e.message }; }

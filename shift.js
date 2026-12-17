@@ -28,6 +28,7 @@
     weak: 8000, repeat: 600, again: 150, rest: 300, // points off: weak person on a key spot, same spot twice in a row, a spot done earlier today; points on: sat out last rotation
     adjMin: -30, adjMax: 15, // how far after-shift changes can move a score from its level's start
     review: { smooth: 1.5, okay: 0.5, rough: 0, slowKey: 3, slowOther: 2, learn: 1 }, // score change per 2 hours after each shift
+    roles: { manager: '', lead: '' }, // who leads (Luis): the stand manager and the shift lead, person ids from the team (Developer > Who leads)
   };
   const LEVEL = ['No', 'OK', 'Good', 'Best'];
   const DEFAULTS = {
@@ -63,6 +64,7 @@
     c = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
     const num = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
     const str = (v, d, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : d);
+    const rid = (v) => (typeof v === 'string' ? v.slice(0, 40) : ''); // a person's id
     const seen = new Set();
     let skills = (Array.isArray(c.skills) && c.skills.length ? c.skills : DEF_CONFIG.skills).filter((x) => x && typeof x.k === 'string' && /^[a-z0-9_]{1,20}$/.test(x.k) && !seen.has(x.k) && seen.add(x.k))
       .map((x) => ({ k: x.k, name: str(x.name, x.k, 30), review: str(x.review, str(x.name, x.k, 30), 30) }));
@@ -85,6 +87,7 @@
       // study pages (Luis asked): links to practice tests, set on the Developer page; they live only in the data, never in the repo (Brewista 101 is built in: shift-study.html)
       study: (Array.isArray(c.study) ? c.study : []).filter((x) => x && typeof x.url === 'string' && STUDY_URL.test(x.url.trim())).slice(0, 10)
         .map((x) => ({ title: str(x.title, 'Study page', 60), url: x.url.trim().slice(0, 500), note: str(x.note, '', 140) })),
+      roles: { manager: rid(c.roles && c.roles.manager), lead: rid(c.roles && c.roles.lead) !== rid(c.roles && c.roles.manager) ? rid(c.roles && c.roles.lead) : '' },
     };
   }
   /* turn the rules into the lists the board uses */
@@ -330,10 +333,10 @@
   const peek = () => fixPlan(state.plans[date] || blank());
   const modeOf = (p) => p.mode || S().mode;
   const crewOf = (p) => p.working.filter(person);
-  /* a shift lead's day (Luis): usually 6 hours, often 7 to 8, never more than 8; their usual shifts are 5 AM to 12 PM, 12 to 6:30 PM
-     and 3 or 4 PM to 10:30 PM (the time picker offers them). Everyone else can work up to 10 hours. */
-  const LEAD_MAX = 8, LEAD_TIMES = [[300, 7], [720, 6.5], [900, 7.5], [960, 6.5]];
-  const maxHours = (per) => (per && per.role === 'Shift lead' ? LEAD_MAX : 10);
+  /* nobody works more than 8 hours a day (Luis: the shift lead gets the most hours, 30 to 35 a week, usually 6 a day, often 7 to 8;
+     everyone else less). The shift lead's usual shifts are 5 AM to 12 PM, 12 to 6:30 PM and 3 or 4 PM to 10:30 PM (the time picker
+     offers them). Hours and who works come from HotSchedules; she types them in. */
+  const MAX_H = 8, LEAD_TIMES = [[300, 7], [720, 6.5], [900, 7.5], [960, 6.5]];
   /* when someone comes in and for how long: that day's time, else their usual time, else the day's "everyone", else the shift.
      Times can be any quarter hour (rs, re, rh: what she picked, shown everywhere); the board plans in half hours, so s, e and h
      are inside them: in at 6:15 is on the board from 6:30, out at 2:15 until 2:00. Half-hour times are the same either way. */
@@ -341,7 +344,7 @@
     const t = (p.times && p.times[id]) || {};
     per = per || {};
     const rs = t.s != null ? t.s : per.start != null ? per.start : p.start != null ? p.start : st.shiftStart;
-    const h0 = t.h || per.hrs || st.shiftHours, rh = per.role === 'Shift lead' ? Math.min(h0, LEAD_MAX) : h0, re = rs + rh * 60;
+    const rh = Math.min(t.h || per.hrs || st.shiftHours, MAX_H), re = rs + rh * 60; // an older time over 8 h reads as 8 h
     const s = Math.ceil(rs / 30) * 30, e = Math.max(s, Math.floor(re / 30) * 30);
     return { s, h: (e - s) / 60, e, rs, rh, re };
   }
@@ -457,11 +460,19 @@
      the floor: places people, helps where drinks back up, refills, helps someone on a spot. So the board gives them a spot only
      when it would have nobody (never a 2nd or 3rd seat), and last; otherwise they are "lead, runs the floor". Nothing to set
      each day. Two shift leads in at once (the 12 to 6:30 one and the closer from 3 or 4): the one who came in first leads until
-     they leave, then the other takes over. A role comes from a test day's list for now (person.role); without one, nothing changes. */
+     they leave, then the other takes over. Nothing to set each day (Luis: who works and when comes from HotSchedules): the stand
+     manager and the shift lead are picked once on the Developer page (config.roles), so she leads on any day, at any time, the stand
+     manager is not in, and works a spot like anyone else while he is. A test day's list gives its own roles (person.role). */
+  function roleOf(id) {
+    const per = person(id);
+    if (!per) return '';
+    if (per.role) return per.role;
+    return id === CFG.roles.manager ? 'Stand manager' : id === CFG.roles.lead ? 'Shift lead' : '';
+  }
   function leadAt(p, t) {
     let shift = null, from = 0;
     for (const id of crewOf(p)) {
-      const r = person(id) && person(id).role;
+      const r = roleOf(id);
       if (!r || !here(p, id, t)) continue;
       if (r === 'Stand manager') return id;
       const s = timeOf(p, id).s;
@@ -1783,17 +1794,17 @@
   function toggle(list, v) { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); }
   /* ---------- time picker (Luis asked): one sheet for every shift time ----------
      Used for the shift's hours (Settings), each person's usual time (Team card, Developer), each person and "Everyone" on the
-     Tomorrow page, an extra person (Out or late) and Copy a past day. From and To are free, any quarter hour, 3 to 10 hours.
+     Tomorrow page, an extra person (Out or late) and Copy a past day. From and To are free, any quarter hour, 3 to 8 hours.
      Quick picks (the last ones picked, the team's usual times, the shift's hours) and Favorites are one tap; any of them, or the
      time picked above, can be starred. Kept in settings as [start minute, hours], so both phones see the same ones. */
   const span = (s, h) => clock(s) + ' – ' + clock(s + h * 60);
   const sameTime = (a, b) => a[0] === b[0] && a[1] === b[1];
-  const okPick = (t) => t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 4 % 1 === 0;
+  const okPick = (t) => t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= MAX_H && t[1] * 4 % 1 === 0;
   let tp = null; // the open picker: { title, s, h, apply, clear: { label, fn, on } }
-  function timeButton(s, h, label, title, apply, clear, per) { // per: whose time it is (a shift lead gets their shifts, up to 8 h)
+  function timeButton(s, h, label, title, apply, clear, per) { // per: whose time it is (the shift lead gets her usual shifts first)
     const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
     b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
-    b.onclick = () => { const max = maxHours(per), lead = max === LEAD_MAX; tp = { title, s, h: Math.min(h, max), apply, clear, max, lead }; renderPicker(); $('tp').hidden = false; };
+    b.onclick = () => { tp = { title, s, h: Math.min(h, MAX_H), apply, clear, lead: !!(per && roleOf(per.id) === 'Shift lead') }; renderPicker(); $('tp').hidden = false; };
     return b;
   }
   function closePicker() { $('tp').hidden = true; tp = null; }
@@ -1831,7 +1842,7 @@
     from.onchange = () => { tp.s = Number(from.value); renderPicker(); }; // the length stays, so To moves with it
     const to = el('select');
     to.setAttribute('aria-label', 'To');
-    for (let n = 3; n <= tp.max; n += 0.25) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
+    for (let n = 3; n <= MAX_H; n += 0.25) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
     to.value = String(tp.h);
     to.onchange = () => { tp.h = Number(to.value); renderPicker(); };
     const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '★ Favorite' : '☆ Add to favorites' });
@@ -1847,7 +1858,7 @@
       sb.onclick = () => starTime(t);
       return el('span', { className: 'tp-pair' }, b, sb);
     };
-    const fits = (t) => t[1] <= tp.max, favs = st.favTimes.filter(fits), quick = [];
+    const fits = (t) => t[1] <= MAX_H, favs = st.favTimes.filter(fits), quick = [];
     st.recentTimes.concat(usualTimes()).forEach((t) => { if (fits(t) && !isFav(t) && !(tp.lead && LEAD_TIMES.some((x) => sameTime(x, t))) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
     const e = tp.s + tp.h * 60, off = tp.s % 30 || e % 30; // the board plans in half hours
     const kids = [el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
@@ -1859,7 +1870,7 @@
       c.onclick = () => { const fn = tp.clear.fn; closePicker(); fn(); };
       kids.push(el('div', { className: 'chips tp-clr' }, c));
     }
-    if (tp.lead) kids.push(el('p', { className: 'au-lbl' }, 'Shift lead shifts \u00b7 up to 8 hours'), el('div', { className: 'chips' }, ...LEAD_TIMES.map(pick)));
+    if (tp.lead) kids.push(el('p', { className: 'au-lbl' }, 'Shift lead shifts'), el('div', { className: 'chips' }, ...LEAD_TIMES.map(pick)));
     kids.push(el('p', { className: 'au-lbl' }, 'Favorites'),
       favs.length ? el('div', { className: 'chips' }, ...favs.map(pick)) : el('p', { className: 'note', textContent: 'Tap ☆ on any time to keep it here.' }),
       el('p', { className: 'au-lbl' }, 'Quick picks'),
@@ -2029,8 +2040,23 @@
     const fresh = crewOf(p).map(person).filter((x) => toPick(x)).sort(byName), names = fresh.slice(0, 2).map((x) => nameOf(x.id)).join(', ') + (fresh.length > 2 ? ' and ' + (fresh.length - 2) + ' more' : '');
     const pick = fresh.length ? el('button', { className: 'mini', type: 'button', textContent: 'Pick levels' }) : null;
     if (pick) pick.onclick = () => go('team');
+    const leads = leadLine(p);
     box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover),
+      ...(leads ? [el('p', { className: 'note lead-line', textContent: leads })] : []),
       ...(fresh.length ? [el('p', { className: 'note pick-note', textContent: 'No levels picked yet for ' + names + ': they count as OK on every spot.' }), pick] : []), copyBtn()));
+  }
+  /* who leads that day, worked out from who is in (leadAt): "Leads: Ava" or "Leads: Ben 6–2:30, Ava 2:30–6:30" */
+  function leadLine(p) {
+    const crew = crewOf(p);
+    if (!crew.some((id) => roleOf(id))) return '';
+    const from = Math.min(...crew.map((id) => timeOf(p, id).s)), to = Math.max(...crew.map((id) => timeOf(p, id).e)), parts = [];
+    for (let t = from; t < to; t += 30) {
+      const id = leadAt(p, t), last = parts[parts.length - 1];
+      if (last && last.id === id && last.e === t) last.e = t + 30; else if (id) parts.push({ id, s: t, e: t + 30 });
+    }
+    if (!parts.length) return '';
+    if (parts.length === 1 && parts[0].s === from && parts[0].e === to) return 'Leads: ' + nameOf(parts[0].id);
+    return 'Leads: ' + parts.slice(0, 4).map((x) => nameOf(x.id) + ' ' + range(x)).join(', ') + (parts.length > 4 ? ', …' : '');
   }
   function renderTimes(p) {
     const box = $('times');
@@ -2039,7 +2065,7 @@
     const ts = crew.map((x) => timeOf(p, x.id)), same = ts.every((t) => t.rs === ts[0].rs && t.rh === ts[0].rh); // all the same: show that time
     const allS = same ? ts[0].rs : p.start != null ? p.start : S().shiftStart, allH = same ? ts[0].rh : S().shiftHours, day = dayWord(date);
     const setAll = el('div', { className: 'setall' }, el('span', { textContent: 'Everyone' }),
-      timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h: Math.min(h, maxHours(person(id))) }; }); changed(); }));
+      timeButton(allS, allH, 'Everyone', 'Everyone \u00b7 ' + day, (s, h) => { const q = plan(); q.start = s; crewOf(q).forEach((id) => { q.times[id] = { s, h }; }); changed(); }));
     const list = el('div', { className: 'au-box' }, ...crew.map((x) => {
       const t = timeOf(p, x.id);
       const name = el('span', { textContent: nameOf(x.id) }, el('small', { textContent: half(t.rh) + ' h' + (t.rh > CFG.lunchOver ? '' : ' · no lunch') }));
@@ -2511,6 +2537,7 @@
   const DEV_SECS = [
     ['testday', 'Test day', 'Paste a real crew and try it; nothing is saved', devTestDay],
     ['team', 'Team & scores', 'People, their level and score on each spot', devTeam],
+    ['roles', 'Who leads', 'The stand manager and the shift lead', devRoles],
     ['spots', 'Spots on the board', 'Names, order, people per spot, lunch teams', devSpots],
     ['types', 'Spot types: key & shared', 'Where only strong people go, where lunch can start', devTypes],
     ['lunch', 'Lunch rules', 'Who gets one, how long, when it can start', devLunch],
@@ -2728,6 +2755,20 @@
   }
 
   /* study pages: a title and a link each (https only); kept in the rules, so only this page changes them */
+  /* Who leads (Luis): picked once; the board works out each half hour who leads from who is working (leadAt). Not on Team cards. */
+  function devRoles() {
+    const C = dev.d.config, R = C.roles = Object.assign({ manager: '', lead: '' }, C.roles || {});
+    const people = dev.d.people.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const row = (k, label) => {
+      const s = el('select');
+      s.append(el('option', { value: '', textContent: 'Nobody' }), ...people.map((x) => el('option', { value: x.id, textContent: x.name })));
+      s.value = people.some((x) => x.id === R[k]) ? R[k] : '';
+      s.onchange = () => { R[k] = s.value; const o = k === 'manager' ? 'lead' : 'manager'; if (s.value && R[o] === s.value) R[o] = ''; mark('Who leads'); redo('roles'); };
+      return field(label, s, 'dv-role');
+    };
+    return [el('p', { className: 'note', textContent: 'Pick them once. Who works and when still comes from HotSchedules, and the board works out who leads every half hour from who is in: the stand manager while he is in, else the shift lead. So on a day without the stand manager she leads all day; while he is in she works a spot like anyone else. The lead runs the floor and only takes a spot nobody else can. No role shows on the Team cards. Nobody works more than 8 hours a day.' }),
+      row('manager', 'Stand manager'), row('lead', 'Shift lead (uses Shift Board)')];
+  }
   function devStudy() {
     const C = dev.d.config;
     C.study = Array.isArray(C.study) ? C.study : [];
@@ -2790,8 +2831,7 @@
       if (b <= a) { out.bad.push(no + 'it ends before it starts'); return; }
       a = Math.round(a / 15) * 15;
       const h = Math.round((b - a) / 15) / 4;
-      if (h < 3 || h > 10) { out.bad.push(no + 'a shift is 3 to 10 hours'); return; }
-      if (role === 'Shift lead' && h > LEAD_MAX) { out.bad.push(no + 'a shift lead works up to 8 hours'); return; }
+      if (h < 3 || h > MAX_H) { out.bad.push(no + 'a shift is 3 to 8 hours'); return; }
       if (out.people.length >= 40) { out.bad.push(no + 'up to 40 people'); return; }
       out.people.push({ name, s: a, h, role });
     });
@@ -2849,7 +2889,7 @@
       say('Test day: ' + c.people.length + ' people. Nothing is saved.', 4500);
     };
     paint();
-    return [el('p', { className: 'note', textContent: 'Opens as a test shift: each person gets a made-up mix of levels (the same every time), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead": that person is Best on every spot and leads (the stand manager when he is in), running the floor. A shift lead works up to 8 hours (usually 5 AM - 12 PM, 12 - 6:30 PM, or 3 or 4 PM - 10:30 PM); with two in, the one who came in first leads until they leave. The list stays on this phone only.' }),
+    return [el('p', { className: 'note', textContent: 'Opens as a test shift: each person gets a made-up mix of levels (the same every time), nothing is saved, and the lead never sees it. End a line with "stand manager" or "shift lead": that person is Best on every spot and leads (the stand manager when he is in), running the floor. A shift is 3 to 8 hours. With two shift leads in, the one who came in first leads until they leave. The list stays on this phone only.' }),
       box, info, bad, el('div', { className: 'row' }, start, clear),
       el('p', { className: 'note', textContent: 'Add to the team puts these names on her real Team (not the test day) with no levels picked: she picks them, and until then a spot counts as OK. Names already there are skipped. Then tap Save.' }),
       el('div', { className: 'row' }, addAll)];

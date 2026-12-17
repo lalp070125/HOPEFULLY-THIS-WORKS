@@ -224,6 +224,8 @@ function check(doc) {
     for (const x of (c.spots || []).concat(c.skills || [])) if (!x || typeof x !== 'object' || JSON.stringify(x).length > 400) return 'Each spot needs a short description';
     if (c.study != null && (!Array.isArray(c.study) || c.study.length > 10)) return 'config.study must be a list of up to 10';
     for (const x of c.study || []) if (!x || typeof x !== 'object' || JSON.stringify(x).length > 900) return 'Each study page needs a short title and link';
+    // who leads (Developer > Who leads): the stand manager's and the shift lead's person ids
+    if (c.roles != null && (typeof c.roles !== 'object' || Array.isArray(c.roles) || Object.values(c.roles).some((v) => typeof v !== 'string' || v.length > 40))) return 'config.roles must name people by id';
   }
   return null;
 }

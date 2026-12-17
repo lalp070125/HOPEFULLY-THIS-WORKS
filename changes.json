@@ -1,4 +1,5 @@
 [
+  { "v": 139, "title": "Shift Board knows who leads", "text": "Pick the stand manager and the shift lead once on the Developer page: Shift Board then works out who leads each day from who is working (she leads whenever the stand manager is not in), the Tomorrow page says who leads, and nobody can be set to more than 8 hours a day." },
   { "v": 138, "title": "Shift lead hours", "text": "On Shift Board a shift lead now works up to 8 hours, their time picker offers 5 AM to 12 PM, 12 to 6:30 PM and 3 or 4 PM to 10:30 PM, and when two shift leads are in at once the one who came in first leads until they leave." },
   { "v": 137, "title": "Exam keeps its answers", "text": "The Shift Board practice exam now saves each answer on the phone, asks \"Submit with 48 unanswered?\" before an early submit, and can be continued after closing the app or after submitting too early." },
   { "v": 136, "title": "Railway usage on HOME", "text": "A small pill at the top right of HOME shows what Railway has used this period (yellow from $3, red from $4.50 of the included $5); tap it for how much you are on pace for and how many days are left." },

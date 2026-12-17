@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How the dashboard works: an illustrated map</title>
+<!-- The source of docs/architecture.pdf (Luis asked: a map of the whole app for a person to read). Made-up names only. -->
+<style>
+@page { size: 11in 8.5in; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: Inter, "Helvetica Neue", Arial, sans-serif; color: #1f2430; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 1056px; height: 816px; position: relative; overflow: hidden; break-after: page; background: #fbfbfd; }
+.page:last-child { break-after: auto; }
+.hd { position: absolute; left: 36px; top: 24px; right: 36px; }
+.kicker { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: #6b7280; font-weight: 700; }
+.hd h1 { margin: 3px 0 2px; font-size: 25px; letter-spacing: -.015em; font-weight: 800; }
+.hd p { margin: 0; font-size: 12.5px; color: #4b5563; }
+.ft { position: absolute; left: 36px; right: 36px; bottom: 12px; font-size: 9.5px; color: #9ca3af; display: flex; justify-content: space-between; }
+svg.dg { position: absolute; left: 0; top: 0; width: 1056px; height: 816px; }
+.cover { background: linear-gradient(160deg, #1d1636 0%, #2b1f55 55%, #3a2a6e 100%); color: #fff; }
+.cover .kicker { color: #b9a9ff; }
+.cover h1 { font-size: 46px; margin: 10px 0 8px; letter-spacing: -.02em; }
+.cover p.lead { font-size: 16px; color: #ddd6fe; max-width: 540px; line-height: 1.45; margin: 0; }
+.cv { position: absolute; left: 56px; top: 64px; right: 56px; }
+.legend { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 22px; margin-top: 16px; font-size: 12.5px; color: #ede9fe; }
+.legend span { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
+.toc { font-size: 13px; line-height: 1.75; color: #ede9fe; margin: 12px 0 0; padding: 0; list-style: none; }
+.toc b { color: #fff; display: inline-block; width: 22px; }
+.how { font-size: 12.5px; color: #ddd6fe; line-height: 1.55; margin: 10px 0 0; }
+table.mx { position: absolute; border-collapse: separate; border-spacing: 0; font-size: 12px; background: #fff; border: 1.5px solid #334155; border-radius: 12px; overflow: hidden; }
+table.mx th, table.mx td { padding: 8px 9px; border-bottom: 1px solid #e5e7eb; text-align: center; }
+table.mx th { background: #eef2f6; font-size: 11px; color: #334155; font-weight: 700; }
+table.mx td:first-child, table.mx th:first-child { text-align: left; }
+table.mx tr:last-child td { border-bottom: 0; }
+table.mx td.y { color: #0f8a55; font-weight: 800; font-size: 14px; }
+table.mx td.n { color: #c0c4cc; font-size: 14px; }
+table.mx td small { display: block; color: #6b7280; font-size: 10px; font-weight: 500; }
+.card { position: absolute; background: #fff; border-radius: 12px; padding: 11px 13px; font-size: 11.5px; line-height: 1.45; color: #374151; }
+.card h3 { margin: 0 0 5px; font-size: 13.5px; color: #111827; }
+.card ul { margin: 0; padding-left: 15px; }
+.card li { margin: 1px 0; }
+.card code { font-family: "DejaVu Sans Mono", monospace; font-size: 10.5px; color: #4b5563; }
+.card .sub { color: #6b7280; font-size: 10.5px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<!-- ===== Cover ===== -->
+<section class="page cover">
+  <svg class="dg" id="p0"></svg>
+  <div class="cv">
+    <div class="kicker">Luis's dashboard · illustrated map · December 2026 · version 140</div>
+    <h1>How the dashboard works</h1>
+    <p class="lead">One small server on Railway, two iPhone apps (HOME and Shift Board), a folder of saved data, and a handful of outside services. These pages show every part, what it does, and how information moves between them.</p>
+  </div>
+  <div class="cv" style="top: 470px; width: 440px; right: auto;">
+    <div class="kicker">Colors</div>
+    <div class="legend">
+      <div><span style="background:#2563eb"></span>Phones and screens</div>
+      <div><span style="background:#6d4ae0"></span>The server on Railway</div>
+      <div><span style="background:#b45309"></span>Saved data</div>
+      <div><span style="background:#0f8a55"></span>Outside services</div>
+      <div><span style="background:#c2410c"></span>Claude</div>
+      <div><span style="background:#334155"></span>Locks and codes</div>
+      <div><span style="background:#be185d"></span>New this week (who leads)</div>
+      <div><span style="background:#6b7280"></span>Shipping a change</div>
+    </div>
+    <p class="how">Boxes are parts. Solid arrows: information moving when someone taps. Dashed arrows: things the server does by itself on a timer.</p>
+  </div>
+  <div class="cv" style="top: 470px; left: 560px;">
+    <div class="kicker">Pages</div>
+    <ul class="toc">
+      <li><b>1</b>The whole system at a glance</li>
+      <li><b>2</b>HOME: what each part shows, and where it comes from</li>
+      <li><b>3</b>Shift Board: pages, data and syncing</li>
+      <li><b>4</b>How a board is made</li>
+      <li><b>5</b>Who leads (new) and the 8-hour day</li>
+      <li><b>6</b>Who can open what, and where data lives</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===== 1. Big picture ===== -->
+<section class="page">
+  <div class="hd"><div class="kicker">1 · Big picture</div><h1>The whole system at a glance</h1>
+    <p>Phones talk to one server. The server keeps the data, runs jobs on timers, and fetches from outside services, so the phones stay fast and the keys stay on the server.</p></div>
+  <svg class="dg" id="p1"></svg>
+  <div class="ft"><span>How the dashboard works · 1</span><span>Solid arrows: when someone taps · dashed: on a timer, by itself</span></div>
+</section>
+
+<!-- ===== 2. HOME ===== -->
+<section class="page">
+  <div class="hd"><div class="kicker">2 · HOME app</div><h1>HOME: what each part shows, and where it comes from</h1>
+    <p>One screen that never scrolls. Every card opens a page; every page asks the server, which answers from its own saved copy or from an outside service.</p></div>
+  <svg class="dg" id="p2"></svg>
+  <div class="ft"><span>How the dashboard works · 2</span><span>Each number on the phone matches a note. On smaller iPhones, lines hide one step at a time so the page still fits (fitMain).</span></div>
+</section>
+
+<!-- ===== 3. Shift Board ===== -->
+<section class="page">
+  <div class="hd"><div class="kicker">3 · Shift Board</div><h1>Shift Board: pages, data and syncing</h1>
+    <p>The shift lead's tool at the coffee shop. The board is planned on the phone itself; the server stores one document, checks it, and keeps copies.</p></div>
+  <svg class="dg" id="p3"></svg>
+  <div class="ft"><span>How the dashboard works · 3</span><span>Real names and scores live only in the saved data on Railway, never in GitHub.</span></div>
+</section>
+
+<!-- ===== 4. Engine ===== -->
+<section class="page">
+  <div class="hd"><div class="kicker">4 · The board engine</div><h1>How a board is made</h1>
+    <p>Six steps turn "who works and when" into spots, lunches and pictures. A change later keeps everything it can and only moves what it must.</p></div>
+  <svg class="dg" id="p4"></svg>
+  <div class="ft"><span>How the dashboard works · 4</span><span>Each day has a fixed random seed, so the same day always gives the same board (that is how changes are tested).</span></div>
+</section>
+
+<!-- ===== 5. Who leads ===== -->
+<section class="page">
+  <div class="hd"><div class="kicker">5 · New this week</div><h1>Who leads, worked out from who is working</h1>
+    <p>Hours and who works come from HotSchedules. Luis names the stand manager and the shift lead once; the board decides every half hour who runs the floor.</p></div>
+  <svg class="dg" id="p5"></svg>
+  <div class="ft"><span>How the dashboard works · 5</span><span>Names here are made up. Ben = the stand manager, Ava = the shift lead.</span></div>
+</section>
+
+<!-- ===== 6. Access and data ===== -->
+<section class="page">
+  <div class="hd"><div class="kicker">6 · Locks and storage</div><h1>Who can open what, and where data lives</h1>
+    <p>Three codes, one lockout, and three places data can be: the phones, the server's data folder, and GitHub (code only).</p></div>
+  <svg class="dg" id="p6"></svg>
+  <table class="mx" style="left: 36px; top: 132px; width: 500px;">
+    <tr><th>Who</th><th>HOME<br>and its data</th><th>Shift<br>Board</th><th>Developer<br>page</th><th>Requests<br>list</th><th>Claude<br>connector</th></tr>
+    <tr><td><b>Luis</b><small>app PIN or Face ID</small></td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+    <tr><td><b>The shift lead</b><small>her Shift Board code</small></td><td class="n">—</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+    <tr><td><b>Claude</b><small>the PIN, sent by the connector</small></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="y">✓</td></tr>
+    <tr><td><b>Anyone else</b><small>no code</small></td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+  </table>
+  <div class="card" style="left: 36px; top: 396px; width: 500px; border: 1.5px solid #334155;">
+    <h3>The locks</h3>
+    <ul>
+      <li><b>App PIN or Face ID</b> opens everything under <code>/api</code>. Face ID uses a passkey kept on the iPhone.</li>
+      <li><b>Shift Board code</b> opens only <code>/api/shift</code>. It must differ from the app PIN.</li>
+      <li><b>Developer</b> calls (<code>/api/shift/dev</code>) answer "owner only" to her code. Her saves cannot change the rules (config), so "who leads" is Luis's.</li>
+      <li><b>8 wrong codes</b> from one place lock that place out for 10 minutes, for every code.</li>
+      <li>HOME hands its sign-in to Shift Board for <b>this visit only</b>, never saved on the phone.</li>
+    </ul>
+  </div>
+  <div class="card" style="left: 36px; top: 584px; width: 500px; border: 1.5px solid #6b7280;">
+    <h3>Secret values live in Railway only</h3>
+    <div><code>APP_PIN</code> · <code>SHIFT_PIN</code> · <code>HUBSPACE_USERNAME</code> / <code>PASSWORD</code> · <code>RAILWAY_API_TOKEN</code> · <code>SPOTIFY_CLIENT_ID</code> / <code>SECRET</code> · <code>ROUTINE_FIRE_URL</code> / <code>TOKEN</code> · <code>VAPID_SUBJECT</code></div>
+    <div class="sub">Names only here. The values are set in Railway and never written into the code.</div>
+  </div>
+  <div class="card" style="left: 566px; top: 132px; width: 454px; border: 1.5px solid #2563eb;">
+    <h3>On the phones</h3>
+    <ul>
+      <li>HOME: the PIN or Face ID session, the picked airport</li>
+      <li>Shift Board: her code, <b>a full copy of the board data</b> (shown at once, even offline) and any changes not sent yet</li>
+      <li>The exam in progress (saved after every tap), the draft of a request to Luis</li>
+      <li>Luis's phone only: the test day list he pastes</li>
+    </ul>
+  </div>
+  <div class="card" style="left: 566px; top: 300px; width: 454px; border: 1.5px solid #b45309;">
+    <h3>On the server: the data folder on Railway (/app/data)</h3>
+    <ul>
+      <li><b>Lights:</b> schedules, routines, light modes, metrics, daily history</li>
+      <li><b>Shift Board:</b> the document (team, settings, rules, every day's plan), undo copies, her requests, its own backups</li>
+      <li><b>Claude:</b> chat log, usage numbers, tasks · <b>Health</b> · <b>Cars</b> · <b>Railway</b> spend</li>
+      <li><b>Sign-in:</b> passkeys, the Hubspace and Spotify sessions (these two are never copied into backups)</li>
+      <li><b>Phones for alerts</b> and when each version went live</li>
+    </ul>
+    <div class="sub">Every save writes a temp file and swaps it in, so a file is never half-written. A daily backup copies them all.</div>
+  </div>
+  <div class="card" style="left: 566px; top: 518px; width: 454px; border: 1.5px solid #6b7280;">
+    <h3>In GitHub (public): the code only</h3>
+    <ul>
+      <li>The app, the server, these docs and the "what's new" list (<code>changes.json</code>)</li>
+      <li><b>Never:</b> coworkers' names or scores, codes, tokens, the Hubspace session, or links meant to stay private</li>
+    </ul>
+    <div class="sub">Before every push, Claude searches the change for real names and private links.</div>
+  </div>
+  <div class="ft"><span>How the dashboard works · 6</span><span>If the server ever lost its data, the first phone that opens Shift Board puts its copy back.</span></div>
+</section>
+
+<script>
+/* ---------- a tiny drawing kit: zones, boxes, arrows, text ---------- */
+const K = {
+  phone: ['#2563eb', '#eaf1fe'], server: ['#6d4ae0', '#f1edfe'], data: ['#b45309', '#fff4e0'], out: ['#0f8a55', '#e6f6ee'],
+  claude: ['#c2410c', '#fdede3'], gate: ['#334155', '#eef2f6'], new: ['#be185d', '#fce7f3'], ship: ['#6b7280', '#f3f4f6'], grey: ['#9ca3af', '#f3f4f6'],
+};
+const NS = 'http://www.w3.org/2000/svg';
+function kit(id) {
+  const svg = document.getElementById(id);
+  svg.setAttribute('viewBox', '0 0 1056 816');
+  const B = {};
+  const mk = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).appendChild(e); return e; };
+  const defs = mk('defs', {});
+  Object.entries(K).forEach(([k, [c]]) => {
+    const m = mk('marker', { id: id + '-m-' + k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    mk('path', { d: 'M0,0 L10,5 L0,10 z', fill: c }, m);
+  });
+  const T = (x, y, s, o = {}) => {
+    const t = mk('text', { x, y, 'font-size': o.size || 11.5, 'font-weight': o.weight || 500, fill: o.fill || '#374151', 'text-anchor': o.anchor || 'start' }, o.parent);
+    if (o.ls) t.setAttribute('letter-spacing', o.ls);
+    if (o.italic) t.setAttribute('font-style', 'italic');
+    t.textContent = s; return t;
+  };
+  const api = {
+    svg, B, mk, T,
+    zone(x, y, w, h, kind, title, o = {}) {
+      const [c, f] = K[kind];
+      mk('rect', { x, y, width: w, height: h, rx: 16, fill: f, 'fill-opacity': o.op || 0.5, stroke: c, 'stroke-opacity': 0.45, 'stroke-dasharray': '5 4', 'stroke-width': 1.2 });
+      if (title) T(x + 14, y + 20, title.toUpperCase(), { size: 10.5, weight: 800, fill: c, ls: '0.11em' });
+    },
+    box(id, x, y, w, h, kind, title, lines = [], o = {}) {
+      const [c, f] = K[kind];
+      B[id] = { x, y, w, h };
+      const r = mk('rect', { x, y, width: w, height: h, rx: o.rx != null ? o.rx : 11, fill: o.fill || '#fff', stroke: c, 'stroke-width': o.sw || 1.6 });
+      if (o.dash) r.setAttribute('stroke-dasharray', '6 4');
+      mk('rect', { x: x + 1, y: y + 1, width: 5, height: h - 2, rx: 2.5, fill: c, 'fill-opacity': 0.9 });
+      const cx = o.center ? x + w / 2 : x + 16, anchor = o.center ? 'middle' : 'start';
+      let ty = y + (o.tTop || 21);
+      if (title) { T(cx, ty, title, { size: o.tsize || 13, weight: 750, fill: '#111827', anchor }); ty += o.gap || 17; }
+      lines.forEach((l) => { const bold = l.startsWith('**'); T(cx, ty, bold ? l.slice(2) : l, { size: o.size || 11.2, fill: bold ? c : '#4b5563', weight: bold ? 700 : 500, anchor }); ty += o.lh || 15; });
+      if (o.badge) {
+        const bw = o.badge.length * 6.4 + 14;
+        mk('rect', { x: x + w - bw - 8, y: y + 8, width: bw, height: 17, rx: 8.5, fill: K.new[0] });
+        T(x + w - bw / 2 - 8, y + 20, o.badge, { size: 9.5, weight: 800, fill: '#fff', anchor: 'middle', ls: '0.06em' });
+      }
+      return api;
+    },
+    pt(id, side, t = 0.5) {
+      const b = B[id];
+      return side === 'r' ? [b.x + b.w, b.y + b.h * t] : side === 'l' ? [b.x, b.y + b.h * t] : side === 't' ? [b.x + b.w * t, b.y] : [b.x + b.w * t, b.y + b.h];
+    },
+    line(points, o = {}) {
+      const kind = o.kind || 'grey', c = K[kind][0];
+      const d = points.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(' ');
+      const p = mk('path', { d, fill: 'none', stroke: c, 'stroke-width': o.w || 1.7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+      if (o.dash) p.setAttribute('stroke-dasharray', '5 4');
+      if (o.end !== false) p.setAttribute('marker-end', 'url(#' + id + '-m-' + kind + ')');
+      if (o.start) p.setAttribute('marker-start', 'url(#' + id + '-m-' + kind + ')');
+      if (o.label) {
+        let best = 0, bi = 0;
+        for (let i = 1; i < points.length; i++) { const L = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]); if (L > best) { best = L; bi = i; } }
+        const a = points[bi - 1], b2 = points[bi];
+        const lx = o.lx != null ? o.lx : (a[0] + b2[0]) / 2, ly = o.ly != null ? o.ly : (a[1] + b2[1]) / 2 + 4;
+        const t = T(lx, ly, o.label, { size: o.lsize || 10, weight: 650, fill: c, anchor: o.anchor || 'middle' });
+        t.setAttribute('paint-order', 'stroke'); t.setAttribute('stroke', o.halo || '#fbfbfd'); t.setAttribute('stroke-width', 4); t.setAttribute('stroke-linejoin', 'round');
+      }
+      return p;
+    },
+    arrow(a, sa, b, sb, o = {}) {
+      const p0 = api.pt(a, sa, o.fa), p1 = api.pt(b, sb, o.ta);
+      let pts;
+      if (o.via) pts = [p0, ...o.via, p1];
+      else if ((sa === 'r' || sa === 'l') && (sb === 'r' || sb === 'l')) {
+        if (Math.abs(p0[1] - p1[1]) < 1) pts = [p0, p1];
+        else { const mx = o.mx != null ? o.mx : (p0[0] + p1[0]) / 2; pts = [p0, [mx, p0[1]], [mx, p1[1]], p1]; }
+      } else if ((sa === 't' || sa === 'b') && (sb === 't' || sb === 'b')) {
+        if (Math.abs(p0[0] - p1[0]) < 1) pts = [p0, p1];
+        else { const my = o.my != null ? o.my : (p0[1] + p1[1]) / 2; pts = [p0, [p0[0], my], [p1[0], my], p1]; }
+      } else if (sa === 'r' || sa === 'l') pts = [p0, [p1[0], p0[1]], p1];
+      else pts = [p0, [p0[0], p1[1]], p1];
+      return api.line(pts, o);
+    },
+    pill(x, y, w, h, kind, text, o = {}) {
+      const [c, f] = K[kind];
+      mk('rect', { x, y, width: w, height: h, rx: h / 2, fill: o.solid ? c : f, stroke: c, 'stroke-width': 1.4 });
+      T(x + w / 2, y + h / 2 + 4, text, { size: o.size || 11.5, weight: 700, fill: o.solid ? '#fff' : c, anchor: 'middle' });
+    },
+    diamond(id, cx, cy, w, h, kind, lines) {
+      const [c, f] = K[kind];
+      B[id] = { x: cx - w / 2, y: cy - h / 2, w, h };
+      mk('path', { d: `M${cx},${cy - h / 2} L${cx + w / 2},${cy} L${cx},${cy + h / 2} L${cx - w / 2},${cy} Z`, fill: f, stroke: c, 'stroke-width': 1.6 });
+      lines.forEach((l, i) => T(cx, cy + 4 + (i - (lines.length - 1) / 2) * 15, l, { size: 12, weight: 700, fill: '#111827', anchor: 'middle' }));
+    },
+  };
+  return api;
+}
+
+/* ---------- cover: a small map of the four areas ---------- */
+(() => {
+  const d = kit('p0');
+  const g = { fill: 'rgba(255,255,255,0.06)' };
+  d.box('ph', 650, 150, 170, 74, 'phone', 'Phones', ['HOME · Shift Board'], { fill: '#eaf1fe' });
+  d.box('sv', 650, 262, 170, 74, 'server', 'Server', ['Railway · Node.js'], { fill: '#f1edfe' });
+  d.box('dt', 650, 374, 170, 74, 'data', 'Saved data', ['JSON files + backups'], { fill: '#fff4e0' });
+  d.box('ot', 856, 262, 150, 74, 'out', 'Outside', ['lights, weather, sky'], { fill: '#e6f6ee' });
+  d.box('cl', 856, 150, 150, 74, 'claude', 'Claude', ['connector + builds'], { fill: '#fdede3' });
+  d.arrow('ph', 'b', 'sv', 't', { kind: 'phone', start: true });
+  d.arrow('sv', 'b', 'dt', 't', { kind: 'data', start: true });
+  d.arrow('sv', 'r', 'ot', 'l', { kind: 'out', start: true });
+  d.arrow('cl', 'b', 'sv', 'r', { kind: 'claude', via: [[931, 243], [838, 243], [838, 286]], ta: 0.33 });
+})();
+
+/* ---------- page 1: big picture ---------- */
+(() => {
+  const d = kit('p1');
+  // phones
+  d.zone(24, 100, 240, 330, 'phone', "Luis's iPhone");
+  d.box('home', 40, 132, 208, 100, 'phone', 'HOME app', ['Lights, automations, energy', 'Weather, planes, launch, ISS', 'Railway usage pill', 'Requests from Shift Board']);
+  d.box('sbl', 40, 244, 208, 86, 'phone', 'Shift Board · Luis', ['Opened from HOME, no 2nd login', 'Same screens as hers', '+ his Developer page']);
+  d.box('sw', 40, 342, 208, 72, 'phone', 'Offline helper (sw.js)', ['No answer in 3 s: saved copy', 'Reloads after each new version']);
+  d.zone(24, 446, 240, 170, 'phone', "The shift lead's iPhone");
+  d.box('sbh', 40, 478, 208, 100, 'phone', 'Shift Board · shift lead', ['Her own code: Shift Board', 'only, nothing else', 'Plans the board on the phone', 'Offline edits wait, sent later']);
+  // the bus into the server
+  const bus = 274;
+  [['home', 182], ['sbl', 287], ['sbh', 528]].forEach(([id, y]) => d.line([[248, y], [bus, y]], { kind: 'phone', end: false }));
+  d.line([[bus, 182], [bus, 528]], { kind: 'phone', end: false });
+  // server
+  d.zone(284, 100, 452, 516, 'server', 'Railway server · Node.js, no outside packages');
+  d.box('gate', 300, 132, 420, 86, 'gate', 'Front door and locks (server.js)', ['App PIN or Face ID: the whole app (/api)', 'Shift Board code: only Shift Board (/api/shift)', '8 wrong codes from one place: locked out 10 minutes']);
+  d.line([[bus, 175], [300, 175]], { kind: 'phone' });
+  d.box('routes', 516, 234, 204, 116, 'server', 'App routes (routes/)', ['lights · light stats · stats', 'weather · sky · health', 'cars · tasks · agents', 'Claude log and usage', 'requests · push · Face ID']);
+  d.box('shapi', 300, 234, 204, 116, 'server', 'Shift Board API', ['state: load, and save with a', 'version check (409 = merge)', 'dev: Luis only (save, undo)', 'requests: her notes to Luis']);
+  d.arrow('gate', 'b', 'routes', 't', { kind: 'server' });
+  d.arrow('gate', 'b', 'shapi', 't', { kind: 'server' });
+  d.box('data', 300, 366, 420, 86, 'data', 'Data folder on Railway (/app/data) · JSON files', ['Each save writes a temp file, then swaps it in (never half-written)', 'A backup of every file once a day · Shift Board: last 10 saves', 'Undo copy before each Developer save (last 15)']);
+  d.arrow('routes', 'b', 'data', 't', { kind: 'data', start: true, ta: 0.76 });
+  d.arrow('shapi', 'b', 'data', 't', { kind: 'data', start: true, ta: 0.24 });
+  d.box('jobs', 516, 468, 204, 132, 'server', 'Background jobs (timers)', ['lights check · every minute', 'routines, schedules · 15 s', 'phone alerts · every minute', 'daily history · every 5 min', 'light modes · launch, ISS', 'backups · once a day'], { dash: true });
+  d.box('mcp', 300, 468, 204, 132, 'claude', 'Claude connector (/mcp)', ['read the dashboard', 'set a light, log a chat', 'tasks, cars, health', 'Shift Board summary with', 'no names (keys only)']);
+  d.arrow('jobs', 't', 'data', 'b', { kind: 'data', fa: 0.5, ta: 0.76, dash: true });
+  d.arrow('mcp', 't', 'data', 'b', { kind: 'data', fa: 0.5, ta: 0.24 });
+  // outside
+  d.zone(756, 100, 276, 516, 'out', 'Outside services');
+  const outs = [['hub', 'Hubspace cloud', 'the lights: on, off, color'], ['wx', 'NOAA · Open-Meteo', 'METAR/TAF, forecast, air'], ['sky', 'Sky sources', 'planes, SpaceX launches, ISS'], ['rail', 'Railway API', "this month's spend"],
+    ['spot', 'Spotify', 'song colors for Music mode'], ['short', 'iPhone Shortcut', 'sends Apple Health numbers in'], ['push', 'Apple push service', 'alerts on the lock screen'], ['claude', 'Claude', 'chats, sessions, this map']];
+  outs.forEach(([id, t, l], i) => d.box(id, 772, 132 + i * 59, 244, 51, id === 'claude' ? 'claude' : 'out', t, [l], { tTop: 20, gap: 16 }));
+  ['hub', 'wx', 'sky', 'rail'].forEach((o) => d.arrow('routes', 'r', o, 'l', { kind: 'out', fa: 0.3, via: [[748, 269], [748, d.B[o].y + d.B[o].h / 2]] }));
+  d.arrow('short', 'l', 'routes', 'r', { kind: 'out', via: [[760, 452.5], [760, 344]], ta: (344 - 234) / 116 });
+  d.arrow('jobs', 'r', 'push', 'l', { kind: 'out', dash: true, fa: 0.75, via: [[740, 567], [740, 511.5]] });
+  d.arrow('claude', 'l', 'mcp', 'b', { kind: 'claude', via: [[748, 570.5], [748, 608], [402, 608]] });
+  // shipping band
+  d.zone(24, 640, 1008, 150, 'ship', 'How a change reaches the phones');
+  const steps = [['ask', 'claude', 'Luis asks', ['in the Claude app,', 'in plain words']], ['build', 'claude', 'Claude builds, tests', ['local server, pictures,', 'same-seed board checks']],
+    ['gh', 'ship', 'GitHub · main', ['public: code only,', 'never names or codes']], ['rw', 'ship', 'Railway rebuilds', ['about 1–2 minutes,', 'then the server restarts']], ['ph', 'phone', 'Phones update', ['next time an app opens;', 'HOME shows what is new']]];
+  steps.forEach(([id, k, t, l], i) => d.box(id, 40 + i * 200, 674, 176, 84, k, t, l));
+  for (let i = 0; i < 4; i++) d.arrow(steps[i][0], 'r', steps[i + 1][0], 'l', { kind: 'ship' });
+})();
+
+/* ---------- page 2: HOME ---------- */
+(() => {
+  const d = kit('p2');
+  const X = 70, Y = 104, W = 268, H = 676;
+  d.mk('rect', { x: X, y: Y, width: W, height: H, rx: 40, fill: '#1c1533', stroke: '#0f0a1f', 'stroke-width': 6 });
+  d.mk('rect', { x: X + W / 2 - 44, y: Y + 12, width: 88, height: 22, rx: 11, fill: '#000' });
+  const cardc = 'rgba(255,255,255,0.09)';
+  const R = (x, y, w, h, id) => { d.mk('rect', { x, y, width: w, height: h, rx: 12, fill: cardc, stroke: 'rgba(255,255,255,0.14)' }); if (id) d.B[id] = { x, y, w, h }; };
+  const t = (x, y, s, o = {}) => d.T(x, y, s, Object.assign({ fill: '#ece9ff', size: 10.5, weight: 600 }, o));
+  t(X + W / 2, Y + 58, 'HOME', { anchor: 'middle', size: 10, fill: '#b9a9ff', ls: '0.14em', weight: 800 });
+  d.mk('rect', { x: X + W - 78, y: Y + 45, width: 60, height: 19, rx: 9.5, fill: 'rgba(255,255,255,0.12)' }); d.B.rail = { x: X + W - 78, y: Y + 45, w: 60, h: 19 };
+  t(X + W - 48, Y + 58, '$0.56', { anchor: 'middle', size: 10 });
+  t(X + 18, Y + 92, 'Good evening', { size: 17, weight: 800, fill: '#fff' });
+  const cw = (W - 36 - 10) / 2;
+  [['Room', 'room'], ['Automations', 'auto'], ['Energy', 'energy'], ['Scenes', 'scenes']].forEach(([n, id], i) => {
+    const x = X + 18 + (i % 2) * (cw + 10), y = Y + 108 + Math.floor(i / 2) * 104;
+    R(x, y, cw, 94, id); t(x + 10, y + 74, n, { size: 11.5, weight: 750, fill: '#fff' });
+    d.mk('circle', { cx: x + 20, cy: y + 22, r: 9, fill: i === 0 ? '#ff9f43' : 'rgba(255,255,255,0.25)' });
+  });
+  const sy = Y + 324, sw = (W - 36 - 16) / 3;
+  ['Planes', 'Launch', 'ISS'].forEach((n, i) => { const x = X + 18 + i * (sw + 8); R(x, sy, sw, 50, i === 1 ? 'sky' : null); t(x + sw / 2, sy + 30, n, { anchor: 'middle' }); });
+  d.B.sky = { x: X + 18, y: sy, w: W - 36, h: 50 };
+  R(X + 18, sy + 62, W - 36, 120, 'wx'); t(X + 30, sy + 86, 'MMML · VFR', { size: 11, weight: 750, fill: '#7ee2a8' }); t(X + 30, sy + 106, 'wind 270° 8 kt · 10 SM', { size: 10 }); t(X + 30, sy + 124, 'ceiling none · 18°C', { size: 10 });
+  R(X + 18, sy + 196, W - 36, 50, 'sb'); t(X + 30, sy + 225, 'Shift Board', { size: 11.5, weight: 750, fill: '#fff' });
+  d.mk('rect', { x: X + W - 142, y: sy + 206, width: 98, height: 30, rx: 10, fill: '#ff9f43' }); t(X + W - 93, sy + 225, 'Requests · 2', { anchor: 'middle', size: 10, fill: '#1c1533', weight: 800 });
+  // callouts
+  const C = [
+    ['c-rail', 'rail', 'Railway usage', ["This month's spend against the $5 included; tap for the pace and days left", '/api/server · from the Railway API, refreshed every 5 minutes'], 'out'],
+    ['c-room', 'room', 'Room → Lights', ['On, off, brightness and color for each light; the orange switch does them all', '/api/lights · Hubspace cloud (the server keeps the sign-in)'], 'out'],
+    ['c-auto', 'auto', 'Automations', ['Coming Home, Leave Home, Good Morning, Good Night; the daily ones run on the server', 'Light modes: launch glow, ISS alert, weather colors, music colors'], 'server'],
+    ['c-energy', 'energy', 'Energy → Light stats', ['Time on and estimated energy per light, last 30 days', 'counted every minute on the server, even with the app closed'], 'server'],
+    ['c-scenes', 'scenes', 'Scenes', ['Saved looks for the lights, one tap each'], 'phone'],
+    ['c-sky', 'sky', 'Planes · Launch · ISS', ['Planes overhead, the next SpaceX launch countdown, ISS passes over home', 'free sources, fetched and cached by the server (sky.js)'], 'out'],
+    ['c-wx', 'wx', 'Pilot weather', ['Flight category, wind, visibility, ceiling for 5 airports; runways, TAF', 'NOAA METAR/TAF · aviation units · Pacific time with Zulu'], 'out'],
+    ['c-sb', 'sb', 'Shift Board bar and Requests', ['Opens Shift Board with the same sign-in, for this visit only', 'Requests: what the shift lead sent with Ask · mark done or delete'], 'phone'],
+  ];
+  const cy0 = 104, ch = 66, gap = 20;
+  C.forEach(([id, from, title, lines, kind], i) => {
+    const h = lines.length === 1 ? 52 : ch;
+    d.box(id, 420, cy0 + i * (ch + gap) + (lines.length === 1 ? 7 : 0), 600, h, kind, title, lines);
+    // a numbered dot on the phone and the same number by its note (no lines to cross)
+    const f = d.B[from], c = K[kind][0], n = String(i + 1);
+    const mx = from === 'rail' ? f.x - 14 : f.x + f.w - 13, my = from === 'rail' ? f.y + f.h / 2 : f.y + 13;
+    d.mk('circle', { cx: mx, cy: my, r: 10, fill: c, stroke: '#fff', 'stroke-width': 1.5 });
+    d.T(mx, my + 4, n, { size: 11, weight: 800, fill: '#fff', anchor: 'middle' });
+    const ny = d.B[id].y + d.B[id].h / 2;
+    d.mk('circle', { cx: 396, cy: ny, r: 12, fill: c });
+    d.T(396, ny + 4.5, n, { size: 12.5, weight: 800, fill: '#fff', anchor: 'middle' });
+  });
+})();
+
+/* ---------- page 3: Shift Board ---------- */
+(() => {
+  const d = kit('p3');
+  d.zone(24, 100, 470, 600, 'phone', 'Pages · the same for both codes');
+  d.box('home', 40, 132, 438, 58, 'phone', 'Home: one screen', ['Tomorrow · Board · Team · After shift · right now · Test shift · Settings · Study'], { tTop: 21 });
+  const P = [
+    ['tom', 'Tomorrow', ['Who works and when they come in', 'Copy a past day', '**Leads: Ben 6–2, Ava 2–6:30']],
+    ['board', 'Board', ['Each rotation: spots and lunches', 'Out or late · Spot closed or rush', 'Pictures → Send to the crew']],
+    ['team', 'Team', ['Each person, a level per spot:', 'No · OK · Good · Best', '"Pick levels" for new people']],
+    ['after', 'After shift', ['How each spot went (never people)', 'nudges scores up or down', 'a little for next time']],
+    ['set', 'Settings', ['Shift hours, rotation length', 'Safe or Training mode', 'favorite times']],
+    ['study', 'Study', ['Brewista 101 and Scoops test', 'exam saved after every tap', 'plus Luis\'s study links']],
+    ['ask', 'Ask Luis', ['A fix request or question,', 'with the page it came from', '→ his Requests list on HOME']],
+    ['test', 'Test shift', ['Made-up crew, never saved', 'try anything safely', '']],
+  ];
+  P.forEach(([id, t, l], i) => d.box(id, 40 + (i % 2) * 222, 212 + Math.floor(i / 2) * 104, 216, 92, id === 'tom' ? 'new' : 'phone', t, l.filter(Boolean), { badge: id === 'tom' ? 'NEW LINE' : null }));
+  d.line([[259, 190], [259, 616]], { kind: 'phone', end: false, w: 1.2 });
+  d.box('dev', 40, 628, 438, 58, 'gate', 'Developer (Luis only)', ['Test day · Who leads · spots · lunch rules · weights · history and undo'], { tTop: 21 });
+  // right: the document
+  d.zone(512, 100, 520, 300, 'data', 'One document: shift.json');
+  const parts = [['people', 'people', 'Each person: name, level per spot, score changes, usual times', 'data'], ['settings', 'settings', 'Shift hours, rotation, modes, favorite and recent times', 'data'],
+    ['config', 'config (rules)', 'Spots, spot types, lunch rules, weights, study links, who leads', 'new'], ['plans', 'plans, one per day', 'Who works, their times, lunches, rotations, spot changes for the day', 'data']];
+  parts.forEach(([id, t, l, k], i) => d.box(id, 528, 130 + i * 64, 488, 54, k, t, [l], { tTop: 20, gap: 16, badge: k === 'new' ? 'NEW: WHO LEADS' : null }));
+  d.T(528, 392, 'Only Luis\'s Developer page can change the rules; her saves keep the server\'s copy of them.', { size: 10.5, fill: '#92400e', weight: 600 });
+  // right: syncing
+  d.zone(512, 414, 520, 286, 'server', 'Saving and syncing');
+  d.box('copy', 528, 466, 150, 88, 'phone', 'Phone copy', ['shown at once,', 'even offline;', 'unsent changes wait'], { tTop: 20 });
+  d.box('merge', 697, 466, 150, 88, 'gate', 'Merge', ['part by part: people,', 'settings, each day;', 'server wins a tie'], { tTop: 20 });
+  d.box('srv', 866, 466, 150, 88, 'server', 'Server copy', ['version number', 'goes up each save'], { tTop: 20 });
+  d.line([[603, 466], [603, 452], [941, 452], [941, 466]], { kind: 'server', label: 'save, with the version it started from', lx: 772, ly: 456, lsize: 9.5 });
+  d.line([[866, 524], [847, 524]], { kind: 'gate' });
+  d.line([[697, 524], [678, 524]], { kind: 'gate' });
+  d.T(772, 570, 'someone saved first → 409 → merge, then save again', { size: 10, fill: '#334155', weight: 650, anchor: 'middle' });
+  d.box('safe', 528, 582, 488, 104, 'data', 'Safety nets', ['Undo copy before every Developer save (last 15)', 'Last 10 saves, plus the start of each day for 14 days', 'A broken or missing file is replaced by the newest good copy', 'If the server lost everything, the first phone puts its copy back'], { tTop: 20 });
+})();
+
+/* ---------- page 4: engine ---------- */
+(() => {
+  const d = kit('p4');
+  const S = [
+    ['s1', 'Who works, and when', ['Tomorrow page: tap names, set times', "Time: that day's, else their usual,", 'else Everyone, else the shift hours', 'Planned in half hours · max 8 hours']],
+    ['s2', 'Rotations', ['Blocks of 2 hours (or 3) from the', 'first person in to the last one out', 'After a change, rotation times stay', 'where they were']],
+    ['s3', 'Lunches', ['Only for shifts over 5 hours', '2 to 4½ hours after coming in', 'Never from a key spot (shots, milk,', '3rd, Blender) · one per team at a time']],
+    ['s4', 'Fill each rotation', ['Level → score: No 0 · OK 45 · Good 70', '· Best 90, nudged after each shift', 'Key spots to strong people first;', 'no same spot twice; the lead last']],
+    ['s5', 'Half-hour check', ['Who arrives, leaves, goes to lunch', 'An empty key spot pulls someone up', 'The lead hands a spot on fast', 'Nobody on a spot marked No']],
+    ['s6', 'Check and share', ['Coverage: the spots this crew size', 'should fill, and any gaps', 'Board page, day plans, pictures', 'Send to the crew: one share sheet']],
+  ];
+  const bx = (i) => 40 + (i % 3) * 336, by = (i) => 112 + Math.floor(i / 3) * 170;
+  S.forEach(([id, t, l], i) => {
+    d.box(id, bx(i), by(i), 306, 134, i === 4 ? 'server' : 'server', '', [], {});
+    d.mk('circle', { cx: bx(i) + 32, cy: by(i) + 32, r: 16, fill: K.server[0] });
+    d.T(bx(i) + 32, by(i) + 37, String(i + 1), { size: 14, weight: 800, fill: '#fff', anchor: 'middle' });
+    d.T(bx(i) + 58, by(i) + 37, t, { size: 14, weight: 750, fill: '#111827' });
+    l.forEach((s, j) => d.T(bx(i) + 20, by(i) + 66 + j * 16, s, { size: 11.3, fill: '#4b5563' }));
+  });
+  d.arrow('s1', 'r', 's2', 'l', { kind: 'server' }); d.arrow('s2', 'r', 's3', 'l', { kind: 'server' });
+  d.arrow('s3', 'b', 's4', 't', { kind: 'server', my: 264 });
+  d.arrow('s4', 'r', 's5', 'l', { kind: 'server' }); d.arrow('s5', 'r', 's6', 'l', { kind: 'server' });
+  // inputs on the side
+  d.T(40, 448, 'What the board reads', { size: 10.5, weight: 800, fill: '#6b7280', ls: '0.1em' });
+  const ins = [['Team levels and scores', 'data'], ['Settings and rules', 'data'], ['Spot changes for the day', 'data'], ['Who leads (new)', 'new']];
+  ins.forEach(([s, k], i) => d.pill(40 + i * 252, 458, 236, 28, k, s, { size: 11 }));
+  // changes
+  d.zone(24, 508, 1008, 270, 'gate', 'When something changes after the board is made');
+  const C = [
+    ['ch', 'gate', 'A change', ['Someone out or late', 'A spot closed, or a rush', 'Her own pick on a spot', 'A level set to No']],
+    ['keep', 'server', 'Keep what works', ['Rotations already over: untouched', 'Lunches that still fit: kept', 'Staying put scores high', 'Key spots refilled first']],
+    ['card', 'phone', 'Change card', ['Who moved, each spot and lunch', 'Undo · Show all · OK', 'Send the new pictures', '']],
+  ];
+  C.forEach(([id, k, t, l], i) => d.box(id, 48 + i * 330, 548, 290, 110, k, t, l.filter(Boolean)));
+  d.arrow('ch', 'r', 'keep', 'l', { kind: 'gate' }); d.arrow('keep', 'r', 'card', 'l', { kind: 'gate' });
+  d.box('stat', 48, 676, 950, 86, 'ship', 'Measured on test crews', ['About 4 in 100 of everyone else\'s half hours move after a change, versus about half for a brand-new board, and no other lunch moves.', 'A pick that would leave a key spot empty opens a sheet that explains why and offers the other moves that fix it.'], { tTop: 22 });
+})();
+
+/* ---------- page 5: who leads ---------- */
+(() => {
+  const d = kit('p5');
+  d.zone(24, 100, 500, 420, 'new', 'Every half hour, the board asks');
+  d.pill(128, 124, 280, 34, 'new', 'A half hour of the day', { solid: true, size: 12 });
+  d.diamond('q1', 268, 222, 260, 78, 'gate', ['Is the stand manager', 'in right now?']);
+  d.diamond('q2', 268, 352, 260, 78, 'gate', ['Is the shift lead', 'in right now?']);
+  d.line([[268, 158], [268, 183]], { kind: 'gate' });
+  d.box('y1', 432, 192, 80, 60, 'server', 'He leads', [], { tTop: 35, center: true, tsize: 12 });
+  d.box('y2', 432, 322, 80, 60, 'new', 'She leads', [], { tTop: 35, center: true, tsize: 12 });
+  d.line([[398, 222], [432, 222]], { kind: 'server', label: 'yes', lx: 413, ly: 214, lsize: 9.5 });
+  d.line([[398, 352], [432, 352]], { kind: 'new', label: 'yes', lx: 413, ly: 344, lsize: 9.5 });
+  d.line([[268, 261], [268, 313]], { kind: 'gate', label: 'no', lx: 282, ly: 292, anchor: 'start' });
+  d.box('none', 154, 420, 228, 52, 'grey', 'Nobody leads then', ['the board fills spots as usual'], { tTop: 20, gap: 16 });
+  d.line([[268, 391], [268, 420]], { kind: 'grey', label: 'no', lx: 282, ly: 410, anchor: 'start' });
+  d.T(40, 498, 'The lead runs the floor: a spot only when nobody else can take it, and never a 2nd or 3rd seat.', { size: 10.5, fill: '#9d174d', weight: 650 });
+  d.T(40, 512, 'A test day with two shift leads: the one who came in first leads until they leave.', { size: 10.5, fill: '#6b7280', weight: 550 });
+  // example day
+  d.zone(544, 100, 488, 420, 'phone', 'An example day');
+  const x0 = 640, x1 = 1012, h0 = 5, h1 = 23, px = (h) => x0 + (h - h0) * (x1 - x0) / (h1 - h0);
+  for (let h = 5; h <= 23; h += 3) { d.mk('line', { x1: px(h), y1: 134, x2: px(h), y2: 408, stroke: '#dbe3f3', 'stroke-width': 1 }); d.T(px(h), 132, ((h + 11) % 12 + 1) + (h < 12 ? ' AM' : ' PM'), { size: 9.5, fill: '#6b7280', anchor: 'middle', weight: 650 }); }
+  const bar = (row, a, b, kind, label, o = {}) => { const y = 150 + row * 30; d.mk('rect', { x: px(a), y, width: px(b) - px(a), height: 20, rx: 6, fill: o.fill || K[kind][1], stroke: K[kind][0], 'stroke-width': 1.3 }); if (label) d.T(px(a) + 7, y + 14, label, { size: 10, weight: 700, fill: K[kind][0] }); };
+  const who = [['Ben', 'stand manager'], ['Ava', 'shift lead'], ['Cam', ''], ['Dani', ''], ['Eli', ''], ['Finn', ''], ['Gia', '']];
+  who.forEach(([n, r], i) => { d.T(560, 164 + i * 30, n, { size: 11, weight: 700, fill: '#111827' }); if (r) d.T(588, 164 + i * 30, r, { size: 8.5, weight: 600, fill: '#6b7280' }); });
+  bar(0, 6, 14, 'server', '6 AM – 2 PM'); bar(1, 12, 18.5, 'new', '12 – 6:30 PM'); bar(2, 5, 12, 'grey', ''); bar(3, 6, 14, 'grey', ''); bar(4, 9, 17, 'grey', ''); bar(5, 14.5, 22.5, 'grey', ''); bar(6, 16, 22.5, 'grey', '');
+  d.mk('line', { x1: 560, y1: 366, x2: 1012, y2: 366, stroke: '#cbd5e1', 'stroke-width': 1 });
+  d.T(560, 392, 'Who leads', { size: 11, weight: 800, fill: '#111827' });
+  const lb = (a, b, kind, label) => { d.mk('rect', { x: px(a), y: 378, width: px(b) - px(a), height: 22, rx: 6, fill: K[kind][0] }); d.T((px(a) + px(b)) / 2, 393, label, { size: 10, weight: 800, fill: '#fff', anchor: 'middle' }); };
+  lb(6, 14, 'server', 'Ben'); lb(14, 18.5, 'new', 'Ava');
+  d.T(px(5.2), 393, '—', { size: 11, fill: '#9ca3af' }); d.T(px(20.5), 393, 'no lead', { size: 9.5, fill: '#9ca3af', anchor: 'middle', weight: 600 });
+  d.mk('rect', { x: 560, y: 428, width: 452, height: 36, rx: 10, fill: '#fff', stroke: '#2563eb', 'stroke-width': 1.3 });
+  d.T(574, 450, 'The Tomorrow page says:', { size: 10.5, fill: '#6b7280', weight: 600 });
+  d.T(718, 451, 'Leads: Ben 6–2, Ava 2–6:30', { size: 12.5, fill: '#111827', weight: 750 });
+  d.T(560, 486, 'While Ben is in, Ava works a spot like anyone else. On a day', { size: 10.5, fill: '#374151', weight: 550 });
+  d.T(560, 501, 'without Ben, the line would read "Leads: Ava" and she leads all day.', { size: 10.5, fill: '#374151', weight: 550 });
+  // data path
+  d.zone(24, 536, 1008, 120, 'data', 'Where it comes from and where it goes');
+  d.box('pick', 40, 568, 200, 72, 'gate', 'Developer › Who leads', ['Luis picks the two', 'people once, then Save'], { tTop: 20 });
+  d.box('cfg', 262, 568, 200, 72, 'new', 'config.roles', ['{ manager, lead }', 'person ids, never names'], { tTop: 20 });
+  d.box('eng', 484, 568, 200, 72, 'server', 'roleOf + leadAt', ['asked every half hour', 'on the phone'], { tTop: 20 });
+  d.box('outp', 706, 568, 310, 72, 'phone', 'Used everywhere', ['Board, pictures, day plans ("runs the floor")', 'Coverage counts · Tomorrow line · connector'], { tTop: 20 });
+  d.arrow('pick', 'r', 'cfg', 'l', { kind: 'gate' }); d.arrow('cfg', 'r', 'eng', 'l', { kind: 'new' }); d.arrow('eng', 'r', 'outp', 'l', { kind: 'server' });
+  // hours
+  d.zone(24, 670, 1008, 118, 'ship', 'The 8-hour day');
+  d.T(40, 712, 'Nobody works more than 8 hours a day.', { size: 13, weight: 800, fill: '#111827' });
+  d.T(40, 732, 'The time picker, "Everyone" and the test day stop at 8 h;', { size: 10.5, fill: '#4b5563' });
+  d.T(40, 747, 'an older time over 8 h counts as 8 h. The shift lead gets the', { size: 10.5, fill: '#4b5563' });
+  d.T(40, 762, 'most hours (30 to 35 a week); everyone else works less.', { size: 10.5, fill: '#4b5563' });
+  const q0 = 470, q1 = 1012, qx = (h) => q0 + (h - 5) * (q1 - q0) / 18;
+  d.T(q0, 700, "The shift lead's usual shifts (one tap in her time picker)", { size: 10.5, weight: 700, fill: '#be185d' });
+  [[5, 12, '5 AM – 12 PM'], [12, 18.5, '12 – 6:30 PM'], [15, 22.5, '3 – 10:30 PM'], [16, 22.5, '4 – 10:30 PM']].forEach(([a, b, s], i) => {
+    const y = 708 + i * 19; d.mk('rect', { x: qx(a), y, width: qx(b) - qx(a), height: 15, rx: 5, fill: K.new[1], stroke: K.new[0] }); d.T(qx(a) + 6, y + 11.5, s, { size: 9.5, weight: 700, fill: K.new[0] });
+  });
+})();
+
+/* ---------- page 6 has HTML cards; a light frame only ---------- */
+(() => { kit('p6'); })();
+</script>
+</body>
+</html>

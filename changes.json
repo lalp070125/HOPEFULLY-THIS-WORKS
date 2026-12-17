@@ -1,4 +1,5 @@
 [
+  { "v": 140, "title": "Map of the whole app", "text": "A 7-page illustrated PDF (docs/architecture.pdf) now shows every part of the app, how HOME and Shift Board talk to the server, how a board is made, how Shift Board works out who leads, and who can open what." },
   { "v": 139, "title": "Shift Board knows who leads", "text": "Pick the stand manager and the shift lead once on the Developer page: Shift Board then works out who leads each day from who is working (she leads whenever the stand manager is not in), the Tomorrow page says who leads, and nobody can be set to more than 8 hours a day." },
   { "v": 138, "title": "Shift lead hours", "text": "On Shift Board a shift lead now works up to 8 hours, their time picker offers 5 AM to 12 PM, 12 to 6:30 PM and 3 or 4 PM to 10:30 PM, and when two shift leads are in at once the one who came in first leads until they leave." },
   { "v": 137, "title": "Exam keeps its answers", "text": "The Shift Board practice exam now saves each answer on the phone, asks \"Submit with 48 unanswered?\" before an early submit, and can be continued after closing the app or after submitting too early." },

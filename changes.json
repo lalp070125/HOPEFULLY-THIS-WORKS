@@ -1,4 +1,5 @@
 [
+  { "v": 143, "title": "One clean grid", "text": "HOME and Shift Board now line up on one 375 grid: every card, title, label and button sits 16 points from the screen edges on any iPhone, and Shift Board's home cards no longer run past the right edge on smaller phones." },
   { "v": 142, "title": "Fewer launch checks", "text": "The server now checks SpaceX launches once an hour instead of every 20 minutes (still every 20 minutes in the 2 hours before a launch), and HOME shows the same launches in Safari and on the Home Screen." },
   { "v": 141, "title": "Map says drink runner", "text": "The app map PDF now spells out DR as drink runner, next to the rule that lunch never starts from it." },
   { "v": 140, "title": "Map of the whole app", "text": "A 7-page illustrated PDF (docs/architecture.pdf) now shows every part of the app, how HOME and Shift Board talk to the server, how a board is made, how Shift Board works out who leads, and who can open what." },

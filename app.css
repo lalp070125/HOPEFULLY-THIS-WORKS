@@ -1,6 +1,7 @@
 /* Layout idea: soft pastel cards, one vertical pill gauge per card, floating glass tab bar. */
 :root {
   color-scheme: light dark;
+  --gm: 16px; /* the 375 grid (Luis asked): 16 px side margins on every iPhone width, so 343 px of content at 375 */
   --page: #fafafa;
   --text: #151515;
   --muted: #6b6b6b;
@@ -146,7 +147,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .msg .btn { margin-top: 16px; width: 100%; flex: none; }
 
 /* ---- Widget tiles (Home quick access + Stats): dark rounded tiles, big title, small switch, lamp art ---- */
-.tiles { padding-inline: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tiles { padding-inline: var(--gm); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .tile { position: relative; height: 176px; border-radius: 34px; padding: 18px; background: #1b1b1d; color: #f5f5f7; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tile.sm { height: 132px; cursor: default; }
 .tile.wide { grid-column: 1 / -1; height: auto; min-height: 0; }
@@ -191,7 +192,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; s
 .tile-note { cursor: default; font-size: 16px; line-height: 1.35; color: #b5b5ba; }
 
 /* ---- Server panel on Stats (always dark, monospace numbers) ---- */
-.srv-wrap { margin-top: 12px; padding-inline: 22px; display: flex; flex-direction: column; gap: 12px; }
+.srv-wrap { margin-top: 12px; padding-inline: var(--gm); display: flex; flex-direction: column; gap: 12px; }
 .srv { background: #151515; color: #f5f5f7; border-radius: 34px; padding: 24px 20px 14px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .srv-h { font-family: var(--font); font-size: 22px; letter-spacing: -0.2px; }
 .srv-big { margin-top: 14px; display: flex; align-items: baseline; gap: 10px; font-family: var(--font); font-size: 62px; letter-spacing: -2px; line-height: 1; }
@@ -225,10 +226,10 @@ html.lights-active, html.lights-active body { background: #000; }
   background-color: #000; background-repeat: no-repeat;
   background-image: radial-gradient(75% 240px at 50% 520px, var(--gc), transparent),
     linear-gradient(180deg, #fff 0, #fff 150px, color-mix(in srgb, var(--gc) 38%, #fff) 340px, var(--gc) 520px, color-mix(in srgb, var(--gc) 32%, #000) 700px, #000 900px); }
-.lv .msg { margin: 20px 16px 0; background: rgba(0,0,0,0.05); color: #0a0a0a; }
+.lv .msg { margin: 20px var(--gm) 0; background: rgba(0,0,0,0.05); color: #0a0a0a; }
 .lv .msg .btn.solid { background: #0a0a0a; color: #fff; }
 
-.lv-top { display: flex; align-items: center; gap: 10px; padding: 8px 16px 0; }
+.lv-top { display: flex; align-items: center; gap: 10px; padding: 8px var(--gm) 0; }
 .lv-circle { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,0.05); color: #0a0a0a; }
 .lv-circle svg { width: 21px; height: 21px; stroke-width: 1.8; }
 .lv-pills { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -253,7 +254,7 @@ html.lights-active, html.lights-active body { background: #000; }
 .lv-big.long { font-size: clamp(64px, 20vw, 110px); letter-spacing: -0.05em; }
 .lv-sub { margin: 8px 18px 20px; text-align: center; font-size: 15px; color: rgba(0,0,0,0.62); }
 
-.lv-temps { padding: 2px 16px 0; }
+.lv-temps { padding: 2px var(--gm) 0; }
 input[type=range].lv-kr { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 32px; margin: 0; background: transparent; }
 input[type=range].lv-kr::-webkit-slider-runnable-track { height: 12px; border-radius: 999px; background: var(--ktrk); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08); }
 input[type=range].lv-kr::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 28px; height: 28px; margin-top: -8px; border-radius: 50%; background: var(--kc, #fff); border: 4px solid #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2), 0 4px 12px rgba(0,0,0,0.2); }
@@ -264,10 +265,10 @@ input[type=range].lv-kr::-moz-range-thumb { box-sizing: border-box; width: 28px;
 .lv-kt button { position: absolute; top: -2px; left: calc(14px + (100% - 28px) * var(--x)); transform: translateX(-50%); padding: 4px 5px; font-size: 11px; font-weight: 600; color: rgba(0,0,0,0.5); border-radius: 8px; transition: color 200ms; }
 .lv-kt button[aria-pressed="true"] { color: #000; }
 
-.lv-quick { margin: 22px 16px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lv-quick { margin: 22px var(--gm) 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .lv-chip { min-height: 64px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(24,22,10,0.6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #fff; font-size: 16px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .lv-chip svg { width: 20px; height: 20px; stroke-width: 1.8; }
-.lv-ctl { display: grid; gap: 10px; padding: 0 16px; }
+.lv-ctl { display: grid; gap: 10px; padding: 0 var(--gm); }
 .lv-card { border-radius: 40px; border: 1px solid rgba(255,255,255,0.1); color: #fff; box-shadow: 0 12px 30px rgba(0,0,0,0.28);
   background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02)), rgba(18,17,10,0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .lv-rowc { width: 100%; min-height: 78px; padding: 10px 18px 10px 10px; display: flex; align-items: center; gap: 14px; text-align: left; transition: transform 200ms; }
@@ -328,7 +329,7 @@ input[type=range].lv-range::-moz-range-thumb { box-sizing: border-box; width: 24
 /* ---- Main page (HOME): purple-black, a greeting, and a 2x2 grid of glassy cards ---- */
 html:has(#view-main.active), html:has(#view-main.active) body { background: #0b0816; }
 html:not(.lights-only) #lvHomeBtn { display: none; }
-.mn { position: relative; min-height: 100vh; padding: 6px 16px 40px; color: #f5f3ff; }
+.mn { position: relative; min-height: 100vh; padding: 6px var(--gm) 40px; color: #f5f3ff; }
 .mn-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background: radial-gradient(120% 55% at 50% -8%, rgba(139,92,246,0.5), transparent 62%),
     radial-gradient(80% 45% at 100% 100%, rgba(168,85,247,0.24), transparent 70%),
@@ -337,7 +338,7 @@ html:not(.lights-only) #lvHomeBtn { display: none; }
 .mn-app { margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: 0.26em; color: #b9a8ff; }
 .mn-hi { margin: 34px 8px 0; text-align: center; font-size: 36px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
 .mn-date { margin: 10px 0 32px; text-align: center; font-size: 15px; color: rgba(221,214,254,0.62); }
-.mn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .mn-card { position: relative; min-height: 200px; padding: 14px; border-radius: 30px; text-align: left; color: #fff; display: flex; flex-direction: column;
   background: linear-gradient(160deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03) 62%), rgba(30,22,52,0.42);
   border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 14px 34px rgba(0,0,0,0.35);
@@ -370,9 +371,9 @@ html:not(.lights-only) #lvHomeBtn { display: none; }
 /* ---- Automations: same purple page, routine cards in a 2x2 grid, then what runs next and the daily schedule ---- */
 html:has(#view-auto.active), html:has(#view-auto.active) body { background: #0b0816; }
 .au-top { display: flex; align-items: center; padding-top: 4px; }
-.au-title { margin: 18px 4px 0; font-size: 34px; font-weight: 700; letter-spacing: -0.025em; }
-.au-sub { margin: 6px 4px 0; font-size: 15px; color: rgba(221,214,254,0.62); }
-.au-lbl { margin: 26px 6px 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(221,214,254,0.55); }
+.au-title { margin: 18px 0 0; font-size: 34px; font-weight: 700; letter-spacing: -0.025em; }
+.au-sub { margin: 6px 0 0; font-size: 15px; color: rgba(221,214,254,0.62); }
+.au-lbl { margin: 26px 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(221,214,254,0.55); }
 .au-card .mn-ct small { min-height: 2.6em; }
 .au-card .lv-switch { margin-top: 7px; }
 .au-card.off .au-time { opacity: 0.55; }
@@ -401,11 +402,11 @@ html:has(#view-auto.active), html:has(#view-auto.active) body { background: #0b0
 
 /* ---- Lights > Stats: dark page, grouped cards, bar charts in the light's own colour ---- */
 .ls { min-height: 100vh; padding-bottom: 40px; color: #f5f5f7; }
-.ls-top { display: flex; align-items: center; gap: 12px; padding: 8px 16px 4px; }
+.ls-top { display: flex; align-items: center; gap: 12px; padding: 8px var(--gm) 4px; }
 .ls-back { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); color: #f5f5f7; }
 .ls-back svg { width: 22px; height: 22px; stroke-width: 2.2; }
 .ls-title { margin: 0; min-width: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ls-card { margin: 12px 16px 0; padding: 18px 18px 16px; border-radius: 26px; background: #1c1c1e; }
+.ls-card { margin: 12px var(--gm) 0; padding: 18px 18px 16px; border-radius: 26px; background: #1c1c1e; }
 .ls-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ls-h b { font-size: 17px; font-weight: 600; }
 .ls-h span { font-size: 13px; color: rgba(235,235,245,0.6); }
@@ -447,7 +448,7 @@ html:has(#view-auto.active), html:has(#view-auto.active) body { background: #0b0
 .ls-r .ok { color: #30d158; }
 .ls-r .bad { color: #ff453a; }
 .ls-foot { margin: 12px 0 0; font-size: 12px; line-height: 1.35; color: rgba(235,235,245,0.5); }
-.ls-note { margin: 18px 20px; color: rgba(235,235,245,0.6); }
+.ls-note { margin: 18px var(--gm); color: rgba(235,235,245,0.6); }
 @media (prefers-reduced-motion: reduce) { .lv, .lv * { transition: none !important; } }
 
 /* Tab bar */
@@ -479,7 +480,7 @@ html:has(#view-auto.active), html:has(#view-auto.active) body { background: #0b0
   position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; margin-inline: auto; max-width: 520px;
   max-height: 92%; overflow-y: auto;
   background: var(--page); border-radius: 40px 40px 0 0;
-  padding: 12px 22px calc(env(safe-area-inset-bottom, 0px) + 22px);
+  padding: 12px var(--gm) calc(env(safe-area-inset-bottom, 0px) + 22px);
   transform: translateY(105%); visibility: hidden;
   transition: transform 300ms cubic-bezier(.2,.8,.2,1), visibility 0s 300ms;
 }
@@ -737,7 +738,7 @@ html.set-open #settingsSheet { bottom: calc(var(--bar-b) + 70px + 12px); max-hei
 
 /* Projects tab: agents */
 .pj-sub { padding: 0 22px; margin-top: 4px; font-size: 15px; color: var(--muted); }
-.ag-body { padding: 16px 22px 24px; }
+.ag-body { padding: 16px var(--gm) 24px; }
 .ag-h { margin: 6px 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .ag-card { width: 100%; text-align: left; display: block; padding: 14px 16px; margin-bottom: 8px; border-radius: 24px; background: #1b1b1d; color: #f5f5f7; -webkit-tap-highlight-color: transparent; }
 .ag-top { display: flex; align-items: center; gap: 10px; }
@@ -849,7 +850,7 @@ html:has(#view-wx.active), html:has(#view-wx.active) body { background: #0b0816;
 .wxp-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.4; color: rgba(221,214,254,0.55); }
 .wxp-sun .wxc-grid { margin-top: 0; }
 .wxp-raw { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.55; color: #ece8ff; white-space: pre-wrap; overflow-wrap: anywhere; }
-.wxp-foot { margin: 18px 6px 0; font-size: 12px; line-height: 1.4; color: rgba(221,214,254,0.5); }
+.wxp-foot { margin: 18px 0 0; font-size: 12px; line-height: 1.4; color: rgba(221,214,254,0.5); }
 
 /* ---- Sky: the live strip on the main page, and the Planes, Launch and Space Station pages ---- */
 .mn-sky { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

@@ -1,6 +1,7 @@
 /* Shift Board: the HOME look (purple-black page, glass cards, one-screen home, iOS-style page pushes) */
 :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --gm: 16px; /* the 375 grid (Luis asked): 16 px side margins on every iPhone width, so 343 px of content at 375 */
+  --gg: 16px; /* and 16 px between cards: 4 columns of about 74 px at 375; a half-width card is 2 columns, a full one 4 */
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
   --ink: #f5f3ff; --mute: rgba(221,214,254,0.64); --faint: rgba(221,214,254,0.5); --line: rgba(255,255,255,0.09); --lav: #cbbcff;
   --glass: linear-gradient(160deg, rgba(255,255,255,0.13), rgba(255,255,255,0.03) 62%), rgba(30,22,52,0.42);
@@ -34,11 +35,12 @@ select option { color: #000; }
 .note { color: var(--mute); font-size: 14px; margin: 8px 0; line-height: 1.4; }
 .note b { color: #fff; }
 .err { color: var(--warn); font-size: 15px; min-height: 1.4em; }
-.primary { display: block; width: 100%; padding: 16px; margin-top: 14px; border-radius: 18px; background: #f5f3ff; color: #140f24; font-weight: 700; font-size: 17px; }
+.primary { display: block; width: 100%; padding: 16px; margin-top: var(--gg); border-radius: 18px; background: #f5f3ff; color: #140f24; font-weight: 700; font-size: 17px; }
 .row { display: flex; gap: 8px; } .row > input { flex: 1; }
 .row > button { background: #f5f3ff; color: #140f24; font-weight: 700; }
 .au-box, .card { display: block; width: 100%; padding: 14px 16px; border-radius: 26px; color: #fff; text-align: left; margin-top: 10px;
   background: var(--glass); border: 1px solid rgba(255,255,255,0.12); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.au-box + .au-box, .card + .card, .au-box + .card, .card + .au-box { margin-top: var(--gg); } /* 16 px between stacked cards; 10 under a section label */
 details.card summary { cursor: pointer; font-weight: 700; list-style: none; position: relative; padding-right: 26px; }
 details.card summary::-webkit-details-marker { display: none; }
 details.card > summary::after { content: ''; position: absolute; right: 4px; top: 6px; width: 8px; height: 8px; border-right: 2px solid var(--mute); border-bottom: 2px solid var(--mute); transform: rotate(45deg); transition: transform 200ms; }
@@ -60,7 +62,7 @@ html.testing .view { padding-bottom: calc(var(--sab) + 86px); }
 .mn-app { margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 600; letter-spacing: 0.26em; color: #b9a8ff; }
 .mn-hi { margin: 34px 8px 0; text-align: center; font-size: 36px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
 .mn-date { margin: 10px 0 32px; text-align: center; font-size: 15px; color: var(--mute); }
-.mn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } /* equal columns: a long pill can't push the right one past the margin */
+.mn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gg); } /* equal columns: a long pill can't push the right one past the margin */
 html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #v-home.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--sab) + 14px); }
 #v-home .mn-app { margin: 0; }
@@ -87,7 +89,7 @@ html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow
 .mn-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mn-pill.hot { background: rgba(255,90,31,0.9); box-shadow: 0 0 20px rgba(255,90,31,0.45); }
 .mn-pill.hot svg { color: #fff; }
-@media (max-width: 399px) { #v-home .mn-pill { padding: 0 9px; gap: 5px; } #v-home .mn-pill svg { width: 14px; height: 14px; } } /* 375 grid: equal columns are 166 to 174 px wide here, so "A few quick taps" still fits */
+@media (max-width: 399px) { #v-home .mn-grid > .mn-card:not(.mn-wide) { padding-left: 10px; padding-right: 10px; } #v-home .mn-pill { padding: 0 8px; gap: 4px; } #v-home .mn-pill svg { width: 14px; height: 14px; } } /* 375 grid: two columns are 163.5 to 171 px wide here, so "A few quick taps" still fits */
 .mn-wide { grid-column: 1 / -1; }
 .wxc-top { display: flex; align-items: center; gap: 12px; }
 .wxc-top .mn-ct { flex: 1; min-width: 0; margin: 0; padding: 0; }
@@ -97,7 +99,7 @@ html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow
 .wxc-s small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: rgba(221,214,254,0.6); }
 .wxc-s b { display: block; margin-top: 3px; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .now-badge { flex: none; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; letter-spacing: 0.05em; color: #fff; background: #30d158; box-shadow: 0 0 18px rgba(48,209,88,0.7); }
-.mn-sky { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mn-sky { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gg); }
 .sk-tile { min-width: 0; padding: 10px 12px 11px; border-radius: 22px; text-align: left; color: #fff; display: flex; flex-direction: column; gap: 3px;
   background: var(--glass); border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 10px 26px rgba(0,0,0,0.3);
   -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); transition: transform 150ms; }
@@ -124,7 +126,6 @@ html:has(#v-home.active), html:has(#v-home.active) body { height: 100%; overflow
 @media (max-height: 820px) {
   #v-home .mn-date { display: none; }
   #v-home .mn-hi { margin-top: 4px; margin-bottom: 14px; }
-  #v-home .mn-grid { gap: 10px; }
   #v-home .mn-pill { margin-top: 8px; }
 }
 @media (max-height: 760px) {
@@ -165,7 +166,7 @@ html.offline .home-top .mn-app { display: none; }
 .au-lbl i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #f5f3ff; color: #140f24; font-size: 12px; font-weight: 800; letter-spacing: 0; }
 
 /* day picker */
-.days { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
+.days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gg); margin-top: 18px; }
 .days button { padding: 12px; font-weight: 700; border-radius: 18px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); }
 .days button small { display: block; font-weight: 500; font-size: 12px; color: var(--mute); }
 .days button[aria-pressed="true"] { background: #f5f3ff; color: #140f24; }
@@ -225,7 +226,7 @@ html.offline .home-top .mn-app { display: none; }
 #fxBody .primary { margin-top: 18px; }
 .sc-list .line span { font-size: 15px; }
 .alert { background: var(--warnbg); color: var(--warn); border-radius: 16px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
-.cov { margin-top: 14px; border-radius: 16px; font-size: 15px; } /* the coverage check (gaps in shift.js) */
+.cov { margin-top: var(--gg); border-radius: 16px; font-size: 15px; } /* the coverage check (gaps in shift.js) */
 .cov.ok { display: flex; align-items: center; gap: 8px; padding: 11px 14px; background: rgba(48,209,88,0.14); color: #86e3a6; font-weight: 600; }
 .cov.ok svg { flex: none; width: 18px; height: 18px; stroke-width: 2.4; }
 .cov.bad { padding: 12px 14px 10px; background: var(--warnbg); color: var(--warn); }
@@ -260,7 +261,7 @@ html.offline .home-top .mn-app { display: none; }
 .line:last-child { border-bottom: 0; }
 .line small { color: var(--mute); }
 .line select { padding: 6px 8px; font-size: 16px; border-radius: 12px; }
-.minis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gg); margin-top: var(--gg); }
 .minis button { font-size: 14px; font-weight: 600; padding: 12px; border-radius: 16px; }
 .empty { text-align: center; padding: 26px 18px; }
 .empty b { display: block; font-size: 18px; }
@@ -322,7 +323,7 @@ html.offline .home-top .mn-app { display: none; }
 #v-home .mn-ct small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a second line would push the home page past the screen */
 html.testing:has(#v-home.active) .banner { display: none; }
 /* Study page (renderStudy) and its Developer section (devStudy) */
-.study-card { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px; border-radius: 22px; color: #fff; text-decoration: none;
+.study-card { display: flex; align-items: center; gap: 12px; margin-top: var(--gg); padding: 14px; border-radius: 22px; color: #fff; text-decoration: none;
   background: rgba(255,255,255,0.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
 .study-card:active { background: rgba(255,255,255,0.12); }
 .study-card .lv-ic { flex: none; }
@@ -344,7 +345,7 @@ html.testing #v-brew.active { padding-bottom: calc(var(--sab) + 76px); }
 .dv-study .mini { justify-self: start; }
 .dv-bad { color: #ff9f8f; font-size: 13px; }
 .ghost { display: block; width: 100%; margin-top: 8px; background: transparent; color: var(--mute); padding: 12px; }
-.pic-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 13px; border-radius: 16px; font-weight: 700; font-size: 15px;
+.pic-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: var(--gg); padding: 13px; border-radius: 16px; font-weight: 700; font-size: 15px;
   background: rgba(185,168,255,0.14); border: 1px solid rgba(185,168,255,0.28); color: #ece6ff; }
 .pic-btn svg { width: 20px; height: 20px; stroke-width: 1.9; color: var(--lav); }
 .note.small { font-size: 12px; }

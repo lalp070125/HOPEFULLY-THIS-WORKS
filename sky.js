@@ -3,7 +3,8 @@
  * Sky: planes overhead, the next SpaceX launches, and International Space Station passes.
  * All free sources with no key, fetched on the server and cached:
  *   - Planes: adsb.lol (ADS-B, readsb format), airplanes.live as a backup; routes from adsbdb.com by callsign.
- *   - Launches: The Space Devs Launch Library 2 (15 calls an hour without a key, so cached 20 minutes).
+ *   - Launches: The Space Devs Launch Library 2 (15 calls an hour without a key), cached 1 hour (Luis asked:
+ *     fewer calls), or 20 minutes while the next launch is under 2 hours away so a delay or scrub shows soon.
  *   - ISS: its orbit (TLE) from CelesTrak, every 6 hours. Passes are worked out here with a J2 orbit model,
  *     good to a few seconds for a day or two. The live position from wheretheiss.at is used as a check.
  * Each source fails on its own and keeps its last good answer.
@@ -135,6 +136,7 @@ class Planes {
 
 /* ---------------- Launches (SpaceX) ---------------- */
 const LAUNCH_URL = process.env.LAUNCH_URL || 'https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=12&lsp__id=121&mode=detailed';
+const LAUNCH_TTL = 60 * 60e3, LAUNCH_TTL_NEAR = 20 * 60e3, LAUNCH_NEAR = 2 * 3600e3;
 
 class Launches {
   constructor() { this.cache = null; this.busy = null; this.lastTry = 0; }
@@ -159,8 +161,14 @@ class Launches {
     return { at: now, launches: list };
   }
 
+  /* How long a fetched list counts as fresh: 1 hour, or 20 minutes in the 2 hours before a launch */
+  ttl() {
+    const n = this.next();
+    return n && n.net - Date.now() < LAUNCH_NEAR ? LAUNCH_TTL_NEAR : LAUNCH_TTL;
+  }
+
   async get(force) {
-    const fresh = this.cache && Date.now() - this.cache.at < 20 * 60e3;
+    const fresh = this.cache && Date.now() - this.cache.at < this.ttl();
     if (fresh && !force) return this.cache.data;
     if (Date.now() - this.lastTry < 4 * 60e3 && this.cache) return this.cache.data; // stay well under the 15 an hour limit
     if (!this.busy) {

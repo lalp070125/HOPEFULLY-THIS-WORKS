@@ -143,7 +143,7 @@ class LightFx {
 
       // 2. SpaceX liftoff: glow at T-0 if the launch was still "Go" at the last check
       if (this.launches && this.settings.launch) {
-        await this.launches.get(false).catch(() => {}); // cached 20 minutes
+        await this.launches.get(false).catch(() => {}); // cached 1 hour (20 minutes near a launch)
         const n = this.launches.next();
         if (n && n.net - now < 6 * 60e3 && n.net - now > -60e3) this.launches.get(true).catch(() => {}); // fresh status near T-0
         const tag = n ? n.id + '@' + n.net : null;

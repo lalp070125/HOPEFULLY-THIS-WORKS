@@ -4,7 +4,7 @@
 // /api/ requests are never cached, so light states are always live (Shift Board keeps its own copy of its data).
 const SLOW_MS = 3000;
 let slowUntil = 0; // after one slow or failed answer, the next ones (the page's own files) come from the phone at once for a while
-const CACHE = 'usage-v144';
+const CACHE = 'usage-v145';
 const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal-demo.css', '/terminal-demo.js', '/mascot.css', '/mascot.js', '/livefeed.css', '/livefeed.js', '/syspage.css', '/syspage.js', '/homeedit.css', '/homeedit.js', '/apple.css', '/manifest.webmanifest', '/icon-192.png', '/shift', '/shift.css', '/shift.js', '/shift.webmanifest', '/shift-icon-192.png', '/shift-touch-icon.png', '/whatsnew.js', '/shift-study.html', '/fonts/anton.woff2', '/fonts/montserrat.woff2', '/fonts/montserrat-i800.woff2'];
 
 self.addEventListener('install', (e) => {

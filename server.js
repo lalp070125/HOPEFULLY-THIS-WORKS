@@ -128,6 +128,8 @@ const { ShiftStore } = require('./shiftstore');
 const shift = new ShiftStore({ file: path.join(path.dirname(sessionFile), 'shift.json') });
 const { RequestStore } = require('./shiftrequests');
 const shiftRequests = new RequestStore({ file: path.join(path.dirname(sessionFile), 'shift-requests.json') }); // the lead's fix requests and questions for Luis
+const { OpenLog } = require('./shiftopens');
+const shiftOpens = new OpenLog({ file: path.join(path.dirname(sessionFile), 'shift-opens.json') }); // when the lead's code opened Shift Board (Developer page only)
 
 const backups = new Backups({
   dataDir: path.dirname(sessionFile),
@@ -140,7 +142,7 @@ const backups = new Backups({
     'health.json': () => healthStore.reload(),
     'cars.json': () => cars.reload(), 'tasks.json': () => tasks.reload(),
     'history.json': () => history.reload(),
-    'shift.json': () => shift.reload(), 'shift-history.json': () => shift.reload(), 'shift-requests.json': () => shiftRequests.reload(),
+    'shift.json': () => shift.reload(), 'shift-history.json': () => shift.reload(), 'shift-requests.json': () => shiftRequests.reload(), 'shift-opens.json': () => shiftOpens.reload(),
   },
 });
 const rawSnap = backups.snapshot.bind(backups);
@@ -270,7 +272,7 @@ backups.reload['fx.json'] = () => fx.reload();
 const { Releases } = require('./releases');
 const releases = new Releases({ dataDir: path.dirname(sessionFile), version: require('./sw-version')() }); // "You're on the new version"
 
-const ctx = { shift, shiftRequests, planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
+const ctx = { shift, shiftRequests, shiftOpens, planes, launches, iss, spotify, fx, push, hs, live, activity, metrics, schedules, routines, railway, history, claudeLog, usageStore, healthStore, agents, cars, tasks, routine, backups, weather, security, passkeys, sessionFile, version: 'v' + (require('./sw-version')()) };
 
 /* Add a feature: write routes/<name>.js (see routes/health.js) and list it here. */
 const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'settings', 'weather', 'agents', 'cars', 'tasks', 'activity', 'sky', 'push', 'requests', 'passkey'].map((n) => require('./routes/' + n)(ctx));

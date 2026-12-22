@@ -208,7 +208,7 @@
     const wasOff = offline, sent = JSON.stringify(state);
     const r = await call('PUT', { doc: state, base: version });
     pushing = false;
-    if (r.status === 200) { version = r.data.version; baseDoc = sent; syncedAt = Date.now(); cache(); if (wasOff) say('Back online. Your changes are saved.'); }
+    if (r.status === 200) { version = r.data.version; baseDoc = sent; syncedAt = Date.now(); cache(); sendOpens(); if (wasOff) say('Back online. Your changes are saved.'); }
     else if (r.status === 409 && r.data.doc) takeServer(r.data.doc, r.data.version);
     else if (r.status === 401 || r.status === 503) { pending = true; cache(); showLogin(r.data.error || 'Enter your code again.'); }
     else { pending = true; cache(); if (!wasOff) say('Not saved yet: no connection. It is kept on this phone and saves when you are back online.', 4500); }
@@ -2486,12 +2486,19 @@
   let dev = null;
   const devOpen = new Set(['testday', 'team']), devPeopleOpen = new Set();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const newDraft = () => ({ d: clone({ people: state.people, settings: state.settings, config: state.config }), changes: [], hist: dev ? dev.hist : null, histErr: '' });
+  const newDraft = () => ({ d: clone({ people: state.people, settings: state.settings, config: state.config }), changes: [], hist: dev ? dev.hist : null, histErr: '', opens: dev ? dev.opens : null, opensErr: '' });
   function openDev() {
     if (role !== 'owner') return;
     if (stash) { say('Exit the test shift first.'); return; }
     if (!dev || !dev.changes.length) dev = newDraft();
-    go('dev'); loadHist();
+    go('dev'); loadHist(); loadOpens();
+  }
+  async function loadOpens() {
+    const r = await call('GET', null, '/api/shift/dev/opens');
+    if (!dev) return;
+    if (r.status === 200) { dev.opens = Array.isArray(r.data.items) ? r.data.items : []; dev.opensWeek = r.data.week; }
+    dev.opensErr = r.status === 200 ? '' : r.status ? (r.data.error || 'Could not load when Shift Board was opened.') : 'Offline: the opens show when you are back online.';
+    if (page === 'dev') redo('opens');
   }
   async function loadHist() {
     const r = await call('GET', null, '/api/shift/dev/history');
@@ -2535,6 +2542,7 @@
   const scoreRange = (C, l) => [Math.max(1, Math.round(C.base[l] + C.adjMin)), Math.min(100, Math.round(C.base[l] + C.adjMax))];
 
   const DEV_SECS = [
+    ['opens', 'Last opened', () => (!dev.opens ? 'When the shift lead opened Shift Board' : dev.opens.length ? 'Shift lead: ' + openWhen(Date.parse(dev.opens[0].at)) : 'Not opened with her code yet'), devOpens],
     ['testday', 'Test day', 'Paste a real crew and try it; nothing is saved', devTestDay],
     ['team', 'Team & scores', 'People, their level and score on each spot', devTeam],
     ['roles', 'Who leads', 'The stand manager and the shift lead', devRoles],
@@ -2550,7 +2558,7 @@
   ];
   function devSection(id) {
     const [, title, sub, fn] = DEV_SECS.find((x) => x[0] === id);
-    const d = el('details', { className: 'card dvsec', open: devOpen.has(id) }, el('summary', {}, title, el('small', { textContent: sub })), ...fn());
+    const d = el('details', { className: 'card dvsec', open: devOpen.has(id) }, el('summary', {}, title, el('small', { textContent: typeof sub === 'function' ? sub() : sub })), ...fn());
     d.dataset.sec = id;
     d.ontoggle = () => { if (d.open) devOpen.add(id); else devOpen.delete(id); };
     return d;
@@ -2894,6 +2902,36 @@
       el('p', { className: 'note', textContent: 'Add to the team puts these names on her real Team (not the test day) with no levels picked: she picks them, and until then a spot counts as OK. Names already there are skipped. Then tap Save.' }),
       el('div', { className: 'row' }, addAll)];
   }
+  /* "Today 3:42 PM", "Yesterday 9:05 PM", "Sat 3:42 PM" this week, else "Dec 5, 3:42 PM" (Pacific) */
+  function openWhen(t) {
+    const day = (x) => new Date(x).toLocaleDateString('en-CA', { timeZone: PT }), time = new Date(t).toLocaleTimeString('en-US', { timeZone: PT, hour: 'numeric', minute: '2-digit' });
+    if (day(t) === day(Date.now())) return 'Today ' + time;
+    if (day(t) === day(Date.now() - 864e5)) return 'Yesterday ' + time;
+    return new Date(t).toLocaleDateString('en-US', Date.now() - t < 6 * 864e5 ? { timeZone: PT, weekday: 'short' } : { timeZone: PT, month: 'short', day: 'numeric' }) + (Date.now() - t < 6 * 864e5 ? ' ' : ', ') + time;
+  }
+  function agoText(t) {
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return 'Just now';
+    if (m < 60) return m + ' min ago';
+    if (m < 48 * 60) return Math.round(m / 60) + ' h ago';
+    return Math.round(m / 1440) + ' days ago';
+  }
+  function devOpens() {
+    const out = [], note = (t) => el('p', { className: 'note', textContent: t });
+    if (dev.opensErr) out.push(note(dev.opensErr));
+    if (!dev.opens) { out.push(note('Loading…')); return out; }
+    const about = note('A line each time the shift lead\'s code opens Shift Board, or comes back to it after 10 minutes away. App is the Home Screen app. Your own opens are not counted. The last 200 are kept on the server (shift-opens.json, never on GitHub). Nothing about this shows on her pages.');
+    if (!dev.opens.length) { out.push(note('Her code has not opened Shift Board since this log started.'), about); return out; }
+    const last = Date.parse(dev.opens[0].at), week = dev.opensWeek != null ? dev.opensWeek : dev.opens.filter((o) => Date.now() - Date.parse(o.at) < 7 * 864e5).length;
+    out.push(el('div', { className: 'au-box flat' },
+      setRow('Last opened', agoText(last), el('b', { textContent: openWhen(last) })),
+      setRow('Last 7 days', null, el('b', { textContent: week + (week === 1 ? ' open' : ' opens') }))),
+    el('p', { className: 'au-lbl', textContent: 'Recent opens' }),
+    el('div', { className: 'au-box flat hist opens' }, ...dev.opens.slice(0, 30).map((o) => el('div', { className: 'line' },
+      el('b', { textContent: openWhen(Date.parse(o.at)) }), el('small', { textContent: (o.how === 'app' ? 'App' : 'Browser') + ' · ' + o.device })))),
+    about);
+    return out;
+  }
   function devHist() {
     const out = [];
     if (dev.histErr) out.push(el('p', { className: 'note', textContent: dev.histErr }));
@@ -2902,7 +2940,7 @@
     const undo = el('button', { className: 'primary', type: 'button', textContent: 'Undo: ' + dev.hist[0].label });
     if (dev.changes.length) { undo.disabled = true; out.push(el('p', { className: 'note', textContent: 'Save or discard your changes first, then you can undo.' })); }
     undo.onclick = devUndo;
-    const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: PT, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     out.push(el('div', { className: 'au-box flat hist' }, ...dev.hist.map((h, i) => el('div', { className: 'line' }, el('span', {}, el('b', { textContent: h.label }), el('small', { textContent: '  ' + when(h.at) })), el('small', { textContent: i ? '' : 'newest' })))),
       undo, el('p', { className: 'note', textContent: 'Undo puts the team, scores, spots and rules back the way they were before that save. Boards and plans stay. The last 15 saves are kept.' }));
     return out;
@@ -3172,6 +3210,44 @@
   $('askSend').onclick = sendAsk;
   $('askText').oninput = () => { try { localStorage.setItem(ASK_DRAFT, $('askText').value); } catch (e) {} paintSend(); };
 
+  /* ---------- "last opened" log (Luis asked) ----------
+     A visit starts when Shift Board opens, or comes back on screen after 10 minutes away (SEEN_KEY: the last moment it was
+     on screen). Each one is queued on the phone and sent after the next call that gets through, so an open with no
+     connection still counts. Sent the same way for both codes: the server keeps only the lead's opens (shiftopens.js)
+     and only the Developer page shows them, so nothing here changes what either of them sees. */
+  const OPENS_Q = 'shift-opens-q', SEEN_KEY = 'shift-seen', AWAY_MS = 10 * 60e3;
+  const seen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch (e) {} };
+  const opensQueue = () => { try { const q = JSON.parse(localStorage.getItem(OPENS_Q) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } };
+  function deviceKind() {
+    const ua = navigator.userAgent || '';
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/iPhone|iPod/.test(ua)) return 'iPhone';
+    if (/Android/.test(ua)) return 'Android';
+    if (/Macintosh/.test(ua)) return 'Mac';
+    if (/Windows/.test(ua)) return 'Windows';
+    return 'Other';
+  }
+  function visitStart() {
+    let last = 0;
+    try { last = Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (e) {}
+    seen();
+    if (Math.abs(Date.now() - last) < AWAY_MS) return; // back within 10 minutes: the same visit (abs: a phone clock set back)
+    const app = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+    const q = opensQueue().concat({ at: Date.now(), how: app ? 'app' : 'browser', device: deviceKind() }).slice(-10);
+    try { localStorage.setItem(OPENS_Q, JSON.stringify(q)); } catch (e) {}
+  }
+  let sendingOpens = false;
+  async function sendOpens() { // only right after a call with this code got through, so a stale code never adds a wrong try
+    const q = opensQueue();
+    if (!q.length || !code || sendingOpens) return;
+    sendingOpens = true;
+    try {
+      const r = await fetch('/api/shift/opened', { method: 'POST', cache: 'no-store', headers: { 'x-shift-code': code, 'content-type': 'application/json' }, body: JSON.stringify({ opens: q }) });
+      if (r.ok || r.status === 400) { const sent = new Set(q.map((o) => o && o.at)); try { localStorage.setItem(OPENS_Q, JSON.stringify(opensQueue().filter((o) => !sent.has(o && o.at)))); } catch (e) {} }
+    } catch (e) { /* kept on the phone; sent next time */ }
+    sendingOpens = false;
+  }
+
   /* ---------- login and start ---------- */
   function showLogin(msg) {
     $('app').hidden = true; $('login').hidden = false;
@@ -3196,7 +3272,7 @@
     const r = await call('GET');
     if (r.status === 200) {
       const was = role;
-      setAccess(r.data);
+      setAccess(r.data); sendOpens();
       if (putBackPhoneCopy(r, cached)) return;
       if (pushing) return; // a save is on its way; it brings the newest copy back
       if (loaded && !pending && r.data.version === version) { syncedAt = Date.now(); cache(); if (was !== role) renderHome(); return; } // nothing new
@@ -3221,7 +3297,7 @@
     const r = await call('GET');
     $('lgBtn').disabled = false;
     if (r.status === 200) {
-      setAccess(r.data);
+      setAccess(r.data); sendOpens();
       if (fromHome) ss('shift-pass', code); else { try { localStorage.setItem(CODE_KEY, code); } catch (x) {} }
       $('lgCode').value = '';
       let cached = null;
@@ -3245,6 +3321,8 @@
   $('make').onclick = () => { const p = peek(); if (!crewOf(p).length) return; if (!p.done) fill(false); view = null; go('board'); };
   $('exitTest').onclick = endTest;
   $('picsClose').onclick = () => { $('pics').hidden = true; $('picsList').replaceChildren(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); else visitStart(); }); // before the one below, which sends it
+  setInterval(() => { if (!document.hidden) seen(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && loaded) { if (pending) push(); else if (!stash) open(); } });
   window.addEventListener('online', retry);
   window.addEventListener('offline', () => setOffline(true));
@@ -3268,5 +3346,6 @@
     });
   });
 
+  visitStart();
   if (code) open(); else showLogin('');
 })();

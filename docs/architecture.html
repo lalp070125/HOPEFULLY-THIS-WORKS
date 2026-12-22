@@ -49,7 +49,7 @@ table.mx td small { display: block; color: #6b7280; font-size: 10px; font-weight
 <section class="page cover">
   <svg class="dg" id="p0"></svg>
   <div class="cv">
-    <div class="kicker">Luis's dashboard · illustrated map · December 2026 · version 141</div>
+    <div class="kicker">Luis's dashboard · illustrated map · December 2026 · version 145</div>
     <h1>How the dashboard works</h1>
     <p class="lead">One small server on Railway, two iPhone apps (HOME and Shift Board), a folder of saved data, and a handful of outside services. These pages show every part, what it does, and how information moves between them.</p>
   </div>
@@ -137,7 +137,7 @@ table.mx td small { display: block; color: #6b7280; font-size: 10px; font-weight
     <ul>
       <li><b>App PIN or Face ID</b> opens everything under <code>/api</code>. Face ID uses a passkey kept on the iPhone.</li>
       <li><b>Shift Board code</b> opens only <code>/api/shift</code>. It must differ from the app PIN.</li>
-      <li><b>Developer</b> calls (<code>/api/shift/dev</code>) answer "owner only" to her code. Her saves cannot change the rules (config), so "who leads" is Luis's.</li>
+      <li><b>Developer</b> calls (<code>/api/shift/dev</code>, Last opened included) answer "owner only" to her code. Her saves cannot change the rules (config), so "who leads" is Luis's.</li>
       <li><b>8 wrong codes</b> from one place lock that place out for 10 minutes, for every code.</li>
       <li>HOME hands its sign-in to Shift Board for <b>this visit only</b>, never saved on the phone.</li>
     </ul>
@@ -404,7 +404,7 @@ function kit(id) {
   ];
   P.forEach(([id, t, l], i) => d.box(id, 40 + (i % 2) * 222, 212 + Math.floor(i / 2) * 104, 216, 92, id === 'tom' ? 'new' : 'phone', t, l.filter(Boolean), { badge: id === 'tom' ? 'NEW LINE' : null }));
   d.line([[259, 190], [259, 616]], { kind: 'phone', end: false, w: 1.2 });
-  d.box('dev', 40, 628, 438, 58, 'gate', 'Developer (Luis only)', ['Test day · Who leads · spots · lunch rules · weights · history and undo'], { tTop: 21 });
+  d.box('dev', 40, 628, 438, 58, 'gate', 'Developer (Luis only)', ['Last opened · Test day · Who leads · spots · lunch rules · history and undo'], { tTop: 21 });
   // right: the document
   d.zone(512, 100, 520, 300, 'data', 'One document: shift.json');
   const parts = [['people', 'people', 'Each person: name, level per spot, score changes, usual times', 'data'], ['settings', 'settings', 'Shift hours, rotation, modes, favorite and recent times', 'data'],

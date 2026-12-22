@@ -1741,6 +1741,7 @@
     spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
     chev: '<path d="M9 5l7 7-7 7"/>',
+    power: '<path d="M12 3.5v8"/><path d="M7 6.6a7 7 0 1 0 10 0"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     book: '<path d="M4.5 5.5A2 2 0 0 1 6.5 3.5H19v15H6.5a2 2 0 0 0-2 2z"/><path d="M4.5 20.5v-15M8.5 7.5h6.5M8.5 11h4.5"/>',
     ext: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/>',
@@ -1758,7 +1759,7 @@
   const madeFor = (d) => { const p = state.plans[d]; return !!(p && p.done && crewOf(fixPlan(p)).length); };
 
   /* pages: like the HOME app, forward pushes in from the right and back pops */
-  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy', study: 'v-study', brew: 'v-brew' };
+  const PAGES = { home: 'v-home', shift: 'v-shift', board: 'v-board', team: 'v-team', after: 'v-after', settings: 'v-settings', dev: 'v-dev', copy: 'v-copy', study: 'v-study', brew: 'v-brew', light: 'v-light' };
   const stack = [];
   function navTo(change, dir) {
     const root = document.documentElement, done = () => root.removeAttribute('data-nav');
@@ -1777,6 +1778,7 @@
     render();
     if (page === 'dev') renderDev();
     if (page === 'copy') renderCopy();
+    if (page === 'light') renderLight();
     paintDevBar();
   }
   function go(to) { if (to === page) { render(); return; } stack.push(page); navTo(() => { page = to; showPage(); }, 'fwd'); }
@@ -1978,10 +1980,90 @@
       homeCard({ icon: 'chat', title: 'After shift', sub: due ? 'How did ' + (due === dayFrom(0) ? 'today' : dayWord(due).toLowerCase()) + ' go?' : last ? 'Last: ' + state.plans[last].review.overall.replace(/^./, (x) => x.toUpperCase()) + ' · ' + dayWord(last) : 'Questions after a shift',
         dot: due ? '#ff9f0a' : null, hot: !!due, pillIcon: due ? 'chat' : 'check', pill: due ? 'A few quick taps' : 'All caught up', onTap: () => go('after') }),
       nowCard(),
+      lightCard(),
       el('div', { className: 'mn-sky three' }, // the same for Luis and the lead (Luis asked); his Developer is the button at the top right
         tileOne('spark', stash ? 'Exit test' : 'Test shift', () => (stash ? endTest() : startTest())),
         tileOne('gear', 'Settings', () => go('settings')),
         tileOne('book', 'Study', () => go('study'))));
+  }
+
+
+  /* ---------- her light (Luis asked, Dec 22): one Off button for her Briturn wall plug. The plug can only turn the
+     light off, so there is no On. The Briturn login is typed on the Light page and kept on the server only (briturn.js). */
+  let plug = null, plugBusy = false, plugMsg = '', plugAsked = false;
+  async function plugCall(path, body) {
+    const r = await call(body ? 'POST' : 'GET', body, '/api/shift/plug' + path);
+    if (r.data && typeof r.data.signedIn === 'boolean') plug = r.data;
+    return r;
+  }
+  function loadPlug() { if (plugAsked) return; plugAsked = true; plugCall('').then(() => { if (page === 'home') renderHome(); if (page === 'light') renderLight(); }); }
+  async function plugOff() {
+    if (plugBusy) return;
+    plugBusy = true; plugMsg = ''; paintPlug();
+    const r = await plugCall('/off', {});
+    plugBusy = false;
+    if (r.status === 200) { plugMsg = ''; say('Light off'); }
+    else plugMsg = r.status ? (r.data.error || 'That did not work. Try again.') : 'No connection. Try again.';
+    paintPlug();
+  }
+  function paintPlug() { if (page === 'home') renderHome(); if (page === 'light') renderLight(); }
+  function lightCard() {
+    loadPlug();
+    const c = el('div', { className: 'mn-card mn-wide lt-card' });
+    const hit = el('button', { className: 'mn-hit', type: 'button' });
+    hit.setAttribute('aria-label', 'Light settings');
+    hit.onclick = () => go('light');
+    const on = plug && plug.signedIn;
+    const sub = !plug ? 'Briturn plug' : !on ? 'Sign in to Briturn' : plug.plugName || (plug.devices.length > 1 ? 'Pick your plug' : 'Your plug');
+    const top = el('div', { className: 'wxc-top' }, icon('power'), el('div', { className: 'mn-ct' }, el('b', { textContent: 'Light' }), el('small', { textContent: sub })), icon('chev', 'mn-chev'));
+    const btn = el('button', { className: 'lt-off', type: 'button', textContent: !on ? 'Sign in' : plugBusy ? 'Turning off…' : 'Off', disabled: plugBusy });
+    btn.onclick = (e) => { e.stopPropagation(); if (on && plug.plug) plugOff(); else go('light'); };
+    c.append(hit, top, btn);
+    if (plugMsg) c.append(el('p', { className: 'lt-err', textContent: plugMsg }));
+    return c;
+  }
+  function renderLight() {
+    const box = $('lightBody');
+    if (!box) return;
+    loadPlug();
+    const kids = [];
+    if (!plug) { box.replaceChildren(el('p', { className: 'note', textContent: 'Loading…' })); return; }
+    if (!plug.signedIn) {
+      const em = el('input', { type: 'email', placeholder: 'Briturn email', autocomplete: 'username', autocapitalize: 'off', spellcheck: false });
+      const pw = el('input', { type: 'password', placeholder: 'Briturn password', autocomplete: 'current-password' });
+      em.setAttribute('aria-label', 'Briturn email'); pw.setAttribute('aria-label', 'Briturn password');
+      const go1 = el('button', { className: 'primary', type: 'submit', textContent: plugBusy ? 'Signing in…' : 'Sign in', disabled: plugBusy });
+      const f = el('form', { className: 'lt-form' }, em, pw, go1);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        if (plugBusy) return;
+        plugBusy = true; plugMsg = ''; go1.disabled = true; go1.textContent = 'Signing in…';
+        const r = await plugCall('/login', { email: em.value, password: pw.value });
+        plugBusy = false; pw.value = '';
+        plugMsg = r.status === 200 ? '' : r.status ? (r.data.error || 'Sign in did not work.') : 'No connection. Try again.';
+        renderLight(); if (r.status === 200) say('Signed in');
+      };
+      kids.push(el('p', { className: 'au-lbl', textContent: 'Sign in' }), el('p', { className: 'note', textContent: 'Use the email and password from the Briturn app. They stay on the server and are never shown again.' }), f);
+    } else {
+      const btn = el('button', { className: 'lt-off big', type: 'button', textContent: plugBusy ? 'Turning off…' : 'Off', disabled: plugBusy || !plug.plug });
+      btn.onclick = plugOff;
+      kids.push(btn);
+      if (plug.lastOff) kids.push(el('p', { className: 'note', textContent: 'Last turned off ' + new Date(plug.lastOff).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }));
+      if (plug.devices.length > 1 || !plug.plug) {
+        kids.push(el('p', { className: 'au-lbl', textContent: 'Which plug' }));
+        if (!plug.devices.length) kids.push(el('p', { className: 'note', textContent: 'No plugs found on this account yet.' }));
+        const row = el('div', { className: 'lt-plugs' });
+        plug.devices.forEach((d) => row.append(chip(d.name + (d.online ? '' : ' (offline)'), d.mac === plug.plug, async () => { await plugCall('/pick', { mac: d.mac }); renderLight(); })));
+        kids.push(row);
+      }
+      const ref = el('button', { className: 'chip', type: 'button', textContent: 'Find plugs again' });
+      ref.onclick = async () => { const r = await plugCall('/refresh', {}); plugMsg = r.status === 200 ? '' : (r.data.error || 'No connection. Try again.'); renderLight(); };
+      const out = el('button', { className: 'chip', type: 'button', textContent: 'Sign out' });
+      out.onclick = async () => { await plugCall('/logout', {}); plugMsg = ''; renderLight(); };
+      kids.push(el('p', { className: 'au-lbl', textContent: 'Account' }), el('p', { className: 'note', textContent: 'Signed in as ' + plug.email }), el('div', { className: 'lt-plugs' }, ref, out));
+    }
+    if (plugMsg) kids.push(el('p', { className: 'lt-err', role: 'alert', textContent: plugMsg }));
+    box.replaceChildren(...kids);
   }
 
   /* ---------- study (Luis asked): practice tests and study sheets for the crew, the same for Luis and the lead.

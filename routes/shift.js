@@ -11,6 +11,8 @@
  *                                    marks them done in his HOME app, /api/requests, which this code cannot open)
  *   POST /api/shift/opened           { opens: [{ at, how, device }] } -> { ok }  Shift Board was opened (sent the same way for both
  *                                    codes; only the lead's opens are kept, shiftopens.js; the answer is the same either way)
+ *   GET  /api/shift/plug             her Briturn plug: { signedIn, email (masked), devices, plug, plugName, lastOff }
+ *   POST /api/shift/plug/login|logout|refresh|pick|off   sign in (email, password: kept on the server only), pick the plug, Off
  * Owner only (the lead's code gets 401):
  *   GET  /api/shift/dev/history      { items: [{ id, at, label, people }], backups: {...} }  undo copies newest first, safety copies
  *   PUT  /api/shift/dev/state        { doc, base, label } -> { version }  saves a copy first, for undo
@@ -55,6 +57,27 @@ module.exports = (ctx) => async (req, res, urlPath) => {
     if (!b || typeof b !== 'object') { sendJson(res, 400, { error: 'Send JSON' }); return true; }
     if (!owner && ctx.shiftOpens) ctx.shiftOpens.add(b.opens);
     sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (urlPath === '/api/shift/plug' || urlPath.startsWith('/api/shift/plug/')) { // her Briturn plug's Off button (both codes, the same view)
+    const bt = ctx.briturn;
+    const err = (e) => {
+      const st = { BAD_REQUEST: 400, NOT_SIGNED_IN: 409, NO_PLUG: 409, LOCKED: 429, LOGIN_FAILED: 502, CLOUD: 502 }[e && e.code] || 502;
+      if (!e || !e.code) console.error('Briturn error:', e && e.message);
+      sendJson(res, st, Object.assign({ error: e && e.code ? e.message : 'Could not reach Briturn. Try again in a moment.' }, bt.status()));
+    };
+    try {
+      if (urlPath === '/api/shift/plug' && req.method === 'GET') { sendJson(res, 200, bt.status()); return true; }
+      if (req.method !== 'POST') { sendJson(res, 405, { error: 'Use POST' }); return true; }
+      const b = (await readJson(req, 4000)) || {};
+      if (urlPath === '/api/shift/plug/login') { sendJson(res, 200, await bt.login(b.email, b.password)); return true; }
+      if (urlPath === '/api/shift/plug/logout') { sendJson(res, 200, bt.logout()); return true; }
+      if (urlPath === '/api/shift/plug/refresh') { sendJson(res, 200, await bt.refresh()); return true; }
+      if (urlPath === '/api/shift/plug/pick') { sendJson(res, 200, bt.pick(b.mac)); return true; }
+      if (urlPath === '/api/shift/plug/off') { sendJson(res, 200, await bt.off()); return true; }
+    } catch (e) { err(e); return true; }
+    sendJson(res, 404, { error: 'Not found' });
     return true;
   }
 

@@ -1,4 +1,5 @@
 [
+  { "v": 146, "title": "Light Off button", "text": "Shift Board now has a Light card with one Off button for the Briturn wall plug, plus a sign-in box on its Light page so the Briturn login stays on the server." },
   { "v": 145, "title": "Last opened", "text": "Your Developer page in Shift Board now starts with Last opened: when the shift lead's code last opened Shift Board, how many times this week, and the recent opens, while her pages and yours stay the same." },
   { "v": 144, "title": "16-point gaps", "text": "Cards, tiles and buttons on HOME and Shift Board are now 16 points apart, on the same 4-column grid as the 16-point side margins, and both home screens still fit on one screen." },
   { "v": 143, "title": "One clean grid", "text": "HOME and Shift Board now line up on one 375 grid: every card, title, label and button sits 16 points from the screen edges on any iPhone, and Shift Board's home cards no longer run past the right edge on smaller phones." },

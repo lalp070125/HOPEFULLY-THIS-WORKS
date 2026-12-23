@@ -11,8 +11,8 @@ const https = require('https');
 const crypto = require('crypto');
 const fs = require('fs');
 
-const BASES = (process.env.BRITURN_API_BASES || 'https://wifij01us.magichue.net/app,https://wifij01eu.magichue.net/app').split(',').map((s) => s.trim()).filter(Boolean);
-const LOGIN_PATHS = ['/login/ZG', '/login/MagicHue'];
+const BASES = (process.env.BRITURN_API_BASES || 'https://wifij01us.magichue.net/app,https://wifij01eu.magichue.net/app,https://wifij01cn.magichue.net/app').split(',').map((s) => s.trim()).filter(Boolean);
+const LOGIN_PATHS = (process.env.BRITURN_LOGIN_PATHS || '/login/ZG,/login/MagicHue,/login/Briturn,/login/BRITURN,/login/Surplife').split(',').map((x) => x.trim()).filter(Boolean); // the end is the app's brand code: accounts are kept per brand
 const UA = 'Magic Home/1.5.1(ANDROID,9,en-US)';
 const OFF_HEX = '71240fa4'; // Zengge power off (0x71 0x24 0x0F + checksum), the same for its plugs and bulbs
 const md5 = (s) => crypto.createHash('md5').update(String(s), 'utf8').digest('hex');
@@ -98,7 +98,8 @@ class Briturn {
         const token = (b.data && (b.data.token || b.data.accessToken)) || b.token;
         if (okCode(b) && token) return { base, token };
         console.log('Briturn login answer', base + p, r.status, String(r.text).slice(0, 200));
-        if (r.status !== 404) last = r;
+        // keep the most useful answer: one that found the account (wrong password etc.) beats "account not exist"
+        if (r.status !== 404 && (!last || /not.?exist/i.test(cloudMsg(last)) || !last.body)) last = r;
       }
     }
     throw fail('LOGIN_FAILED', 'Briturn said: ' + cloudMsg(last));

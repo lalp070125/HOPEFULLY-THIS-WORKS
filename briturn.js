@@ -89,6 +89,8 @@ class Briturn {
 
   async tryLogin(email, password) {
     let last = null;
+    const seen = []; // each server's answer, shown on a failed sign-in so Luis can send them back
+
     for (const base of BASES) {
       for (const p of LOGIN_PATHS) {
         let r;
@@ -98,11 +100,12 @@ class Briturn {
         const token = (b.data && (b.data.token || b.data.accessToken)) || b.token;
         if (okCode(b) && token) return { base, token };
         console.log('Briturn login answer', base + p, r.status, String(r.text).slice(0, 200));
+        if (r.status !== 404) seen.push(new URL(base).hostname.replace(/\.magichue\.net$/, '').replace('wifij01', '') + p.replace('/login', '') + ' ' + cloudMsg(r));
         // keep the most useful answer: one that found the account (wrong password etc.) beats "account not exist"
         if (r.status !== 404 && (!last || /not.?exist/i.test(cloudMsg(last)) || !last.body)) last = r;
       }
     }
-    throw fail('LOGIN_FAILED', 'Briturn said: ' + cloudMsg(last));
+    throw fail('LOGIN_FAILED', 'Briturn said: ' + cloudMsg(last) + (seen.length > 1 ? ' [' + seen.join(' | ').slice(0, 400) + ']' : ''));
   }
 
   async login(email, password) {

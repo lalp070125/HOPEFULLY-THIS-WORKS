@@ -1,4 +1,5 @@
 [
+  { "v": 150, "title": "Training rule for 3rd Machine and Blender", "text": "In Training mode on Shift Board, someone can learn 3rd Machine only while a person strong on shots can help, and Blender is learned only as a pair with someone strong, once every other spot has someone." },
   { "v": 149, "title": "Light sign-in details", "text": "When the Light card on Shift Board can't sign in, it now lists what each Briturn server answered." },
   { "v": 148, "title": "Light sign-in", "text": "The Light card on Shift Board now looks for the Briturn account on more of Briturn's servers before it says the account does not exist." },
   { "v": 147, "title": "Light errors", "text": "When the Light card on Shift Board can't sign in or turn the plug off, it now shows what Briturn said, instead of \"No connection\"." },

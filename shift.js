@@ -37,6 +37,7 @@
     lunchOk: { bnb: true, text: true, lane: true, expo: true, dr: false }, // spots a lunch can start from (shared spots); never a key spot
     critical: { fs: true, fm: true, bs: true, bm: true, m3: true }, minKey: 60, mode: 'safe', learners: 2,
   };
+  const M3 = 'm3', BLEND = 'blend', SHOTS = ['fs', 'bs']; // the spot types the Training rules for 3rd Machine and Blender use (Luis, Dec 25)
   const GROUPS0 = [['Shots', ['fs', 'bs']], ['Milk', ['fm', 'bm']], ['Machines', ['m3', 'blend']], ['Text & Lane', ['text', 'lane']], ['Expo, BnB & DR', ['expo', 'bnb', 'dr']]];
   /* the rules in use, rebuilt by applyConfig from the saved data */
   let CFG, SKILLS, SKILL_NAME, POS, BASE, REVIEW_SPOTS, GROUPS;
@@ -530,7 +531,15 @@
       return out;
     };
     const covered = (a) => Object.keys(a).sort().join();
-    // Training: a few people take a spot they are still learning (never a key spot), only if no spot goes empty
+    // Training rules (Luis, Dec 25): 3rd Machine is a learning spot only while someone strong on shots can help: someone strong
+    // on Front or Back Shots that rotation, or the lead free on the floor and strong on shots. Blender is never learned alone:
+    // a trainee pairs with someone strong there, and only when every other seat already has someone (see shadow below).
+    const shotsHelp = (a) => {
+      const on = new Set(Object.values(a)), strongShots = (id) => SHOTS.some((k) => rating(person(id), k) >= S().minKey);
+      return all.some((s) => SHOTS.indexOf(s.pos[3]) >= 0 && a[s.key] && !(practice && practice[s.key]) && rating(person(a[s.key]), s.pos[3]) >= S().minKey)
+        || !!(lead && pool.indexOf(lead) >= 0 && !on.has(lead) && !lunchHere.has(lead) && strongShots(lead));
+    };
+    // Training: a few people take a spot they are still learning (never a key spot but 3rd Machine, never Blender), only if no spot goes empty
     const want = keep ? 0 : modeOf(p) === 'training' ? S().learners : 0; // a change picks no new learners
     const fixed = Object.assign({}, locked), practice = {};
     if (want) {
@@ -540,7 +549,7 @@
         const per = person(id);
         all.forEach((s) => {
           const skill = s.pos[3], l = level(per, skill);
-          if (!l || critical(skill) || lunchHere.has(id) && !lunchOk(skill)) return;
+          if (!l || skill === BLEND || critical(skill) && skill !== M3 || lunchHere.has(id) && !lunchOk(skill)) return;
           if (!(l === 1 || rating(per, skill) < 60) || (done[id] && done[id].has(skill))) return;
           const n = (per.stats[skill] && per.stats[skill].n) || 0;
           cands.push({ id, s, score: -n * 3 + (l === 1 ? 20 : 0) + rnd() * 5 });
@@ -551,11 +560,15 @@
         if (Object.keys(practice).length >= want) break;
         const k = c.s.key;
         if (fixed[k] || usedSkill.has(c.s.pos[3]) || Object.values(fixed).indexOf(c.id) >= 0) continue;
-        if (covered(solve(Object.assign({}, fixed, { [k]: c.id }))) !== target) continue;
+        const trial = solve(Object.assign({}, fixed, { [k]: c.id }));
+        if (covered(trial) !== target) continue;
+        if (c.s.pos[3] === M3 && !shotsHelp(trial)) continue; // nobody strong on shots to help: 3rd Machine stays with someone strong
         fixed[k] = c.id; practice[k] = c.id; usedSkill.add(c.s.pos[3]);
       }
     }
     let assign = solve(fixed);
+    const m3k = Object.keys(practice).find((k) => posOf(k) && posOf(k)[3] === M3);
+    if (m3k && !shotsHelp(assign)) { delete fixed[m3k]; delete practice[m3k]; assign = solve(fixed); } // the final board must still have the help
     if (lead && pool.indexOf(lead) >= 0 && Object.values(assign).indexOf(lead) < 0) { // the lead steps onto a key spot rather than someone not strong there yet
       const weak = all.filter((s) => !s.n && critical(s.pos[3]) && assign[s.key] && !fixed[s.key] && rating(person(assign[s.key]), s.pos[3]) < S().minKey && fits(lead, s) && rating(person(lead), s.pos[3]) >= S().minKey)
         .sort((a, b) => rating(person(assign[a.key]), a.pos[3]) - rating(person(assign[b.key]), b.pos[3]))[0];
@@ -571,10 +584,12 @@
     // all yet (a new hire's first day) does this in Safe mode too, and is never put on a spot
     const shadow = {}, rookie = (id) => !SKILLS.some(([k]) => level(person(id), k));
     if (want || pool.some(rookie)) {
-      const busy = new Set(Object.values(assign));
+      const busy = new Set(Object.values(assign)), everySeat = all.every((s) => assign[s.key]);
+      // Blender in Training (Luis): two at Blender, one strong and one trainee, only when every other seat already has someone
+      const pairOk = (s) => s.pos[3] !== BLEND || !want || everySeat;
       pool.filter((id) => !busy.has(id) && id !== lead && (want || rookie(id))).forEach((id) => {
-        const spot = all.filter((s) => assign[s.key] && !shadow[s.key] && level(person(id), s.pos[3]) < 2 && rating(person(assign[s.key]), s.pos[3]) >= 70)
-          .map((s) => ({ s, score: (critical(s.pos[3]) ? 20 : 0) - ((person(id).stats[s.pos[3]] || {}).n || 0) * 2 - (done[id] && done[id].has(s.pos[3]) ? 50 : 0) + rnd() }))
+        const spot = all.filter((s) => assign[s.key] && !shadow[s.key] && pairOk(s) && level(person(id), s.pos[3]) < 2 && rating(person(assign[s.key]), s.pos[3]) >= 70)
+          .map((s) => ({ s, score: (critical(s.pos[3]) || want && s.pos[3] === BLEND ? 20 : 0) - ((person(id).stats[s.pos[3]] || {}).n || 0) * 2 - (done[id] && done[id].has(s.pos[3]) ? 50 : 0) + rnd() }))
           .sort((a, b) => b.score - a.score)[0];
         if (spot) shadow[spot.s.key] = id;
       });
@@ -993,7 +1008,7 @@
     if (open.some((s) => s.n)) out.push({ note: 'Not enough people yet for every seat on ' + names(open.filter((s) => s.n)) + '.' });
     tl.slots.forEach((s) => {
       if (!critical(s.pos[3])) return;
-      tl.segs[s.key].filter((g) => g.r === i && g.id).forEach((g) => { if (rating(person(g.id), s.pos[3]) < S().minKey) out.push(nameOf(g.id) + ' is on ' + s.pos[1] + ' but is not strong there yet: nobody stronger is free.'); });
+      tl.segs[s.key].filter((g) => g.r === i && g.id).forEach((g) => { if (rating(person(g.id), s.pos[3]) < S().minKey && !(p.rounds[i] && p.rounds[i].practice[s.key] === g.id)) out.push(nameOf(g.id) + ' is on ' + s.pos[1] + ' but is not strong there yet: nobody stronger is free.'); });
     });
     const halvesHere = (b) => lunchHalves(b.t).filter((m) => m >= sp.s && m < sp.e).map((m) => ({ m, sl: tl.slotAt(b.id, m) }));
     tl.lunches.forEach((b) => {
@@ -2166,7 +2181,7 @@
       return b;
     }));
     $('modeNote').textContent = m === 'training'
-      ? 'Up to ' + S().learners + ' people learn a spot each rotation, never ' + whoList(SKILLS.filter(([k]) => critical(k)).map(([, n]) => n)) + '.'
+      ? 'Up to ' + S().learners + ' people learn a spot each rotation, never ' + whoList(SKILLS.filter(([k]) => critical(k) && k !== M3).map(([, n]) => n)) + '. 3rd Machine only while someone strong on shots can help. Blender only as a pair with someone strong, when every other spot has someone.'
       : 'Everyone goes where they are best.' + (crewOf(p).some((id) => !SKILLS.some(([k]) => level(person(id), k))) ? ' Someone with no spots yet watches someone strong.' : '');
     $('make').textContent = p.done && crewOf(p).length ? 'Open the board' : 'Make the board';
     $('make').disabled = !crewOf(p).length;
@@ -2779,7 +2794,7 @@
       C.skills.push({ k, name: n, review: n });
       mark('Added ' + n); redo('types'); redo('team'); redo('spots');
     };
-    return [el('p', { className: 'note', textContent: 'Key: only people with a strong score go there, and nobody learns there in Training mode. Shared: a lunch can start from this spot (keep it off for spots that cannot be left, like shots and milk). Questions with the same name are asked together after the shift.' }),
+    return [el('p', { className: 'note', textContent: 'Key: only people with a strong score go there, and nobody learns there in Training mode (3rd Machine only while someone strong on shots can help). Shared: a lunch can start from this spot (keep it off for spots that cannot be left, like shots and milk). Questions with the same name are asked together after the shift.' }),
       ...rows, el('div', { className: 'row' }, add, addB),
       el('div', { className: 'au-box flat' }, setRow('Strong means a score of at least', 'On key spots', select([40, 45, 50, 55, 60, 65, 70, 75, 80].map((n) => [n, String(n)]), st.minKey, 'Strong score', (v) => { st.minKey = Number(v); mark('Strong score'); })))];
   }

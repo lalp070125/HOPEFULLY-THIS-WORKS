@@ -129,6 +129,8 @@
     const okTime = (t) => Array.isArray(t) && t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= 10 && t[1] * 4 % 1 === 0;
     s.settings.recentTimes = (Array.isArray(s.settings.recentTimes) ? s.settings.recentTimes : []).filter(okTime).slice(0, 6); // the time picker's Recent row
     s.settings.favTimes = (Array.isArray(s.settings.favTimes) ? s.settings.favTimes : []).filter(okTime).slice(0, 12); // and its Favorites
+    if (Array.isArray(s.settings.leadTimes)) s.settings.leadTimes = s.settings.leadTimes.filter((t) => okTime(t) && t[1] <= MAX_H).slice(0, 12); // her own shift lead shifts (none set: LEAD_TIMES)
+    else delete s.settings.leadTimes;
     s.settings.lunchOk = Object.assign({}, DEFAULTS.lunchOk, s.settings.lunchOk || {});
     s.settings.critical = Object.assign({}, DEFAULTS.critical, s.settings.critical || {});
     s.settings.count = s.settings.count || {};
@@ -338,6 +340,8 @@
      everyone else less). The shift lead's usual shifts are 5 AM to 12 PM, 12 to 6:30 PM and 3 or 4 PM to 10:30 PM (the time picker
      offers them). Hours and who works come from HotSchedules; she types them in. */
   const MAX_H = 8, LEAD_TIMES = [[300, 7], [720, 6.5], [900, 7.5], [960, 6.5]];
+  /* the picker's day (Luis asked, Dec 25): every quarter hour from 4:45 AM to 11:30 PM */
+  const DAY_FIRST = 285, DAY_LAST = 1410;
   /* when someone comes in and for how long: that day's time, else their usual time, else the day's "everyone", else the shift.
      Times can be any quarter hour (rs, re, rh: what she picked, shown everywhere); the board plans in half hours, so s, e and h
      are inside them: in at 6:15 is on the board from 6:30, out at 2:15 until 2:00. Half-hour times are the same either way. */
@@ -1818,10 +1822,14 @@
   const sameTime = (a, b) => a[0] === b[0] && a[1] === b[1];
   const okPick = (t) => t[0] >= 240 && t[0] <= 1260 && t[0] % 15 === 0 && t[1] >= 3 && t[1] <= MAX_H && t[1] * 4 % 1 === 0;
   let tp = null; // the open picker: { title, s, h, apply, clear: { label, fn, on } }
+  /* the shift lead's shifts at the top of her picker: the defaults until she edits them (Luis asked, Dec 25: the defaults are not
+     right and can change), kept in settings so both phones see the same ones */
+  const leadTimes = () => (S().leadTimes || LEAD_TIMES);
+  const maxLen = (s) => Math.min(MAX_H, Math.floor((DAY_LAST - s) / 15) / 4); // a shift ends by 11:30 PM
   function timeButton(s, h, label, title, apply, clear, per) { // per: whose time it is (the shift lead gets her usual shifts first)
     const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
     b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
-    b.onclick = () => { tp = { title, s, h: Math.min(h, MAX_H), apply, clear, lead: !!(per && roleOf(per.id) === 'Shift lead') }; renderPicker(); $('tp').hidden = false; };
+    b.onclick = () => { tp = { title, s, h: Math.min(h, MAX_H), apply, clear, lead: !!(per && roleOf(per.id) === 'Shift lead'), edit: false }; renderPicker(); $('tp').hidden = false; };
     return b;
   }
   function closePicker() { $('tp').hidden = true; tp = null; }
@@ -1854,12 +1862,18 @@
     $('tpTitle').textContent = tp.title;
     const from = el('select');
     from.setAttribute('aria-label', 'From');
-    for (let m = 240; m <= 1260; m += 15) from.append(el('option', { value: m, textContent: clock(m) }));
+    const froms = [];
+    for (let m = DAY_FIRST; m <= DAY_LAST - 180; m += 15) froms.push(m);
+    if (froms.indexOf(tp.s) < 0) froms.push(tp.s); // an older time outside the day still shows as it is
+    froms.sort((a, b) => a - b).forEach((m) => from.append(el('option', { value: m, textContent: clock(m) })));
     from.value = String(tp.s);
-    from.onchange = () => { tp.s = Number(from.value); renderPicker(); }; // the length stays, so To moves with it
+    from.onchange = () => { tp.s = Number(from.value); tp.h = Math.max(3, Math.min(tp.h, maxLen(tp.s))); renderPicker(); }; // the length stays (to 11:30 PM at the latest), so To moves with it
     const to = el('select');
     to.setAttribute('aria-label', 'To');
-    for (let n = 3; n <= MAX_H; n += 0.25) to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' }));
+    const lens = [];
+    for (let n = 3; n <= Math.max(3, maxLen(tp.s)); n += 0.25) lens.push(n);
+    if (lens.indexOf(tp.h) < 0) lens.push(tp.h);
+    lens.sort((a, b) => a - b).forEach((n) => to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' })));
     to.value = String(tp.h);
     to.onchange = () => { tp.h = Number(to.value); renderPicker(); };
     const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '★ Favorite' : '☆ Add to favorites' });
@@ -1876,7 +1890,7 @@
       return el('span', { className: 'tp-pair' }, b, sb);
     };
     const fits = (t) => t[1] <= MAX_H, favs = st.favTimes.filter(fits), quick = [];
-    st.recentTimes.concat(usualTimes()).forEach((t) => { if (fits(t) && !isFav(t) && !(tp.lead && LEAD_TIMES.some((x) => sameTime(x, t))) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
+    st.recentTimes.concat(usualTimes()).forEach((t) => { if (fits(t) && !isFav(t) && !(tp.lead && leadTimes().some((x) => sameTime(x, t))) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
     const e = tp.s + tp.h * 60, off = tp.s % 30 || e % 30; // the board plans in half hours
     const kids = [el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
       el('div', { className: 'tp-len' }, el('span', { textContent: half(tp.h) + ' hours' }), star)];
@@ -1887,7 +1901,7 @@
       c.onclick = () => { const fn = tp.clear.fn; closePicker(); fn(); };
       kids.push(el('div', { className: 'chips tp-clr' }, c));
     }
-    if (tp.lead) kids.push(el('p', { className: 'au-lbl' }, 'Shift lead shifts'), el('div', { className: 'chips' }, ...LEAD_TIMES.map(pick)));
+    if (tp.lead) kids.push(...leadSection(cur, pick));
     kids.push(el('p', { className: 'au-lbl' }, 'Favorites'),
       favs.length ? el('div', { className: 'chips' }, ...favs.map(pick)) : el('p', { className: 'note', textContent: 'Tap ☆ on any time to keep it here.' }),
       el('p', { className: 'au-lbl' }, 'Quick picks'),
@@ -1895,6 +1909,32 @@
     $('tpBody').replaceChildren(...kids);
   }
 
+  /* "Shift lead shifts" with Edit: take one off, add the time picked above, or go back to the usual ones */
+  function leadSection(cur, pick) {
+    const st = S(), list = leadTimes(), head = el('p', { className: 'au-lbl tp-lh' }, 'Shift lead shifts');
+    const edit = el('button', { className: 'tp-edit', type: 'button', textContent: tp.edit ? 'Done' : 'Edit' });
+    edit.onclick = () => { tp.edit = !tp.edit; renderPicker(); };
+    head.append(edit);
+    if (!tp.edit) return [head, list.length ? el('div', { className: 'chips' }, ...list.map(pick)) : el('p', { className: 'note', textContent: 'Tap Edit to add your shifts.' })];
+    const keep = (next) => { st.leadTimes = next.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); save(); renderPicker(); };
+    const rows = list.map((t) => {
+      const x = el('button', { className: 'tp-x', type: 'button', textContent: '\u2715' });
+      x.setAttribute('aria-label', 'Take ' + span(t[0], t[1]) + ' off');
+      x.onclick = () => keep(list.filter((y) => !sameTime(y, t)));
+      return el('span', { className: 'tp-pair' }, el('span', { className: 'chip tp-plain', textContent: span(t[0], t[1]) }), x);
+    });
+    const has = list.some((t) => sameTime(t, cur)), full = list.length >= 12;
+    const add = el('button', { className: 'chip tp-add', type: 'button', textContent: has ? span(cur[0], cur[1]) + ' is on the list' : full ? '12 shifts is the most' : '+ Add ' + span(cur[0], cur[1]) });
+    add.disabled = has || full;
+    add.onclick = () => keep(list.concat([cur.slice()]));
+    const out = [head, el('div', { className: 'chips' }, ...rows), el('div', { className: 'chips' }, add), el('p', { className: 'note small', textContent: 'Pick a time in From and To above, then add it.' })];
+    if (st.leadTimes) {
+      const back = el('button', { className: 'chip ghosty', type: 'button', textContent: 'Back to the usual shifts' });
+      back.onclick = () => { delete st.leadTimes; save(); renderPicker(); };
+      out.push(el('div', { className: 'chips' }, back));
+    }
+    return out;
+  }
   /* a person's usual time (none = the shift's hours): used for any day where nobody set their time yet */
   function usualButton(per, st, fn) {
     const own = per.start != null || !!per.hrs, s = per.start != null ? per.start : st.shiftStart, h = per.hrs || st.shiftHours;
@@ -2130,7 +2170,7 @@
     const people = state.people.slice().sort((a, b) => a.name.localeCompare(b.name));
     const chips = el('div', { className: 'chips' }, ...people.map((x) => chip(nameOf(x.id), p.working.indexOf(x.id) >= 0, () => adjust((q) => toggle(q.working, x.id))))); // a made board is kept
     const every = crewOf(p).length === state.people.length;
-    chips.append(chip(every ? 'Clear all' : 'Everyone', false, () => { const q = plan(); q.working = every ? [] : state.people.map((x) => x.id); changed(); }, 'small ghosty'));
+    if (!every) chips.append(chip('Everyone', false, () => { const q = plan(); q.working = state.people.map((x) => x.id); changed(); }, 'small ghosty'));
     // how many spots this crew covers (Luis asked: not every day has 20 people); the board fills them top to bottom
     const sp0 = spans(p)[0], firsts = slots(p).filter((s) => !s.n && openAt(p, s, sp0 ? sp0.s : S().shiftStart)).length, n = crewOf(p).length;
     const cover = !n ? '' : n < firsts ? ' · enough for ' + n + ' of ' + firsts + ' spots' : ' · enough for every spot';
@@ -2140,7 +2180,23 @@
     const leads = leadLine(p);
     box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover),
       ...(leads ? [el('p', { className: 'note lead-line', textContent: leads })] : []),
-      ...(fresh.length ? [el('p', { className: 'note pick-note', textContent: 'No levels picked yet for ' + names + ': they count as OK on every spot.' }), pick] : []), copyBtn()));
+      ...(fresh.length ? [el('p', { className: 'note pick-note', textContent: 'No levels picked yet for ' + names + ': they count as OK on every spot.' }), pick] : []), copyBtn(),
+      ...(dayUsed(p) ? [clearBtn()] : [])));
+  }
+  /* Clear this day (Luis asked, Dec 25: start over in one go instead of taking people off one by one): who works, their times, the
+     board, lunches, picks and spot changes for this day go; the team and settings stay. Tap twice, like Remove. */
+  const dayUsed = (p) => crewOf(p).length || p.done || Object.keys(p.times).length || (p.seats && p.seats.length) || p.start != null || p.mode;
+  function clearBtn() {
+    const b = el('button', { className: 'mini danger clear-day', type: 'button', textContent: 'Clear this day' });
+    b.setAttribute('aria-label', 'Clear this day: who works, times and the board');
+    const dw = dayWord(date);
+    sure(b, 'Tap again to clear ' + (/^(Today|Tomorrow|Yesterday)$/.test(dw) ? dw.toLowerCase() : dw), () => {
+      state.plans[date] = blank(); // an empty day, saved like any change (both phones get it)
+      if (lastChange && lastChange.date === date) lastChange = null;
+      view = null; save(); renderShift();
+      say(dayWord(date) + ' is cleared.');
+    });
+    return b;
   }
   /* who leads that day, worked out from who is in (leadAt): "Leads: Ava" or "Leads: Ben 6–2:30, Ava 2:30–6:30" */
   function leadLine(p) {
@@ -3083,7 +3139,7 @@
     if (!dev || !dev.changes.length || $('devSave').disabled) return;
     const label = dev.changes.join(', ').slice(0, 140), before = state;
     const doc = clone(state);
-    doc.people = clone(dev.d.people); doc.settings = Object.assign(clone(dev.d.settings), { recentTimes: state.settings.recentTimes, favTimes: state.settings.favTimes }); doc.config = clone(dev.d.config);
+    doc.people = clone(dev.d.people); doc.settings = Object.assign(clone(dev.d.settings), { recentTimes: state.settings.recentTimes, favTimes: state.settings.favTimes, leadTimes: state.settings.leadTimes }); doc.config = clone(dev.d.config);
     state = norm(doc);
     remakeFuture();
     $('devSave').disabled = true;

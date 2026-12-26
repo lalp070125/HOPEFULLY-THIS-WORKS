@@ -514,6 +514,13 @@ p.dv-bad { white-space: pre-line; color: var(--warn); font-size: 14px; margin: 4
 .tp-st { min-width: 44px; padding: 0 12px 0 8px; border-radius: 0 999px 999px 0; font-size: 18px; line-height: 1; background: rgba(255,255,255,0.1); border-left: 1px solid rgba(255,255,255,0.12); color: var(--mute); }
 .tp-st.on { color: #ffd60a; background: rgba(255,214,10,0.14); }
 .tp-grid { margin: 8px 2px 0; }
+.tp-lh { justify-content: space-between; }
+.tp-edit { min-height: 32px; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #ddd6fe; background: rgba(255,255,255,0.1); }
+.tp-x { min-width: 44px; padding: 0 12px 0 8px; border-radius: 0 999px 999px 0; font-size: 15px; line-height: 1; background: rgba(255,69,58,0.18); border-left: 1px solid rgba(255,255,255,0.12); color: #ff8a80; }
+.tp-plain { pointer-events: none; }
+.tp-add { margin-top: 2px; }
+.tp-add:disabled { opacity: 0.55; }
+.clear-day { display: block; width: 100%; min-height: 44px; margin-top: 16px; }
 .tp-clr { margin-top: 12px; }
 .ol-other { padding: 7px 10px; border-radius: 999px; font-size: 16px; font-weight: 600; background: rgba(255,255,255,0.1); }
 @keyframes tp-fade { from { opacity: 0; } }

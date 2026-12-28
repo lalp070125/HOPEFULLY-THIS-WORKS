@@ -1910,8 +1910,8 @@
      right and can change), kept in settings so both phones see the same ones */
   const leadTimes = () => (S().leadTimes || LEAD_TIMES);
   const maxLen = (s) => Math.min(MAX_H, Math.floor((DAY_LAST - s) / 15) / 4); // a shift ends by 11:30 PM
-  /* a new start keeps the end she picked (Luis asked, Dec 27: no set 6, 7 or 8 hour lengths), moved only to stay 3 to 8 hours */
-  const keepEnd = (s) => { const e = tp.s + tp.h * 60; tp.s = s; tp.h = clamp((e - s) / 60, 3, Math.max(3, maxLen(s))); };
+  /* a new start keeps the length she picked, as before v152 (Luis, Dec 27: "basically the same way"), shortened only to end by 11:30 PM */
+  const keepLen = (s) => { tp.s = s; tp.h = Math.max(3, Math.min(tp.h, maxLen(s))); };
   function timeButton(s, h, label, title, apply, clear, per) { // per: whose time it is (the shift lead gets her usual shifts first)
     const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
     b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
@@ -1953,14 +1953,14 @@
     if (froms.indexOf(tp.s) < 0) froms.push(tp.s); // an older time outside the day still shows as it is
     froms.sort((a, b) => a - b).forEach((m) => from.append(el('option', { value: m, textContent: clock(m) })));
     from.value = String(tp.s);
-    from.onchange = () => { keepEnd(Number(from.value)); renderPicker(); }; // the end time stays where it was picked (Luis asked, Dec 27)
+    from.onchange = () => { keepLen(Number(from.value)); renderPicker(); }; // the length stays, so To moves with it (as before v152: Luis, Dec 27)
     const to = el('select');
     to.setAttribute('aria-label', 'To');
     const fillTo = () => { // To's list follows From (3 to 8 h, ending by 11:30 PM)
       const lens = [];
       for (let n = 3; n <= Math.max(3, maxLen(tp.s)); n += 0.25) lens.push(n);
       if (lens.indexOf(tp.h) < 0) lens.push(tp.h);
-      to.replaceChildren(...lens.sort((a, b) => a - b).map((n) => el('option', { value: n, textContent: clock(tp.s + n * 60) })));
+      to.replaceChildren(...lens.sort((a, b) => a - b).map((n) => el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' })));
       to.value = String(tp.h);
     };
     fillTo();
@@ -1999,7 +1999,7 @@
   }
 
   /* the shift as a bar (Luis asked, Dec 27): drag the left handle for when it starts and the right one for when it ends, any
-     quarter hour from 4:45 AM to 11:30 PM, 3 to 8 hours. Moving the start keeps the end, like From. While a handle moves only the
+     quarter hour from 4:45 AM to 11:30 PM, 3 to 8 hours. Moving the start keeps the length, like From. While a handle moves only the
      bar, its line and From and To change (a full redraw would drop the drag); letting go redraws the picker. */
   function dayBar(from, fillTo) {
     const lo = DAY_FIRST, hi = DAY_LAST, pct = (m) => (clamp(m, lo, hi) - lo) / (hi - lo) * 100;
@@ -2015,7 +2015,7 @@
       a.value = String(clamp(tp.s, lo, hi - 180)); b.value = String(clamp(e, lo + 180, hi));
       from.value = String(tp.s); fillTo();
     };
-    a.oninput = () => { keepEnd(Number(a.value)); paint(); };
+    a.oninput = () => { keepLen(Number(a.value)); paint(); };
     b.oninput = () => { const e = clamp(Number(b.value), tp.s + 180, Math.min(tp.s + MAX_H * 60, hi)); tp.h = (e - tp.s) / 60; paint(); };
     a.onchange = b.onchange = () => renderPicker();
     paint();

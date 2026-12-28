@@ -1,0 +1,2479 @@
+{
+ "made": "2026-12-28T06:58:13.769Z",
+ "file": "shift.js",
+ "layers": [
+  {
+   "id": "L1",
+   "name": "Page and look (front end)",
+   "what": "The HTML views, the CSS, page changes, the home screen and the small building blocks every page uses.",
+   "segments": [
+    {
+     "id": "S01",
+     "name": "Page shell and views",
+     "what": "shift.html views (#v-home, #v-shift, #v-board, #v-team, #v-after, #v-settings, #v-study, #v-dev) and the sheets.",
+     "code": [],
+     "ids": [
+      "v-home",
+      "v-shift",
+      "v-board",
+      "v-team",
+      "v-after",
+      "v-settings",
+      "v-study",
+      "tp",
+      "ol",
+      "sc",
+      "fx"
+     ],
+     "files": [
+      "shift.html",
+      "shift.css"
+     ],
+     "buttons": []
+    },
+    {
+     "id": "S02",
+     "name": "Page changes and back",
+     "what": "iOS push/pop between pages, Back buttons, Back to HOME.",
+     "code": [
+      {
+       "fn": "navTo",
+       "at": "shift.js:1881-1891"
+      },
+      {
+       "fn": "showPage",
+       "at": "shift.js:1892-1900"
+      },
+      {
+       "fn": "go",
+       "at": "shift.js:1901"
+      },
+      {
+       "fn": "back",
+       "at": "shift.js:1902-1906"
+      },
+      {
+       "fn": "swapTo",
+       "at": "shift.js:1907-1910"
+      }
+     ],
+     "ids": [
+      "homeBack"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Cancel",
+       "at": "shift.js:3489"
+      },
+      {
+       "kind": "button",
+       "label": "Done",
+       "at": "shift.js:3489"
+      },
+      {
+       "kind": "button",
+       "label": "Developer: data and rules",
+       "at": "shift.js:3497"
+      },
+      {
+       "kind": "page button",
+       "label": "Back to HOME · #homeBack",
+       "at": "shift.html:41"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-shift",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-board",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-team",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-after",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-study",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-brew",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-settings",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-light",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-dev",
+       "at": "shift.html:50"
+      },
+      {
+       "kind": "page button",
+       "label": "Back · in #v-copy",
+       "at": "shift.html:50"
+      }
+     ]
+    },
+    {
+     "id": "S03",
+     "name": "Home screen",
+     "what": "Greeting, the four cards, the right-now card, the three tiles.",
+     "code": [
+      {
+       "fn": "render",
+       "at": "shift.js:3403-3407"
+      },
+      {
+       "fn": "renderShift",
+       "at": "shift.js:3402"
+      },
+      {
+       "fn": "madeFor",
+       "at": "shift.js:1876"
+      },
+      {
+       "fn": "greeting",
+       "at": "shift.js:2074"
+      },
+      {
+       "fn": "homeCard",
+       "at": "shift.js:2075-2087"
+      },
+      {
+       "fn": "boardDay",
+       "at": "shift.js:2088-2092"
+      },
+      {
+       "fn": "nowCard",
+       "at": "shift.js:2093-2118"
+      },
+      {
+       "fn": "tileOne",
+       "at": "shift.js:2119-2124"
+      },
+      {
+       "fn": "tile",
+       "at": "shift.js:2125-2131"
+      },
+      {
+       "fn": "fitHi",
+       "at": "shift.js:2135-2141"
+      },
+      {
+       "fn": "renderHome",
+       "at": "shift.js:2143-2169"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "o.title + ', ' + o.sub + ', ' + o.pill",
+       "at": "shift.js:2077"
+      },
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:2094"
+      },
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:2120"
+      },
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:2126"
+      }
+     ]
+    },
+    {
+     "id": "S04",
+     "name": "Building blocks",
+     "what": "el, chip, icons, toasts, time text helpers.",
+     "code": [
+      {
+       "fn": "$",
+       "at": "shift.js:46"
+      },
+      {
+       "fn": "clamp",
+       "at": "shift.js:48"
+      },
+      {
+       "fn": "pad",
+       "at": "shift.js:49"
+      },
+      {
+       "fn": "iso",
+       "at": "shift.js:50"
+      },
+      {
+       "fn": "dayFrom",
+       "at": "shift.js:51"
+      },
+      {
+       "fn": "newId",
+       "at": "shift.js:58"
+      },
+      {
+       "fn": "mulberry",
+       "at": "shift.js:59"
+      },
+      {
+       "fn": "clone",
+       "at": "shift.js:61"
+      },
+      {
+       "fn": "ss",
+       "at": "shift.js:125"
+      },
+      {
+       "fn": "when",
+       "at": "shift.js:3424"
+      },
+      {
+       "fn": "el",
+       "at": "shift.js:47"
+      },
+      {
+       "fn": "chip",
+       "at": "shift.js:1912"
+      },
+      {
+       "fn": "toggle",
+       "at": "shift.js:1913"
+      },
+      {
+       "fn": "svg",
+       "at": "shift.js:1871"
+      },
+      {
+       "fn": "icon",
+       "at": "shift.js:1872"
+      },
+      {
+       "fn": "say",
+       "at": "shift.js:361-367"
+      },
+      {
+       "fn": "clock",
+       "at": "shift.js:52"
+      },
+      {
+       "fn": "hour",
+       "at": "shift.js:53"
+      },
+      {
+       "fn": "range",
+       "at": "shift.js:54"
+      },
+      {
+       "fn": "half",
+       "at": "shift.js:55"
+      },
+      {
+       "fn": "hrsText",
+       "at": "shift.js:56"
+      },
+      {
+       "fn": "longDate",
+       "at": "shift.js:57"
+      },
+      {
+       "fn": "shortDate",
+       "at": "shift.js:1874"
+      },
+      {
+       "fn": "dayWord",
+       "at": "shift.js:1875"
+      },
+      {
+       "fn": "nowMin",
+       "at": "shift.js:1873"
+      },
+      {
+       "fn": "ampm",
+       "at": "shift.js:1099"
+      },
+      {
+       "fn": "fromTo",
+       "at": "shift.js:1100"
+      },
+      {
+       "fn": "field",
+       "at": "shift.js:2822"
+      },
+      {
+       "fn": "mini",
+       "at": "shift.js:2823"
+      },
+      {
+       "fn": "sure",
+       "at": "shift.js:2824-2831"
+      },
+      {
+       "fn": "setRow",
+       "at": "shift.js:2670"
+      },
+      {
+       "fn": "select",
+       "at": "shift.js:2671-2675"
+      },
+      {
+       "fn": "lbl",
+       "at": "shift.js:2678"
+      },
+      {
+       "fn": "sw",
+       "at": "shift.js:2669"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "chip",
+       "label": "text",
+       "at": "shift.js:1912"
+      },
+      {
+       "kind": "button",
+       "label": "text",
+       "at": "shift.js:1912"
+      },
+      {
+       "kind": "button",
+       "label": "label",
+       "at": "shift.js:2669"
+      },
+      {
+       "kind": "list",
+       "label": "(pick list)",
+       "at": "shift.js:2672"
+      },
+      {
+       "kind": "button",
+       "label": "text",
+       "at": "shift.js:2823"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "L2",
+   "name": "Data model",
+   "what": "What one saved document holds (team, settings, rules, one plan per day) and the helpers that read it.",
+   "segments": [
+    {
+     "id": "S05",
+     "name": "Rules data and defaults",
+     "what": "DEF_CONFIG (spots, seats, optional seats, weights) and DEFAULTS (settings); checked and applied.",
+     "code": [
+      {
+       "fn": "mergeConfig",
+       "at": "shift.js:65-102"
+      },
+      {
+       "fn": "applyConfig",
+       "at": "shift.js:104-117"
+      },
+      {
+       "fn": "const DEF_CONFIG",
+       "at": "shift.js:15"
+      },
+      {
+       "fn": "const DEFAULTS",
+       "at": "shift.js:35"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S06",
+     "name": "Document and day plans",
+     "what": "norm (loads and upgrades a saved document), blank/fixPlan/plan/peek (one day), people and levels.",
+     "code": [
+      {
+       "fn": "norm",
+       "at": "shift.js:132-157"
+      },
+      {
+       "fn": "blank",
+       "at": "shift.js:370"
+      },
+      {
+       "fn": "fixPlan",
+       "at": "shift.js:371"
+      },
+      {
+       "fn": "plan",
+       "at": "shift.js:372"
+      },
+      {
+       "fn": "peek",
+       "at": "shift.js:373"
+      },
+      {
+       "fn": "modeOf",
+       "at": "shift.js:374"
+      },
+      {
+       "fn": "crewOf",
+       "at": "shift.js:375"
+      },
+      {
+       "fn": "S",
+       "at": "shift.js:158"
+      },
+      {
+       "fn": "person",
+       "at": "shift.js:159"
+      },
+      {
+       "fn": "sameName",
+       "at": "shift.js:162"
+      },
+      {
+       "fn": "nameOf",
+       "at": "shift.js:163-168"
+      },
+      {
+       "fn": "level",
+       "at": "shift.js:172"
+      },
+      {
+       "fn": "rating",
+       "at": "shift.js:175"
+      },
+      {
+       "fn": "notPicked",
+       "at": "shift.js:171"
+      },
+      {
+       "fn": "toPick",
+       "at": "shift.js:173"
+      },
+      {
+       "fn": "picked",
+       "at": "shift.js:174"
+      },
+      {
+       "fn": "critical",
+       "at": "shift.js:176"
+      },
+      {
+       "fn": "lunchOk",
+       "at": "shift.js:177"
+      },
+      {
+       "fn": "count",
+       "at": "shift.js:178"
+      },
+      {
+       "fn": "posOf",
+       "at": "shift.js:179"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S07",
+     "name": "Shift times",
+     "what": "Each person's time that day (timeFor/timeOf) and freezing times on made boards.",
+     "code": [
+      {
+       "fn": "timeFor",
+       "at": "shift.js:385-392"
+      },
+      {
+       "fn": "timeOf",
+       "at": "shift.js:393"
+      },
+      {
+       "fn": "freezeTimes",
+       "at": "shift.js:395-404"
+      },
+      {
+       "fn": "firstIn",
+       "at": "shift.js:405"
+      },
+      {
+       "fn": "here",
+       "at": "shift.js:406"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    }
+   ]
+  },
+  {
+   "id": "L3",
+   "name": "Saving and sync",
+   "what": "Talking to the server, saving on the phone, offline, two phones at once, and reloading after an update.",
+   "segments": [
+    {
+     "id": "S08",
+     "name": "Server calls and saving",
+     "what": "call, save (debounced), push, open, the phone copy (cache), sign-in.",
+     "code": [
+      {
+       "fn": "call",
+       "at": "shift.js:182-194"
+      },
+      {
+       "fn": "setAccess",
+       "at": "shift.js:205"
+      },
+      {
+       "fn": "cache",
+       "at": "shift.js:206"
+      },
+      {
+       "fn": "save",
+       "at": "shift.js:214-222"
+      },
+      {
+       "fn": "push",
+       "at": "shift.js:223-234"
+      },
+      {
+       "fn": "open",
+       "at": "shift.js:3577-3601"
+      },
+      {
+       "fn": "useDoc",
+       "at": "shift.js:3567-3575"
+      },
+      {
+       "fn": "showApp",
+       "at": "shift.js:3576"
+      },
+      {
+       "fn": "showLogin",
+       "at": "shift.js:3562-3566"
+      },
+      {
+       "fn": "putBackPhoneCopy",
+       "at": "shift.js:208-213"
+      }
+     ],
+     "ids": [
+      "lgBtn"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "page button",
+       "label": "Open · #lgBtn",
+       "at": "shift.html:31"
+      }
+     ]
+    },
+    {
+     "id": "S09",
+     "name": "Two phones at once",
+     "what": "Three-way merge of the document, the day plans and the team (names are never lost).",
+     "code": [
+      {
+       "fn": "takeServer",
+       "at": "shift.js:308-320"
+      },
+      {
+       "fn": "mergeDocs",
+       "at": "shift.js:254-275"
+      },
+      {
+       "fn": "mergePlan",
+       "at": "shift.js:280-307"
+      },
+      {
+       "fn": "mergePeople",
+       "at": "shift.js:239-253"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S10",
+     "name": "Offline and updates",
+     "what": "Offline pill and retries, reload after a new version, the test copy switch (LAB).",
+     "code": [
+      {
+       "fn": "offPill",
+       "at": "shift.js:329-334"
+      },
+      {
+       "fn": "paintOffline",
+       "at": "shift.js:335-346"
+      },
+      {
+       "fn": "setOffline",
+       "at": "shift.js:347-353"
+      },
+      {
+       "fn": "retry",
+       "at": "shift.js:354"
+      },
+      {
+       "fn": "explainOffline",
+       "at": "shift.js:355-359"
+      },
+      {
+       "fn": "whenShort",
+       "at": "shift.js:323-328"
+      },
+      {
+       "fn": "const serverVersion",
+       "at": "shift.js:3642"
+      },
+      {
+       "fn": "sw.js",
+       "at": "shift.js:197"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:330"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "L4",
+   "name": "Server (backend)",
+   "what": "The Node routes, the code check, the stores that write the data files, and their safety copies.",
+   "segments": [
+    {
+     "id": "S11",
+     "name": "Routes and code check",
+     "what": "Static files, the Shift Board code (shiftGate), /api/shift and /api/shift-lab.",
+     "code": [
+      {
+       "fn": "function shiftGate",
+       "at": "server.js:307"
+      },
+      {
+       "fn": "'/shift-lab'",
+       "at": "server.js:64"
+      },
+      {
+       "fn": "urlPath.startsWith('/api/shift-lab/')",
+       "at": "server.js:339"
+      },
+      {
+       "fn": "urlPath === '/api/shift/state'",
+       "at": "routes/shift.js:26"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S12",
+     "name": "Stores and safety copies",
+     "what": "shift.json (and shift-lab.json for the test copy), undo history, backups.",
+     "code": [
+      {
+       "fn": "class ShiftStore",
+       "at": "shiftstore.js:62"
+      },
+      {
+       "fn": "const shiftLab = new ShiftStore",
+       "at": "server.js:144"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S13",
+     "name": "Requests, opens, plug (server)",
+     "what": "Ask Luis store, last-opened log, Briturn plug.",
+     "code": [
+      {
+       "fn": "class RequestStore",
+       "at": "shiftrequests.js:36"
+      },
+      {
+       "fn": "class OpenLog",
+       "at": "shiftopens.js:22"
+      },
+      {
+       "fn": "urlPath === '/api/shift/plug'",
+       "at": "routes/shift.js:63"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    }
+   ]
+  },
+  {
+   "id": "L5",
+   "name": "Board engine (rules)",
+   "what": "Making the board: seats, rotations, who goes where, lunches, the lead, training, coverage.",
+   "segments": [
+    {
+     "id": "S14",
+     "name": "Seats and rotations",
+     "what": "slots (seats, optional seats, ranks), spans (rotations, her rotation times), seat changes for a day.",
+     "code": [
+      {
+       "fn": "slots",
+       "at": "shift.js:444-455"
+      },
+      {
+       "fn": "seatsAt",
+       "at": "shift.js:441"
+      },
+      {
+       "fn": "openAt",
+       "at": "shift.js:442"
+      },
+      {
+       "fn": "spans",
+       "at": "shift.js:407-428"
+      },
+      {
+       "fn": "onCuts",
+       "at": "shift.js:431-437"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S15",
+     "name": "Filling one rotation",
+     "what": "buildRound: best total fit, the lead, Training (3rd Machine and Blender rules), keeping a board after a change.",
+     "code": [
+      {
+       "fn": "hungarian",
+       "at": "shift.js:469-492"
+      },
+      {
+       "fn": "emptyRound",
+       "at": "shift.js:495"
+      },
+      {
+       "fn": "dayHistory",
+       "at": "shift.js:496-508"
+      },
+      {
+       "fn": "roleOf",
+       "at": "shift.js:517-522"
+      },
+      {
+       "fn": "leadAt",
+       "at": "shift.js:523-533"
+      },
+      {
+       "fn": "buildRound",
+       "at": "shift.js:534-648"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S16",
+     "name": "The day and lunches",
+     "what": "timeline (hand-offs as people come and go), lunch planning and team clashes, making a board.",
+     "code": [
+      {
+       "fn": "timeline",
+       "at": "shift.js:651-729"
+      },
+      {
+       "fn": "lunchWindow",
+       "at": "shift.js:457-462"
+      },
+      {
+       "fn": "spanOf",
+       "at": "shift.js:463"
+      },
+      {
+       "fn": "lunchHalves",
+       "at": "shift.js:465"
+      },
+      {
+       "fn": "lunchInSpan",
+       "at": "shift.js:466"
+      },
+      {
+       "fn": "planLunches",
+       "at": "shift.js:732-761"
+      },
+      {
+       "fn": "findClash",
+       "at": "shift.js:762-772"
+      },
+      {
+       "fn": "fixLunchGroups",
+       "at": "shift.js:774-797"
+      },
+      {
+       "fn": "spreadLunches",
+       "at": "shift.js:799-816"
+      },
+      {
+       "fn": "fill",
+       "at": "shift.js:817-847"
+      },
+      {
+       "fn": "refill",
+       "at": "shift.js:848"
+      },
+      {
+       "fn": "clashCount",
+       "at": "shift.js:855"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S17",
+     "name": "Keeping a made board",
+     "what": "keepFill/adjust/keepMade: a change moves as few people as it can.",
+     "code": [
+      {
+       "fn": "keepFill",
+       "at": "shift.js:856-901"
+      },
+      {
+       "fn": "adjust",
+       "at": "shift.js:943-954"
+      },
+      {
+       "fn": "keepMade",
+       "at": "shift.js:957-972"
+      },
+      {
+       "fn": "onSkill",
+       "at": "shift.js:973-979"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "S18",
+     "name": "Coverage and warnings",
+     "what": "expected seats for the crew size, warnings, gaps, extras and who learns.",
+     "code": [
+      {
+       "fn": "expected",
+       "at": "shift.js:1033-1051"
+      },
+      {
+       "fn": "wanted",
+       "at": "shift.js:1052"
+      },
+      {
+       "fn": "problems",
+       "at": "shift.js:1053-1078"
+      },
+      {
+       "fn": "gaps",
+       "at": "shift.js:1083-1098"
+      },
+      {
+       "fn": "lineup",
+       "at": "shift.js:987-1004"
+      },
+      {
+       "fn": "extraSpots",
+       "at": "shift.js:1007-1022"
+      },
+      {
+       "fn": "cap",
+       "at": "shift.js:1023"
+      },
+      {
+       "fn": "extraName",
+       "at": "shift.js:1025-1028"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    }
+   ]
+  },
+  {
+   "id": "L6",
+   "name": "Tools (her buttons and sheets)",
+   "what": "One segment per tool she uses. A change to a tool touches its segment only.",
+   "segments": [
+    {
+     "id": "T01",
+     "name": "Pick someone / trade places",
+     "what": "A spot's list on the Board page. Picking someone trades places: the one who had the spot takes theirs, or an open spot they can work; never dropped while a spot they can work is open. A pick that causes a problem opens the fix sheet (OK, do it / Only move).",
+     "code": [
+      {
+       "fn": "applyPick",
+       "at": "shift.js:2387-2406"
+      },
+      {
+       "fn": "pickFor",
+       "at": "shift.js:2407"
+      },
+      {
+       "fn": "tryPick",
+       "at": "shift.js:2441-2481"
+      },
+      {
+       "fn": "issuesAt",
+       "at": "shift.js:2413-2429"
+      },
+      {
+       "fn": "whereAt",
+       "at": "shift.js:2430-2434"
+      },
+      {
+       "fn": "movesIn",
+       "at": "shift.js:2435-2439"
+      },
+      {
+       "fn": "renderFx",
+       "at": "shift.js:2483-2504"
+      },
+      {
+       "fn": "applyFx",
+       "at": "shift.js:2505-2514"
+      },
+      {
+       "fn": "closeFx",
+       "at": "shift.js:2482"
+      }
+     ],
+     "ids": [
+      "fx",
+      "fxCancel"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "OK, do it",
+       "at": "shift.js:2491"
+      },
+      {
+       "kind": "button",
+       "label": "ok ? 'Only move ' + name : 'Move ' + name + ' anyway'",
+       "at": "shift.js:2499"
+      },
+      {
+       "kind": "page button",
+       "label": "Cancel · #fxCancel",
+       "at": "shift.html:168"
+      }
+     ]
+    },
+    {
+     "id": "T02",
+     "name": "Fill the rest",
+     "what": "Her picks stay; everyone else in that rotation is placed again.",
+     "code": [
+      {
+       "fn": "fillRest",
+       "at": "shift.js:2516-2530"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    },
+    {
+     "id": "T03",
+     "name": "Board page",
+     "what": "Rotation tabs, the spot lists, extras and learning, lunches, Shuffle again.",
+     "code": [
+      {
+       "fn": "renderResult",
+       "at": "shift.js:2531-2613"
+      },
+      {
+       "fn": "renderBoard",
+       "at": "shift.js:2614-2618"
+      },
+      {
+       "fn": "nowIndex",
+       "at": "shift.js:2381-2385"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "crewOf(p).length ? 'Make the board' : 'Pick who works'",
+       "at": "shift.js:2535"
+      },
+      {
+       "kind": "button",
+       "label": "Send or save the pictures",
+       "at": "shift.js:2542"
+      },
+      {
+       "kind": "chip",
+       "label": "range(x",
+       "at": "shift.js:2544"
+      },
+      {
+       "kind": "chip",
+       "label": "Edit times",
+       "at": "shift.js:2544"
+      },
+      {
+       "kind": "list",
+       "label": "pos[2] + (count(pos[0]",
+       "at": "shift.js:2558"
+      },
+      {
+       "kind": "button",
+       "label": "Fill the rest automatically",
+       "at": "shift.js:2578"
+      },
+      {
+       "kind": "list",
+       "label": "Lunch for ",
+       "at": "shift.js:2593"
+      },
+      {
+       "kind": "button",
+       "label": "Rotation times",
+       "at": "shift.js:2608"
+      },
+      {
+       "kind": "button",
+       "label": "Shuffle again",
+       "at": "shift.js:2610"
+      }
+     ]
+    },
+    {
+     "id": "T04",
+     "name": "Someone out or late",
+     "what": "Not coming, later, leaving early, someone extra.",
+     "code": [
+      {
+       "fn": "olButton",
+       "at": "shift.js:1374-1379"
+      },
+      {
+       "fn": "openOl",
+       "at": "shift.js:1117"
+      },
+      {
+       "fn": "closeOl",
+       "at": "shift.js:1118"
+      },
+      {
+       "fn": "renderOl",
+       "at": "shift.js:1121-1178"
+      },
+      {
+       "fn": "applyOl",
+       "at": "shift.js:1179-1194"
+      },
+      {
+       "fn": "whoList",
+       "at": "shift.js:1119"
+      },
+      {
+       "fn": "whoText",
+       "at": "shift.js:1120"
+      }
+     ],
+     "ids": [
+      "ol",
+      "olCancel",
+      "olDone"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "chip",
+       "label": "nameOf(id",
+       "at": "shift.js:1128"
+      },
+      {
+       "kind": "button",
+       "label": "label",
+       "at": "shift.js:1135"
+      },
+      {
+       "kind": "list",
+       "label": "Other time",
+       "at": "shift.js:1148"
+      },
+      {
+       "kind": "chip",
+       "label": "(t === now ? 'Now",
+       "at": "shift.js:1154"
+      },
+      {
+       "kind": "chip",
+       "label": "nameOf(x.id",
+       "at": "shift.js:1167"
+      },
+      {
+       "kind": "button",
+       "label": "Someone out or late?",
+       "at": "shift.js:1375"
+      },
+      {
+       "kind": "page button",
+       "label": "Cancel · #olCancel",
+       "at": "shift.html:161"
+      },
+      {
+       "kind": "page button",
+       "label": "Done · #olDone",
+       "at": "shift.html:161"
+      }
+     ]
+    },
+    {
+     "id": "T05",
+     "name": "Spot closed or rush",
+     "what": "A spot closed, or one more for a while, for one day.",
+     "code": [
+      {
+       "fn": "scButton",
+       "at": "shift.js:1365-1370"
+      },
+      {
+       "fn": "openSc",
+       "at": "shift.js:1311"
+      },
+      {
+       "fn": "closeSc",
+       "at": "shift.js:1312"
+      },
+      {
+       "fn": "renderSc",
+       "at": "shift.js:1313-1350"
+      },
+      {
+       "fn": "applySc",
+       "at": "shift.js:1351-1364"
+      },
+      {
+       "fn": "seatNote",
+       "at": "shift.js:1371-1373"
+      },
+      {
+       "fn": "seatText",
+       "at": "shift.js:1254-1258"
+      },
+      {
+       "fn": "dayRange",
+       "at": "shift.js:1252"
+      },
+      {
+       "fn": "nowHalf",
+       "at": "shift.js:1253"
+      }
+     ],
+     "ids": [
+      "sc",
+      "scCancel",
+      "scDone"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "chip",
+       "label": "pos[1]",
+       "at": "shift.js:1319"
+      },
+      {
+       "kind": "button",
+       "label": "label",
+       "at": "shift.js:1326"
+      },
+      {
+       "kind": "chip",
+       "label": "All day",
+       "at": "shift.js:1336"
+      },
+      {
+       "kind": "chip",
+       "label": "(started && t === first ? 'Now",
+       "at": "shift.js:1337"
+      },
+      {
+       "kind": "chip",
+       "label": "The end",
+       "at": "shift.js:1339"
+      },
+      {
+       "kind": "chip",
+       "label": "clock(t",
+       "at": "shift.js:1340"
+      },
+      {
+       "kind": "button",
+       "label": "Spot closed or rush?",
+       "at": "shift.js:1366"
+      },
+      {
+       "kind": "page button",
+       "label": "Cancel · #scCancel",
+       "at": "shift.html:175"
+      },
+      {
+       "kind": "page button",
+       "label": "Done · #scDone",
+       "at": "shift.html:175"
+      }
+     ]
+    },
+    {
+     "id": "T06",
+     "name": "Rotation times",
+     "what": "Edit times: every rotation's start and end, Split, Remove.",
+     "code": [
+      {
+       "fn": "openRt",
+       "at": "shift.js:1264-1269"
+      },
+      {
+       "fn": "closeRt",
+       "at": "shift.js:1270"
+      },
+      {
+       "fn": "renderRt",
+       "at": "shift.js:1274-1301"
+      },
+      {
+       "fn": "applyRt",
+       "at": "shift.js:1302-1310"
+      }
+     ],
+     "ids": [
+      "rt",
+      "rtCancel",
+      "rtDone"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "list",
+       "label": "label",
+       "at": "shift.js:1278"
+      },
+      {
+       "kind": "button",
+       "label": "Split",
+       "at": "shift.js:1293"
+      },
+      {
+       "kind": "button",
+       "label": "Remove",
+       "at": "shift.js:1294"
+      },
+      {
+       "kind": "page button",
+       "label": "Cancel · #rtCancel",
+       "at": "shift.html:182"
+      },
+      {
+       "kind": "page button",
+       "label": "Done · #rtDone",
+       "at": "shift.html:182"
+      }
+     ]
+    },
+    {
+     "id": "T07",
+     "name": "Change card and Undo",
+     "what": "After a change: who moved, Show all, Undo, OK, Send the new pictures.",
+     "code": [
+      {
+       "fn": "changeCard",
+       "at": "shift.js:1196-1218"
+      },
+      {
+       "fn": "diffBoards",
+       "at": "shift.js:904-941"
+      },
+      {
+       "fn": "undoChange",
+       "at": "shift.js:980-985"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Show all ",
+       "at": "shift.js:1204"
+      },
+      {
+       "kind": "button",
+       "label": "Undo",
+       "at": "shift.js:1208"
+      },
+      {
+       "kind": "button",
+       "label": "OK",
+       "at": "shift.js:1208"
+      },
+      {
+       "kind": "button",
+       "label": "Send the new pictures",
+       "at": "shift.js:1211"
+      }
+     ]
+    },
+    {
+     "id": "T08",
+     "name": "Coverage box",
+     "what": "Spots open part of the day, with Move suggestions.",
+     "code": [
+      {
+       "fn": "coverageBox",
+       "at": "shift.js:1380-1405"
+      },
+      {
+       "fn": "gapText",
+       "at": "shift.js:1101"
+      },
+      {
+       "fn": "gapsFor",
+       "at": "shift.js:1102"
+      },
+      {
+       "fn": "coverFor",
+       "at": "shift.js:1106-1113"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:1391"
+      },
+      {
+       "kind": "button",
+       "label": "Move ",
+       "at": "shift.js:1396"
+      }
+     ]
+    },
+    {
+     "id": "T09",
+     "name": "Check a time",
+     "what": "A time that overlaps nobody (6 PM for 6 AM), with a one-tap fix.",
+     "code": [
+      {
+       "fn": "oddTimes",
+       "at": "shift.js:1221-1231"
+      },
+      {
+       "fn": "oddBox",
+       "at": "shift.js:1232-1246"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Make it ",
+       "at": "shift.js:1239"
+      }
+     ]
+    },
+    {
+     "id": "T10",
+     "name": "Time picker",
+     "what": "From/To, the start and end bar, Favorites, Quick picks, her shift lead shifts (Edit).",
+     "code": [
+      {
+       "fn": "timeButton",
+       "at": "shift.js:1929-1934"
+      },
+      {
+       "fn": "closePicker",
+       "at": "shift.js:1935"
+      },
+      {
+       "fn": "useTime",
+       "at": "shift.js:1936-1942"
+      },
+      {
+       "fn": "starTime",
+       "at": "shift.js:1943-1948"
+      },
+      {
+       "fn": "usualTimes",
+       "at": "shift.js:1950-1958"
+      },
+      {
+       "fn": "renderPicker",
+       "at": "shift.js:1959-2013"
+      },
+      {
+       "fn": "dayBar",
+       "at": "shift.js:2018-2037"
+      },
+      {
+       "fn": "leadSection",
+       "at": "shift.js:2039-2063"
+      },
+      {
+       "fn": "usualButton",
+       "at": "shift.js:2065-2069"
+      },
+      {
+       "fn": "usualNote",
+       "at": "shift.js:2070"
+      },
+      {
+       "fn": "span",
+       "at": "shift.js:1919"
+      },
+      {
+       "fn": "sameTime",
+       "at": "shift.js:1920"
+      },
+      {
+       "fn": "okPick",
+       "at": "shift.js:1921"
+      },
+      {
+       "fn": "leadTimes",
+       "at": "shift.js:1925"
+      },
+      {
+       "fn": "maxLen",
+       "at": "shift.js:1926"
+      },
+      {
+       "fn": "keepLen",
+       "at": "shift.js:1928"
+      }
+     ],
+     "ids": [
+      "tp",
+      "tpCancel",
+      "tpDone"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "span(s",
+       "at": "shift.js:1930"
+      },
+      {
+       "kind": "list",
+       "label": "From",
+       "at": "shift.js:1963"
+      },
+      {
+       "kind": "list",
+       "label": "To",
+       "at": "shift.js:1971"
+      },
+      {
+       "kind": "button",
+       "label": "fav ? '★ Favorite' : '☆ Add to favorites'",
+       "at": "shift.js:1982"
+      },
+      {
+       "kind": "button",
+       "label": "span(t[0]",
+       "at": "shift.js:1987"
+      },
+      {
+       "kind": "button",
+       "label": "on ? '★' : '☆'",
+       "at": "shift.js:1990"
+      },
+      {
+       "kind": "button",
+       "label": "tp.clear.label",
+       "at": "shift.js:2002"
+      },
+      {
+       "kind": "button",
+       "label": "tp.edit ? 'Done' : 'Edit'",
+       "at": "shift.js:2041"
+      },
+      {
+       "kind": "button",
+       "label": "\\u2715",
+       "at": "shift.js:2047"
+      },
+      {
+       "kind": "button",
+       "label": "has ? span(cur[0]",
+       "at": "shift.js:2053"
+      },
+      {
+       "kind": "button",
+       "label": "Back to the usual shifts",
+       "at": "shift.js:2058"
+      },
+      {
+       "kind": "page button",
+       "label": "Cancel · #tpCancel",
+       "at": "shift.html:188"
+      },
+      {
+       "kind": "page button",
+       "label": "Done · #tpDone",
+       "at": "shift.html:188"
+      }
+     ]
+    },
+    {
+     "id": "T11",
+     "name": "Tomorrow page (who works)",
+     "what": "Day chips, who is working, Everyone, times, Safe/Training, who leads, Clear this day.",
+     "code": [
+      {
+       "fn": "renderSetup",
+       "at": "shift.js:2373-2378"
+      },
+      {
+       "fn": "renderDays",
+       "at": "shift.js:2281-2286"
+      },
+      {
+       "fn": "renderWorking",
+       "at": "shift.js:2287-2311"
+      },
+      {
+       "fn": "renderTimes",
+       "at": "shift.js:2340-2356"
+      },
+      {
+       "fn": "renderMode",
+       "at": "shift.js:2357-2372"
+      },
+      {
+       "fn": "leadLine",
+       "at": "shift.js:2328-2339"
+      },
+      {
+       "fn": "dayUsed",
+       "at": "shift.js:2314"
+      },
+      {
+       "fn": "clearBtn",
+       "at": "shift.js:2315-2326"
+      },
+      {
+       "fn": "changed",
+       "at": "shift.js:2071"
+      }
+     ],
+     "ids": [
+      "make"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Copy a past day",
+       "at": "shift.js:2282"
+      },
+      {
+       "kind": "button",
+       "label": "Copy a past day",
+       "at": "shift.js:2289"
+      },
+      {
+       "kind": "button",
+       "label": "Add your people",
+       "at": "shift.js:2291"
+      },
+      {
+       "kind": "chip",
+       "label": "nameOf(x.id",
+       "at": "shift.js:2297"
+      },
+      {
+       "kind": "chip",
+       "label": "Everyone",
+       "at": "shift.js:2299"
+      },
+      {
+       "kind": "button",
+       "label": "Pick levels",
+       "at": "shift.js:2304"
+      },
+      {
+       "kind": "button",
+       "label": "Clear this day",
+       "at": "shift.js:2316"
+      },
+      {
+       "kind": "button",
+       "label": "label",
+       "at": "shift.js:2360"
+      },
+      {
+       "kind": "page button",
+       "label": "Make the board · #make",
+       "at": "shift.html:61"
+      }
+     ]
+    },
+    {
+     "id": "T12",
+     "name": "Copy a past day",
+     "what": "Start a day from an earlier one, edit, Save.",
+     "code": [
+      {
+       "fn": "openCopy",
+       "at": "shift.js:3334-3337"
+      },
+      {
+       "fn": "renderCopy",
+       "at": "shift.js:3338-3388"
+      },
+      {
+       "fn": "saveCopy",
+       "at": "shift.js:3389-3400"
+      },
+      {
+       "fn": "copyFrom",
+       "at": "shift.js:3329-3333"
+      },
+      {
+       "fn": "pastDays",
+       "at": "shift.js:3328"
+      },
+      {
+       "fn": "crewOn",
+       "at": "shift.js:3327"
+      },
+      {
+       "fn": "addDays",
+       "at": "shift.js:3325"
+      },
+      {
+       "fn": "dayName",
+       "at": "shift.js:3326"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:3348"
+      },
+      {
+       "kind": "chip",
+       "label": "nameOf(x.id",
+       "at": "shift.js:3366"
+      },
+      {
+       "kind": "button",
+       "label": "Save: ",
+       "at": "shift.js:3382"
+      },
+      {
+       "kind": "button",
+       "label": "Cancel",
+       "at": "shift.js:3384"
+      }
+     ]
+    },
+    {
+     "id": "T13",
+     "name": "Pictures and Send to the crew",
+     "what": "Whole-day board and Who goes where pictures, Save, share sheet.",
+     "code": [
+      {
+       "fn": "showPictures",
+       "at": "shift.js:1824-1844"
+      },
+      {
+       "fn": "canvasFor",
+       "at": "shift.js:1530-1539"
+      },
+      {
+       "fn": "font",
+       "at": "shift.js:1540"
+      },
+      {
+       "fn": "wrap",
+       "at": "shift.js:1541-1547"
+      },
+      {
+       "fn": "shortNames",
+       "at": "shift.js:1549-1559"
+      },
+      {
+       "fn": "boardColumn",
+       "at": "shift.js:1562-1635"
+      },
+      {
+       "fn": "drawBoard",
+       "at": "shift.js:1640-1734"
+      },
+      {
+       "fn": "dayOf",
+       "at": "shift.js:1736-1755"
+      },
+      {
+       "fn": "drawArrivals",
+       "at": "shift.js:1756-1786"
+      },
+      {
+       "fn": "savePicture",
+       "at": "shift.js:1787-1798"
+      },
+      {
+       "fn": "sendToCrew",
+       "at": "shift.js:1801-1823"
+      }
+     ],
+     "ids": [
+      "picsClose"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Send to the crew",
+       "at": "shift.js:1802"
+      },
+      {
+       "kind": "button",
+       "label": "Fix it first",
+       "at": "shift.js:1831"
+      },
+      {
+       "kind": "button",
+       "label": "Save ",
+       "at": "shift.js:1839"
+      },
+      {
+       "kind": "page button",
+       "label": "Done · #picsClose",
+       "at": "shift.html:141"
+      }
+     ]
+    },
+    {
+     "id": "T14",
+     "name": "Team page",
+     "what": "Add people, rename, levels per spot, usual times, Remove.",
+     "code": [
+      {
+       "fn": "renderTeam",
+       "at": "shift.js:2713-2773"
+      },
+      {
+       "fn": "addPeople",
+       "at": "shift.js:3408-3417"
+      },
+      {
+       "fn": "profile",
+       "at": "shift.js:1453-1465"
+      }
+     ],
+     "ids": [
+      "add"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Remove",
+       "at": "shift.js:2729"
+      },
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:2752"
+      },
+      {
+       "kind": "page button",
+       "label": "Add · #add",
+       "at": "shift.html:78"
+      }
+     ]
+    },
+    {
+     "id": "T15",
+     "name": "After the shift",
+     "what": "Questions about spots, score changes, history.",
+     "code": [
+      {
+       "fn": "renderReview",
+       "at": "shift.js:2621-2657"
+      },
+      {
+       "fn": "applyReview",
+       "at": "shift.js:1423-1439"
+      },
+      {
+       "fn": "reviewDue",
+       "at": "shift.js:1440-1450"
+      },
+      {
+       "fn": "countPlan",
+       "at": "shift.js:1408-1422"
+      },
+      {
+       "fn": "renderHistory",
+       "at": "shift.js:2658-2666"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "chip",
+       "label": "t",
+       "at": "shift.js:2637"
+      },
+      {
+       "kind": "chip",
+       "label": "t",
+       "at": "shift.js:2639"
+      },
+      {
+       "kind": "chip",
+       "label": "Nothing",
+       "at": "shift.js:2639"
+      },
+      {
+       "kind": "chip",
+       "label": "range(sp",
+       "at": "shift.js:2642"
+      },
+      {
+       "kind": "chip",
+       "label": "All day",
+       "at": "shift.js:2642"
+      },
+      {
+       "kind": "chip",
+       "label": "t",
+       "at": "shift.js:2645"
+      },
+      {
+       "kind": "chip",
+       "label": "No",
+       "at": "shift.js:2645"
+      },
+      {
+       "kind": "button",
+       "label": "Done",
+       "at": "shift.js:2646"
+      },
+      {
+       "kind": "button",
+       "label": "Skip this shift",
+       "at": "shift.js:2653"
+      }
+     ]
+    },
+    {
+     "id": "T16",
+     "name": "Settings page",
+     "what": "Shift hours, name, rotations, people per spot, lunch, key spots.",
+     "code": [
+      {
+       "fn": "renderSettings",
+       "at": "shift.js:2679-2710"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "chip",
+       "label": "pos[1] + ' × ' + n",
+       "at": "shift.js:2690"
+      },
+      {
+       "kind": "chip",
+       "label": "name",
+       "at": "shift.js:2692"
+      },
+      {
+       "kind": "button",
+       "label": "Log out",
+       "at": "shift.js:2693"
+      }
+     ]
+    },
+    {
+     "id": "T17",
+     "name": "Test shift",
+     "what": "Made-up crew, never saved; Exit test.",
+     "code": [
+      {
+       "fn": "startTest",
+       "at": "shift.js:1488-1520"
+      },
+      {
+       "fn": "endTest",
+       "at": "shift.js:1521-1526"
+      },
+      {
+       "fn": "mixedSkills",
+       "at": "shift.js:1471-1487"
+      }
+     ],
+     "ids": [
+      "exitTest",
+      "banner"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "page button",
+       "label": "Exit · #exitTest",
+       "at": "shift.html:135"
+      }
+     ]
+    },
+    {
+     "id": "T18",
+     "name": "Ask Luis",
+     "what": "Speech-bubble button and sheet on every page.",
+     "code": [
+      {
+       "fn": "askWhere",
+       "at": "shift.js:3425-3430"
+      },
+      {
+       "fn": "askButton",
+       "at": "shift.js:3431-3437"
+      },
+      {
+       "fn": "paintAsk",
+       "at": "shift.js:3439"
+      },
+      {
+       "fn": "paintSend",
+       "at": "shift.js:3440"
+      },
+      {
+       "fn": "renderAsks",
+       "at": "shift.js:3441-3448"
+      },
+      {
+       "fn": "openAsk",
+       "at": "shift.js:3449-3460"
+      },
+      {
+       "fn": "closeAsk",
+       "at": "shift.js:3461"
+      },
+      {
+       "fn": "sendAsk",
+       "at": "shift.js:3462-3479"
+      }
+     ],
+     "ids": [
+      "ask",
+      "askClose",
+      "askSend",
+      "askText"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Ask Luis: a fix or a question",
+       "at": "shift.js:3432"
+      },
+      {
+       "kind": "page button",
+       "label": "Close · #askClose",
+       "at": "shift.html:149"
+      },
+      {
+       "kind": "page button",
+       "label": "Send to Luis · #askSend",
+       "at": "shift.html:153"
+      }
+     ]
+    },
+    {
+     "id": "T19",
+     "name": "Light Off button",
+     "what": "Her Briturn plug card (no plug in the test copy).",
+     "code": [
+      {
+       "fn": "plugCall",
+       "at": "shift.js:2175-2179"
+      },
+      {
+       "fn": "loadPlug",
+       "at": "shift.js:2180"
+      },
+      {
+       "fn": "plugOff",
+       "at": "shift.js:2181-2189"
+      },
+      {
+       "fn": "paintPlug",
+       "at": "shift.js:2190"
+      },
+      {
+       "fn": "lightCard",
+       "at": "shift.js:2191-2205"
+      },
+      {
+       "fn": "renderLight",
+       "at": "shift.js:2206-2248"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Light settings",
+       "at": "shift.js:2194"
+      },
+      {
+       "kind": "button",
+       "label": "!on ? 'Sign in' : plugBusy ? 'Turning off…' : 'Off'",
+       "at": "shift.js:2200"
+      },
+      {
+       "kind": "button",
+       "label": "plugBusy ? 'Signing in…' : 'Sign in'",
+       "at": "shift.js:2216"
+      },
+      {
+       "kind": "button",
+       "label": "plugBusy ? 'Turning off…' : 'Off'",
+       "at": "shift.js:2229"
+      },
+      {
+       "kind": "chip",
+       "label": "d.name + (d.online ? '' : ' (offline",
+       "at": "shift.js:2237"
+      },
+      {
+       "kind": "button",
+       "label": "Find plugs again",
+       "at": "shift.js:2240"
+      },
+      {
+       "kind": "button",
+       "label": "Sign out",
+       "at": "shift.js:2242"
+      }
+     ]
+    },
+    {
+     "id": "T20",
+     "name": "Study",
+     "what": "Brewista 101 & Scoops Test (shift-study.html) and study links.",
+     "code": [
+      {
+       "fn": "renderStudy",
+       "at": "shift.js:2252-2273"
+      },
+      {
+       "fn": "openBrew",
+       "at": "shift.js:2274-2278"
+      }
+     ],
+     "ids": [],
+     "files": [
+      "shift-study.html"
+     ],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "(icon)",
+       "at": "shift.js:2257"
+      }
+     ]
+    },
+    {
+     "id": "T21",
+     "name": "What's new card",
+     "what": "Once per update, Shift Board entries only (whatsnew.js).",
+     "code": [
+      {
+       "fn": "window.whatsNew && !stash",
+       "at": "shift.js:3586"
+      }
+     ],
+     "ids": [],
+     "files": [
+      "whatsnew.js"
+     ],
+     "buttons": []
+    },
+    {
+     "id": "T22",
+     "name": "Last opened (sent quietly)",
+     "what": "Queues each visit and sends it; only Luis sees the list.",
+     "code": [
+      {
+       "fn": "seen",
+       "at": "shift.js:3529"
+      },
+      {
+       "fn": "opensQueue",
+       "at": "shift.js:3530"
+      },
+      {
+       "fn": "deviceKind",
+       "at": "shift.js:3531-3539"
+      },
+      {
+       "fn": "visitStart",
+       "at": "shift.js:3540-3548"
+      },
+      {
+       "fn": "sendOpens",
+       "at": "shift.js:3550-3559"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": []
+    }
+   ]
+  },
+  {
+   "id": "L7",
+   "name": "Developer page (Luis only)",
+   "what": "The owner-only page: rules, team scores, who leads, history, test day.",
+   "segments": [
+    {
+     "id": "D01",
+     "name": "Developer page frame",
+     "what": "Draft with Save/Discard, sections, Save keeps a copy, Undo.",
+     "code": [
+      {
+       "fn": "newDraft",
+       "at": "shift.js:2780"
+      },
+      {
+       "fn": "openDev",
+       "at": "shift.js:2781-2786"
+      },
+      {
+       "fn": "loadOpens",
+       "at": "shift.js:2787-2793"
+      },
+      {
+       "fn": "loadHist",
+       "at": "shift.js:2794-2801"
+      },
+      {
+       "fn": "mark",
+       "at": "shift.js:2802"
+      },
+      {
+       "fn": "paintDevBar",
+       "at": "shift.js:2803-2808"
+      },
+      {
+       "fn": "devSection",
+       "at": "shift.js:2850-2856"
+      },
+      {
+       "fn": "redo",
+       "at": "shift.js:2857"
+      },
+      {
+       "fn": "renderDev",
+       "at": "shift.js:2858-2863"
+      },
+      {
+       "fn": "devSave",
+       "at": "shift.js:3278-3303"
+      },
+      {
+       "fn": "devUndo",
+       "at": "shift.js:3304-3320"
+      },
+      {
+       "fn": "remakeFuture",
+       "at": "shift.js:3272-3277"
+      },
+      {
+       "fn": "wait",
+       "at": "shift.js:2779"
+      }
+     ],
+     "ids": [
+      "devSave",
+      "devDiscard",
+      "devBar"
+     ],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "page button",
+       "label": "Discard · #devDiscard",
+       "at": "shift.html:136"
+      },
+      {
+       "kind": "page button",
+       "label": "Save · #devSave",
+       "at": "shift.html:136"
+      }
+     ]
+    },
+    {
+     "id": "D02",
+     "name": "Developer sections",
+     "what": "Team and scores, who leads, spots, spot types, lunch, rotations, weights, review, study links, test day, last opened, history, raw data.",
+     "code": [
+      {
+       "fn": "devTeam",
+       "at": "shift.js:2865-2880"
+      },
+      {
+       "fn": "devPerson",
+       "at": "shift.js:2881-2932"
+      },
+      {
+       "fn": "devSpots",
+       "at": "shift.js:2934-2965"
+      },
+      {
+       "fn": "devTypes",
+       "at": "shift.js:2967-2996"
+      },
+      {
+       "fn": "devLunch",
+       "at": "shift.js:2998-3007"
+      },
+      {
+       "fn": "devRot",
+       "at": "shift.js:3009-3015"
+      },
+      {
+       "fn": "devWeights",
+       "at": "shift.js:3017-3035"
+      },
+      {
+       "fn": "devReview",
+       "at": "shift.js:3037-3056"
+      },
+      {
+       "fn": "devRoles",
+       "at": "shift.js:3060-3072"
+      },
+      {
+       "fn": "devStudy",
+       "at": "shift.js:3073-3095"
+      },
+      {
+       "fn": "parseCrew",
+       "at": "shift.js:3099-3140"
+      },
+      {
+       "fn": "crewNames",
+       "at": "shift.js:3142-3151"
+      },
+      {
+       "fn": "devTestDay",
+       "at": "shift.js:3152-3197"
+      },
+      {
+       "fn": "openWhen",
+       "at": "shift.js:3199-3204"
+      },
+      {
+       "fn": "agoText",
+       "at": "shift.js:3205-3211"
+      },
+      {
+       "fn": "devOpens",
+       "at": "shift.js:3212-3227"
+      },
+      {
+       "fn": "devHist",
+       "at": "shift.js:3228-3240"
+      },
+      {
+       "fn": "devData",
+       "at": "shift.js:3242-3257"
+      },
+      {
+       "fn": "safetyCopies",
+       "at": "shift.js:3259-3269"
+      },
+      {
+       "fn": "numIn",
+       "at": "shift.js:2809-2815"
+      },
+      {
+       "fn": "textIn",
+       "at": "shift.js:2816-2821"
+      },
+      {
+       "fn": "byName",
+       "at": "shift.js:2832"
+      },
+      {
+       "fn": "scoreRange",
+       "at": "shift.js:2833"
+      }
+     ],
+     "ids": [],
+     "files": [],
+     "buttons": [
+      {
+       "kind": "button",
+       "label": "Add",
+       "at": "shift.js:2869"
+      },
+      {
+       "kind": "mini",
+       "label": "Reset scores",
+       "at": "shift.js:2918"
+      },
+      {
+       "kind": "mini",
+       "label": "Remove",
+       "at": "shift.js:2920"
+      },
+      {
+       "kind": "mini",
+       "label": "↑",
+       "at": "shift.js:2940"
+      },
+      {
+       "kind": "mini",
+       "label": "↓",
+       "at": "shift.js:2941"
+      },
+      {
+       "kind": "mini",
+       "label": "Remove",
+       "at": "shift.js:2942"
+      },
+      {
+       "kind": "button",
+       "label": "+ Add a spot",
+       "at": "shift.js:2957"
+      },
+      {
+       "kind": "mini",
+       "label": "Remove",
+       "at": "shift.js:2971"
+      },
+      {
+       "kind": "button",
+       "label": "Add",
+       "at": "shift.js:2984"
+      },
+      {
+       "kind": "button",
+       "label": "Back to the original numbers",
+       "at": "shift.js:3020"
+      },
+      {
+       "kind": "button",
+       "label": "Back to the original numbers",
+       "at": "shift.js:3040"
+      },
+      {
+       "kind": "list",
+       "label": "(pick list)",
+       "at": "shift.js:3064"
+      },
+      {
+       "kind": "button",
+       "label": "Remove",
+       "at": "shift.js:3086"
+      },
+      {
+       "kind": "button",
+       "label": "Add a study page",
+       "at": "shift.js:3091"
+      },
+      {
+       "kind": "button",
+       "label": "Open test day",
+       "at": "shift.js:3159"
+      },
+      {
+       "kind": "button",
+       "label": "Clear",
+       "at": "shift.js:3160"
+      },
+      {
+       "kind": "button",
+       "label": "Add to the team",
+       "at": "shift.js:3161"
+      },
+      {
+       "kind": "button",
+       "label": "Undo: ",
+       "at": "shift.js:3233"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

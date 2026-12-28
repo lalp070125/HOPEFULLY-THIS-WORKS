@@ -59,7 +59,12 @@ const FILES = {
   '/shift-icon-192.png': ['shift-icon-192.png', 'image/png'],
   '/shift-icon-512.png': ['shift-icon-512.png', 'image/png'],
   '/shift-touch-icon.png': ['shift-touch-icon.png', 'image/png'],
-  '/shift-study.html': ['shift-study.html', 'text/html; charset=utf-8'], // Brewista 101 & Scoops Test, built into Shift Board's Study page
+  '/shift-study.html': ['shift-study.html', 'text/html; charset=utf-8'],
+  // the test copy of Shift Board (Luis, Dec 28): its own page, script and look, and its own saved data (/api/shift-lab, shift-lab.json)
+  '/shift-lab': ['shift-lab.html', 'text/html; charset=utf-8'],
+  '/shift-lab/': ['shift-lab.html', 'text/html; charset=utf-8'],
+  '/shift-lab.js': ['shift-lab.js', 'text/javascript; charset=utf-8'],
+  '/shift-lab.css': ['shift-lab.css', 'text/css; charset=utf-8'], // Brewista 101 & Scoops Test, built into Shift Board's Study page
   '/fonts/anton.woff2': ['fonts/anton.woff2', 'font/woff2'],
   '/fonts/montserrat.woff2': ['fonts/montserrat.woff2', 'font/woff2'],
   '/fonts/montserrat-i800.woff2': ['fonts/montserrat-i800.woff2', 'font/woff2'],
@@ -132,6 +137,14 @@ const { OpenLog } = require('./shiftopens');
 const { Briturn } = require('./briturn');
 const briturn = new Briturn({ file: path.join(path.dirname(sessionFile), 'briturn.json') }); // her Briturn plug's login (Off button on Shift Board)
 const shiftOpens = new OpenLog({ file: path.join(path.dirname(sessionFile), 'shift-opens.json') }); // when the lead's code opened Shift Board (Developer page only)
+/* The test copy's data (Luis, Dec 28: "nothing bad is supposed to happen to the current dashboard"): its own files, its own safety
+   copies and undo list, and no fallback to the live board's backups. It starts as a copy of the live data once, then never reads or
+   writes the live files again. No plug: its Off button does nothing. */
+const dataDir = path.dirname(sessionFile);
+const shiftLab = new ShiftStore({ file: path.join(dataDir, 'shift-lab.json'), histFile: path.join(dataDir, 'shift-lab-history.json'), backupDir: path.join(dataDir, 'shift-lab-backups'), appBackupDir: path.join(dataDir, 'shift-lab-no-app-backups') });
+if (!shiftLab.doc && shift.doc) { const r = shiftLab.put(JSON.parse(JSON.stringify(shift.doc)), 0); if (!r.ok) console.error('Shift Board test copy: could not copy the live data:', r.error); }
+const shiftLabRequests = new RequestStore({ file: path.join(dataDir, 'shift-lab-requests.json') });
+const shiftLabOpens = new OpenLog({ file: path.join(dataDir, 'shift-lab-opens.json') });
 
 const backups = new Backups({
   dataDir: path.dirname(sessionFile),
@@ -145,6 +158,7 @@ const backups = new Backups({
     'cars.json': () => cars.reload(), 'tasks.json': () => tasks.reload(),
     'history.json': () => history.reload(),
     'shift.json': () => shift.reload(), 'shift-history.json': () => shift.reload(), 'shift-requests.json': () => shiftRequests.reload(), 'shift-opens.json': () => shiftOpens.reload(),
+    'shift-lab.json': () => shiftLab.reload(), 'shift-lab-history.json': () => shiftLab.reload(), 'shift-lab-requests.json': () => shiftLabRequests.reload(), 'shift-lab-opens.json': () => shiftLabOpens.reload(),
   },
 });
 const rawSnap = backups.snapshot.bind(backups);
@@ -281,6 +295,7 @@ const routeModules = ['lights', 'lightstats', 'stats', 'claude', 'health', 'sett
 const passkeyRoute = routeModules[routeModules.length - 1];
 const mcpRoute = require('./routes/mcp')(ctx);
 const shiftRoute = require('./routes/shift')(ctx);
+const shiftLabRoute = require('./routes/shift')(Object.assign({}, ctx, { shift: shiftLab, shiftRequests: shiftLabRequests, shiftOpens: shiftLabOpens, briturn: null, lab: true }));
 
 /* Shift Board's own gate: SHIFT_PIN (the shift lead), or Luis's APP_PIN or Face ID session (handed over by the HOME app's Shift Board bar).
    Sets req.shiftRole ('owner' or 'lead'); routes/shift.js keeps the Developer page to the owner.
@@ -321,6 +336,11 @@ function gate(req, res) {
 async function handleApi(req, res, urlPath, query) {
   if (urlPath === '/api/passkey/options' || urlPath === '/api/passkey/login') {
     try { return await passkeyRoute.pub(req, res, urlPath, clientIp(req)); } catch (e) { console.error('Passkey error:', e && e.message); return sendJson(res, 500, { error: 'Server error' }); }
+  }
+  if (urlPath.startsWith('/api/shift-lab/')) { // the test copy: the same code and the same routes, on its own data
+    if (!shiftGate(req, res)) return;
+    try { if (await shiftLabRoute(req, res, '/api/shift/' + urlPath.slice('/api/shift-lab/'.length))) return; return sendJson(res, 404, { error: 'Not found' }); }
+    catch (e) { console.error('Shift Board test copy error:', e && e.message); return sendJson(res, 500, { error: 'Server error' }); }
   }
   if (urlPath.startsWith('/api/shift/')) {
     if (!shiftGate(req, res)) return;
@@ -372,7 +392,7 @@ const server = http.createServer((req, res) => {
 
   if (urlPath.startsWith('/api/')) {
     if (urlPath !== '/api/server' && !urlPath.startsWith('/api/activity')) res.on('finish', () => metrics.request(res.statusCode));
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey') && !urlPath.startsWith('/api/shift/')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !urlPath.startsWith('/api/passkey') && !urlPath.startsWith('/api/shift/') && !urlPath.startsWith('/api/shift-lab/')) res.on('finish', () => activity.log('app', req.method + ' ' + urlPath + ' \u2192 ' + res.statusCode));
     return handleApi(req, res, urlPath, parsed.searchParams);
   }
 

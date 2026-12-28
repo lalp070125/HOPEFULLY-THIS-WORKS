@@ -62,6 +62,7 @@ module.exports = (ctx) => async (req, res, urlPath) => {
 
   if (urlPath === '/api/shift/plug' || urlPath.startsWith('/api/shift/plug/')) { // her Briturn plug's Off button (both codes, the same view)
     const bt = ctx.briturn;
+    if (!bt) { sendJson(res, 200, { lab: true, signedIn: false, devices: [], plug: null }); return true; } // the test copy has no plug
     const err = (e) => {
       const st = { BAD_REQUEST: 400, NOT_SIGNED_IN: 409, NO_PLUG: 409, LOCKED: 429, LOGIN_FAILED: 422, CLOUD: 422 }[e && e.code] || 422; // never 502/503/504: Shift Board reads those as "no connection" and would hide Briturn's answer
       if (!e || !e.code) console.error('Briturn error:', e && e.message);

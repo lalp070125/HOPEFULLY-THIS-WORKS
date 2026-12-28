@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Shift Board · Test copy</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0816">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shift Board">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="/shift-touch-icon.png">
+<link rel="icon" type="image/png" href="/shift-icon-192.png">
+<link rel="stylesheet" href="/shift-lab.css">
+</head>
+<body>
+<div class="mn-bg" aria-hidden="true"></div>
+
+<!-- Login: the code Luis gives the shift lead (SHIFT_PIN in Railway) -->
+<section id="login" hidden>
+  <div class="lg-in">
+    <img src="/shift-icon-192.png" alt="" width="76" height="76">
+    <p class="mn-app">SHIFT BOARD</p>
+    <h1>Welcome</h1>
+    <p class="note">Enter your code to open the board.</p>
+    <form id="lgForm" autocomplete="off">
+      <input id="lgCode" type="password" inputmode="text" autocomplete="current-password" placeholder="Code" aria-label="Code" required>
+      <button class="primary" type="submit" id="lgBtn">Open</button>
+    </form>
+    <p class="err" id="lgMsg" role="alert"></p>
+  </div>
+</section>
+
+<main id="app" hidden>
+  <!-- Home: one screen, four big cards, a wide card for right now, and a small strip -->
+  <section id="v-home" class="view home active" aria-label="Home">
+    <div class="home-top">
+      <button class="ls-back home-back" id="homeBack" type="button" aria-label="Back to HOME" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <p class="mn-app">SHIFT BOARD</p>
+    </div>
+    <h1 class="mn-hi" id="hi">Hello</h1>
+    <p class="mn-date" id="today"></p>
+    <div class="mn-grid" id="homeGrid"></div>
+  </section>
+
+  <section id="v-shift" class="view sub" aria-label="Shift">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title" id="shiftTitle">Tomorrow's shift</h1>
+    <p class="au-sub" id="shiftSub"></p>
+    <div class="days" id="days"></div>
+    <p class="au-lbl"><i>1</i>Who is working</p>
+    <div id="working"></div>
+    <p class="au-lbl"><i>2</i>When they come in</p>
+    <div id="times"></div>
+    <p class="au-lbl"><i>3</i>Make the board</p>
+    <div class="seg" id="mode" role="radiogroup" aria-label="Mode"></div>
+    <p class="note" id="modeNote"></p>
+    <button class="primary" id="make" type="button">Make the board</button>
+    <div id="shiftCov"></div>
+  </section>
+
+  <section id="v-board" class="view sub" aria-label="Board">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Board</h1>
+    <p class="au-sub" id="boardSub"></p>
+    <div class="days" id="bdays"></div>
+    <div id="result"></div>
+  </section>
+
+  <section id="v-team" class="view sub" aria-label="Team">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Team</h1>
+    <p class="au-sub">Strengths, scores and progress</p>
+    <p class="au-lbl">Add people</p>
+    <div class="row"><input id="newName" placeholder="Name, or several: Ava, Ben, Cam" autocomplete="off" aria-label="New names"><button id="add" type="button">Add</button></div>
+    <p class="note">Tap a name, then a spot: <b>No → OK → Good → Best</b>. Nobody goes on a spot marked No.</p>
+    <div id="people"></div>
+  </section>
+
+  <section id="v-after" class="view sub" aria-label="After shift">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">After shift</h1>
+    <p class="au-sub">A few taps about how it went</p>
+    <div id="review"></div>
+    <p class="au-lbl">Past shifts</p>
+    <div id="history"></div>
+  </section>
+
+  <section id="v-study" class="view sub" aria-label="Study">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Study</h1>
+    <p class="au-sub">Practice tests and study sheets</p>
+    <div id="studyBody"></div>
+  </section>
+
+  <section id="v-brew" class="view sub" aria-label="Brewista 101 and Scoops Test">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <div id="brewBox" class="brew-box"></div>
+  </section>
+
+  <section id="v-settings" class="view sub" aria-label="Settings">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Settings</h1>
+    <p class="au-sub">Shift hours, spots, lunch rules and training</p>
+    <div id="setBody"></div>
+  </section>
+
+  <section id="v-light" class="view sub" aria-label="Light">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Light</h1>
+    <p class="au-sub">Your Briturn plug</p>
+    <div id="lightBody"></div>
+  </section>
+
+  <!-- Luis only: every stored value as a form, with undo. The server refuses the shift lead's code here. -->
+  <section id="v-dev" class="view sub" aria-label="Developer">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Developer</h1>
+    <p class="au-sub">Everything Shift Board stores, and its rules</p>
+    <div id="devBody"></div>
+  </section>
+
+  <!-- Copy a past day: who worked an earlier day and when, checked here; nothing changes until Save -->
+  <section id="v-copy" class="view sub" aria-label="Copy a past day">
+    <div class="au-top"><button class="ls-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <h1 class="au-title">Copy a past day</h1>
+    <p class="au-sub" id="cpSub"></p>
+    <div id="cpBody"></div>
+  </section>
+</main>
+
+<div class="banner" id="banner" hidden><span>Test shift · nothing is saved</span><button id="exitTest" type="button">Exit</button></div>
+<div class="devbar" id="devBar" hidden><span id="devBarText"></span><button id="devDiscard" type="button">Discard</button><button id="devSave" class="save" type="button">Save</button></div>
+<p class="toast" id="status" role="status" aria-live="polite"></p>
+
+<div id="pics" hidden>
+  <div class="pics-in">
+    <div class="pics-top"><b>Board pictures</b><button id="picsClose" type="button">Done</button></div>
+    <div id="picsList"></div>
+    <p class="note">Tap Save, then Save Image. Or press and hold a picture and choose Save to Photos.</p>
+  </div>
+</div>
+<!-- Ask Luis: the shift lead's fix requests and questions (Luis reads them in his HOME app and marks them done). Only the lead's code shows its button. -->
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle" hidden>
+  <div class="pics-in">
+    <div class="pics-top"><b id="askTitle">Ask Luis</b><button id="askClose" type="button">Close</button></div>
+    <p class="note">A fix or a question? Luis sees it and marks it done.</p>
+    <textarea id="askText" rows="5" maxlength="1000" placeholder="For example: the lunch times on tomorrow's board look off" aria-label="Your fix request or question"></textarea>
+    <p class="note ask-where" id="askWhere"></p>
+    <button class="primary" id="askSend" type="button" disabled>Send to Luis</button>
+    <p class="au-lbl">What you sent</p>
+    <div id="askList"></div>
+  </div>
+</div>
+<!-- time picker: From / To, Recent and Favorites (the shift's hours, each person's time) -->
+<div id="ol" class="tp" hidden>
+  <div class="tp-sheet" role="dialog" aria-modal="true" aria-labelledby="olTitle">
+    <div class="tp-top"><button id="olCancel" type="button">Cancel</button><b id="olTitle">Out or late</b><button id="olDone" class="tp-done" type="button">Done</button></div>
+    <div id="olBody"></div>
+  </div>
+</div>
+<!-- a pick on the board that does not work as is: why, and the moves that make it work -->
+<div id="fx" class="tp" hidden>
+  <div class="tp-sheet" role="dialog" aria-modal="true" aria-labelledby="fxTitle">
+    <div class="tp-top"><button id="fxCancel" type="button">Cancel</button><b id="fxTitle">Move</b><span></span></div>
+    <div id="fxBody"></div>
+  </div>
+</div>
+<!-- spot changes for one day: a machine down, a spot closed, one more for the rush -->
+<div id="sc" class="tp" hidden>
+  <div class="tp-sheet" role="dialog" aria-modal="true" aria-labelledby="scTitle">
+    <div class="tp-top"><button id="scCancel" type="button">Cancel</button><b id="scTitle">Spots</b><button id="scDone" class="tp-done" type="button">Done</button></div>
+    <div id="scBody"></div>
+  </div>
+</div>
+<!-- rotation times for one day -->
+<div id="rt" class="tp" hidden>
+  <div class="tp-sheet" role="dialog" aria-modal="true" aria-labelledby="rtTitle">
+    <div class="tp-top"><button id="rtCancel" type="button">Cancel</button><b id="rtTitle">Rotations</b><button id="rtDone" class="tp-done" type="button">Done</button></div>
+    <div id="rtBody"></div>
+  </div>
+</div>
+<div id="tp" class="tp" hidden>
+  <div class="tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tpTitle">
+    <div class="tp-top"><button id="tpCancel" type="button">Cancel</button><b id="tpTitle"></b><button id="tpDone" class="tp-done" type="button">Done</button></div>
+    <div id="tpBody"></div>
+  </div>
+</div>
+<script src="/whatsnew.js"></script>
+<script src="/shift-lab.js"></script>
+</body>
+</html>

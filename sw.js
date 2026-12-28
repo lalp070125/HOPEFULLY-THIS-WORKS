@@ -4,8 +4,8 @@
 // /api/ requests are never cached, so light states are always live (Shift Board keeps its own copy of its data).
 const SLOW_MS = 3000;
 let slowUntil = 0; // after one slow or failed answer, the next ones (the page's own files) come from the phone at once for a while
-const CACHE = 'usage-v158';
-const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal-demo.css', '/terminal-demo.js', '/mascot.css', '/mascot.js', '/livefeed.css', '/livefeed.js', '/syspage.css', '/syspage.js', '/homeedit.css', '/homeedit.js', '/apple.css', '/manifest.webmanifest', '/icon-192.png', '/shift', '/shift.css', '/shift.js', '/shift.webmanifest', '/shift-icon-192.png', '/shift-touch-icon.png', '/whatsnew.js', '/shift-study.html', '/fonts/anton.woff2', '/fonts/montserrat.woff2', '/fonts/montserrat-i800.woff2'];
+const CACHE = 'usage-v159';
+const SHELL = ['/', '/app.css', '/app.js', '/worldmap.js', '/terminal-demo.css', '/terminal-demo.js', '/mascot.css', '/mascot.js', '/livefeed.css', '/livefeed.js', '/syspage.css', '/syspage.js', '/homeedit.css', '/homeedit.js', '/apple.css', '/manifest.webmanifest', '/icon-192.png', '/shift', '/shift.css', '/shift.js', '/shift.webmanifest', '/shift-icon-192.png', '/shift-touch-icon.png', '/shift-lab', '/shift-lab.css', '/shift-lab.js', '/whatsnew.js', '/shift-study.html', '/fonts/anton.woff2', '/fonts/montserrat.woff2', '/fonts/montserrat-i800.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -24,7 +24,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   const page = req.mode === 'navigate';
   // the saved copy; a page falls back to its app's start page, anything else to nothing
-  const saved = () => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (page ? caches.match(url.pathname.startsWith('/shift') ? '/shift' : '/') : undefined));
+  const saved = () => caches.match(req, { ignoreSearch: true }).then((hit) => hit || (page ? caches.match(url.pathname.startsWith('/shift-lab') ? '/shift-lab' : url.pathname.startsWith('/shift') ? '/shift' : '/') : undefined));
   const net = fetch(req).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;

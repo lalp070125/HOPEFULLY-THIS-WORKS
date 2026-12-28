@@ -1,0 +1,860 @@
+[
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "offPill",
+  "seg": "S10"
+ },
+ {
+  "kind": "chip",
+  "label": "nameOf(id",
+  "fn": "renderOl",
+  "seg": "T04"
+ },
+ {
+  "kind": "button",
+  "label": "label",
+  "fn": "renderOl",
+  "seg": "T04"
+ },
+ {
+  "kind": "list",
+  "label": "Other time",
+  "fn": "renderOl",
+  "seg": "T04"
+ },
+ {
+  "kind": "chip",
+  "label": "(t === now ? 'Now",
+  "fn": "renderOl",
+  "seg": "T04"
+ },
+ {
+  "kind": "chip",
+  "label": "nameOf(x.id",
+  "fn": "renderOl",
+  "seg": "T04"
+ },
+ {
+  "kind": "button",
+  "label": "Show all ",
+  "fn": "changeCard",
+  "seg": "T07"
+ },
+ {
+  "kind": "button",
+  "label": "Undo",
+  "fn": "changeCard",
+  "seg": "T07"
+ },
+ {
+  "kind": "button",
+  "label": "OK",
+  "fn": "changeCard",
+  "seg": "T07"
+ },
+ {
+  "kind": "button",
+  "label": "Send the new pictures",
+  "fn": "changeCard",
+  "seg": "T07"
+ },
+ {
+  "kind": "button",
+  "label": "Make it ",
+  "fn": "oddBox",
+  "seg": "T09"
+ },
+ {
+  "kind": "list",
+  "label": "label",
+  "fn": "renderRt",
+  "seg": "T06"
+ },
+ {
+  "kind": "button",
+  "label": "Split",
+  "fn": "renderRt",
+  "seg": "T06"
+ },
+ {
+  "kind": "button",
+  "label": "Remove",
+  "fn": "renderRt",
+  "seg": "T06"
+ },
+ {
+  "kind": "chip",
+  "label": "pos[1]",
+  "fn": "renderSc",
+  "seg": "T05"
+ },
+ {
+  "kind": "button",
+  "label": "label",
+  "fn": "renderSc",
+  "seg": "T05"
+ },
+ {
+  "kind": "chip",
+  "label": "All day",
+  "fn": "renderSc",
+  "seg": "T05"
+ },
+ {
+  "kind": "chip",
+  "label": "(started && t === first ? 'Now",
+  "fn": "renderSc",
+  "seg": "T05"
+ },
+ {
+  "kind": "chip",
+  "label": "The end",
+  "fn": "renderSc",
+  "seg": "T05"
+ },
+ {
+  "kind": "chip",
+  "label": "clock(t",
+  "fn": "renderSc",
+  "seg": "T05"
+ },
+ {
+  "kind": "button",
+  "label": "Spot closed or rush?",
+  "fn": "scButton",
+  "seg": "T05"
+ },
+ {
+  "kind": "button",
+  "label": "Someone out or late?",
+  "fn": "olButton",
+  "seg": "T04"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "coverageBox",
+  "seg": "T08"
+ },
+ {
+  "kind": "button",
+  "label": "Move ",
+  "fn": "coverageBox",
+  "seg": "T08"
+ },
+ {
+  "kind": "button",
+  "label": "Send to the crew",
+  "fn": "sendToCrew",
+  "seg": "T13"
+ },
+ {
+  "kind": "button",
+  "label": "Fix it first",
+  "fn": "showPictures",
+  "seg": "T13"
+ },
+ {
+  "kind": "button",
+  "label": "Save ",
+  "fn": "showPictures",
+  "seg": "T13"
+ },
+ {
+  "kind": "chip",
+  "label": "text",
+  "fn": "chip",
+  "seg": "S04"
+ },
+ {
+  "kind": "button",
+  "label": "text",
+  "fn": "chip",
+  "seg": "S04"
+ },
+ {
+  "kind": "button",
+  "label": "span(s",
+  "fn": "timeButton",
+  "seg": "T10"
+ },
+ {
+  "kind": "list",
+  "label": "From",
+  "fn": "renderPicker",
+  "seg": "T10"
+ },
+ {
+  "kind": "list",
+  "label": "To",
+  "fn": "renderPicker",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "fav ? '★ Favorite' : '☆ Add to favorites'",
+  "fn": "renderPicker",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "span(t[0]",
+  "fn": "renderPicker",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "on ? '★' : '☆'",
+  "fn": "renderPicker",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "tp.clear.label",
+  "fn": "renderPicker",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "tp.edit ? 'Done' : 'Edit'",
+  "fn": "leadSection",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "\\u2715",
+  "fn": "leadSection",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "has ? span(cur[0]",
+  "fn": "leadSection",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "Back to the usual shifts",
+  "fn": "leadSection",
+  "seg": "T10"
+ },
+ {
+  "kind": "button",
+  "label": "o.title + ', ' + o.sub + ', ' + o.pill",
+  "fn": "homeCard",
+  "seg": "S03"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "nowCard",
+  "seg": "S03"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "tileOne",
+  "seg": "S03"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "tile",
+  "seg": "S03"
+ },
+ {
+  "kind": "button",
+  "label": "Light settings",
+  "fn": "lightCard",
+  "seg": "T19"
+ },
+ {
+  "kind": "button",
+  "label": "!on ? 'Sign in' : plugBusy ? 'Turning off…' : 'Off'",
+  "fn": "lightCard",
+  "seg": "T19"
+ },
+ {
+  "kind": "button",
+  "label": "plugBusy ? 'Signing in…' : 'Sign in'",
+  "fn": "renderLight",
+  "seg": "T19"
+ },
+ {
+  "kind": "button",
+  "label": "plugBusy ? 'Turning off…' : 'Off'",
+  "fn": "renderLight",
+  "seg": "T19"
+ },
+ {
+  "kind": "chip",
+  "label": "d.name + (d.online ? '' : ' (offline",
+  "fn": "renderLight",
+  "seg": "T19"
+ },
+ {
+  "kind": "button",
+  "label": "Find plugs again",
+  "fn": "renderLight",
+  "seg": "T19"
+ },
+ {
+  "kind": "button",
+  "label": "Sign out",
+  "fn": "renderLight",
+  "seg": "T19"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "renderStudy",
+  "seg": "T20"
+ },
+ {
+  "kind": "button",
+  "label": "Copy a past day",
+  "fn": "renderDays",
+  "seg": "T11"
+ },
+ {
+  "kind": "button",
+  "label": "Copy a past day",
+  "fn": "renderWorking",
+  "seg": "T11"
+ },
+ {
+  "kind": "button",
+  "label": "Add your people",
+  "fn": "renderWorking",
+  "seg": "T11"
+ },
+ {
+  "kind": "chip",
+  "label": "nameOf(x.id",
+  "fn": "renderWorking",
+  "seg": "T11"
+ },
+ {
+  "kind": "chip",
+  "label": "Everyone",
+  "fn": "renderWorking",
+  "seg": "T11"
+ },
+ {
+  "kind": "button",
+  "label": "Pick levels",
+  "fn": "renderWorking",
+  "seg": "T11"
+ },
+ {
+  "kind": "button",
+  "label": "Clear this day",
+  "fn": "clearBtn",
+  "seg": "T11"
+ },
+ {
+  "kind": "button",
+  "label": "label",
+  "fn": "renderMode",
+  "seg": "T11"
+ },
+ {
+  "kind": "button",
+  "label": "OK, do it",
+  "fn": "renderFx",
+  "seg": "T01"
+ },
+ {
+  "kind": "button",
+  "label": "ok ? 'Only move ' + name : 'Move ' + name + ' anyway'",
+  "fn": "renderFx",
+  "seg": "T01"
+ },
+ {
+  "kind": "button",
+  "label": "crewOf(p).length ? 'Make the board' : 'Pick who works'",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "button",
+  "label": "Send or save the pictures",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "chip",
+  "label": "range(x",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "chip",
+  "label": "Edit times",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "list",
+  "label": "pos[2] + (count(pos[0]",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "button",
+  "label": "Fill the rest automatically",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "list",
+  "label": "Lunch for ",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "button",
+  "label": "Rotation times",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "button",
+  "label": "Shuffle again",
+  "fn": "renderResult",
+  "seg": "T03"
+ },
+ {
+  "kind": "chip",
+  "label": "t",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "chip",
+  "label": "t",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "chip",
+  "label": "Nothing",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "chip",
+  "label": "range(sp",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "chip",
+  "label": "All day",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "chip",
+  "label": "t",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "chip",
+  "label": "No",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "button",
+  "label": "Done",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "button",
+  "label": "Skip this shift",
+  "fn": "renderReview",
+  "seg": "T15"
+ },
+ {
+  "kind": "button",
+  "label": "label",
+  "fn": "sw",
+  "seg": "S04"
+ },
+ {
+  "kind": "list",
+  "label": "(pick list)",
+  "fn": "select",
+  "seg": "S04"
+ },
+ {
+  "kind": "chip",
+  "label": "pos[1] + ' × ' + n",
+  "fn": "renderSettings",
+  "seg": "T16"
+ },
+ {
+  "kind": "chip",
+  "label": "name",
+  "fn": "renderSettings",
+  "seg": "T16"
+ },
+ {
+  "kind": "button",
+  "label": "Log out",
+  "fn": "renderSettings",
+  "seg": "T16"
+ },
+ {
+  "kind": "button",
+  "label": "Remove",
+  "fn": "renderTeam",
+  "seg": "T14"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "renderTeam",
+  "seg": "T14"
+ },
+ {
+  "kind": "button",
+  "label": "text",
+  "fn": "mini",
+  "seg": "S04"
+ },
+ {
+  "kind": "button",
+  "label": "Add",
+  "fn": "devTeam",
+  "seg": "D02"
+ },
+ {
+  "kind": "mini",
+  "label": "Reset scores",
+  "fn": "devPerson",
+  "seg": "D02"
+ },
+ {
+  "kind": "mini",
+  "label": "Remove",
+  "fn": "devPerson",
+  "seg": "D02"
+ },
+ {
+  "kind": "mini",
+  "label": "↑",
+  "fn": "devSpots",
+  "seg": "D02"
+ },
+ {
+  "kind": "mini",
+  "label": "↓",
+  "fn": "devSpots",
+  "seg": "D02"
+ },
+ {
+  "kind": "mini",
+  "label": "Remove",
+  "fn": "devSpots",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "+ Add a spot",
+  "fn": "devSpots",
+  "seg": "D02"
+ },
+ {
+  "kind": "mini",
+  "label": "Remove",
+  "fn": "devTypes",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Add",
+  "fn": "devTypes",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Back to the original numbers",
+  "fn": "devWeights",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Back to the original numbers",
+  "fn": "devReview",
+  "seg": "D02"
+ },
+ {
+  "kind": "list",
+  "label": "(pick list)",
+  "fn": "devRoles",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Remove",
+  "fn": "devStudy",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Add a study page",
+  "fn": "devStudy",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Open test day",
+  "fn": "devTestDay",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Clear",
+  "fn": "devTestDay",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Add to the team",
+  "fn": "devTestDay",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "Undo: ",
+  "fn": "devHist",
+  "seg": "D02"
+ },
+ {
+  "kind": "button",
+  "label": "(icon)",
+  "fn": "renderCopy",
+  "seg": "T12"
+ },
+ {
+  "kind": "chip",
+  "label": "nameOf(x.id",
+  "fn": "renderCopy",
+  "seg": "T12"
+ },
+ {
+  "kind": "button",
+  "label": "Save: ",
+  "fn": "renderCopy",
+  "seg": "T12"
+ },
+ {
+  "kind": "button",
+  "label": "Cancel",
+  "fn": "renderCopy",
+  "seg": "T12"
+ },
+ {
+  "kind": "button",
+  "label": "Ask Luis: a fix or a question",
+  "fn": "askButton",
+  "seg": "T18"
+ },
+ {
+  "kind": "button",
+  "label": "Cancel",
+  "fn": "(start-up)",
+  "seg": "S02"
+ },
+ {
+  "kind": "button",
+  "label": "Done",
+  "fn": "(start-up)",
+  "seg": "S02"
+ },
+ {
+  "kind": "button",
+  "label": "Developer: data and rules",
+  "fn": "(start-up)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Open · #lgBtn",
+  "fn": "(page html)",
+  "seg": "S08"
+ },
+ {
+  "kind": "page button",
+  "label": "Back to HOME · #homeBack",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-shift",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Make the board · #make",
+  "fn": "(page html)",
+  "seg": "T11"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-board",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-team",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Add · #add",
+  "fn": "(page html)",
+  "seg": "T14"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-after",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-study",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-brew",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-settings",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-light",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-dev",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Back · in #v-copy",
+  "fn": "(page html)",
+  "seg": "S02"
+ },
+ {
+  "kind": "page button",
+  "label": "Exit · #exitTest",
+  "fn": "(page html)",
+  "seg": "T17"
+ },
+ {
+  "kind": "page button",
+  "label": "Discard · #devDiscard",
+  "fn": "(page html)",
+  "seg": "D01"
+ },
+ {
+  "kind": "page button",
+  "label": "Save · #devSave",
+  "fn": "(page html)",
+  "seg": "D01"
+ },
+ {
+  "kind": "page button",
+  "label": "Done · #picsClose",
+  "fn": "(page html)",
+  "seg": "T13"
+ },
+ {
+  "kind": "page button",
+  "label": "Close · #askClose",
+  "fn": "(page html)",
+  "seg": "T18"
+ },
+ {
+  "kind": "page button",
+  "label": "Send to Luis · #askSend",
+  "fn": "(page html)",
+  "seg": "T18"
+ },
+ {
+  "kind": "page button",
+  "label": "Cancel · #olCancel",
+  "fn": "(page html)",
+  "seg": "T04"
+ },
+ {
+  "kind": "page button",
+  "label": "Done · #olDone",
+  "fn": "(page html)",
+  "seg": "T04"
+ },
+ {
+  "kind": "page button",
+  "label": "Cancel · #fxCancel",
+  "fn": "(page html)",
+  "seg": "T01"
+ },
+ {
+  "kind": "page button",
+  "label": "Cancel · #scCancel",
+  "fn": "(page html)",
+  "seg": "T05"
+ },
+ {
+  "kind": "page button",
+  "label": "Done · #scDone",
+  "fn": "(page html)",
+  "seg": "T05"
+ },
+ {
+  "kind": "page button",
+  "label": "Cancel · #rtCancel",
+  "fn": "(page html)",
+  "seg": "T06"
+ },
+ {
+  "kind": "page button",
+  "label": "Done · #rtDone",
+  "fn": "(page html)",
+  "seg": "T06"
+ },
+ {
+  "kind": "page button",
+  "label": "Cancel · #tpCancel",
+  "fn": "(page html)",
+  "seg": "T10"
+ },
+ {
+  "kind": "page button",
+  "label": "Done · #tpDone",
+  "fn": "(page html)",
+  "seg": "T10"
+ }
+]

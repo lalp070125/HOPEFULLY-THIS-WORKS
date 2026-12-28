@@ -516,6 +516,12 @@ p.dv-bad { white-space: pre-line; color: var(--warn); font-size: 14px; margin: 4
 .tp-grid { margin: 8px 2px 0; }
 .tp-lh { justify-content: space-between; }
 .db-wrap { margin: 16px 0 4px; }
+.rt-row { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.rt-row:last-child { border-bottom: none; }
+.rt-to { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.rt-to select { padding: 8px 10px; border-radius: 12px; font-size: 16px; font-weight: 600; }
+.rt-tools { display: flex; gap: 8px; }
+.rt-edit { white-space: nowrap; }
 .db-lbl { text-align: center; font-size: 17px; font-weight: 700; margin-bottom: 4px; }
 .db { position: relative; height: 44px; touch-action: none; }
 .db-track { position: absolute; left: 15px; right: 15px; top: 18px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); }

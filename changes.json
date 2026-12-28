@@ -1,4 +1,5 @@
 [
+  { "v": 153, "title": "Rotation times", "text": "On Shift Board the rotation tabs have Edit times, where she sets when each rotation ends, splits or joins rotations, or picks every 2, 2.5 or 3 hours, saved for that day." },
   { "v": 152, "title": "Shift bar, 3rd Machine for two, safer team list", "text": "On Shift Board a bar sets any start and end time, To now shows end times instead of 6, 7 or 8 hours, 3rd Machine holds 2 people and BnB 2, and names added on either phone are kept when both phones save." },
   { "v": 151, "title": "Shift times and Clear this day", "text": "On Shift Board the shift lead can edit her own shift times in the time picker, From and To go every 15 minutes from 4:45 AM to 11:30 PM, and Clear this day starts a day over after a second tap." },
   { "v": 150, "title": "Training rule for 3rd Machine and Blender", "text": "In Training mode on Shift Board, someone can learn 3rd Machine only while a person strong on shots can help, and Blender is learned only as a pair with someone strong, once every other spot has someone." },

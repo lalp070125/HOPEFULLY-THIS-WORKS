@@ -268,7 +268,7 @@
   /* one day changed on both phones: who works, each person's time, picked lunches and spot changes are merged (where both changed
      the same thing the server's copy wins); the board comes from the phone that changed it (the server's if both did) and is then
      kept with keepFill, so the other phone's changes go on it the way out or late does */
-  const BY_HAND = ['working', 'times', 'lunchSet', 'seats'];
+  const BY_HAND = ['working', 'times', 'lunchSet', 'seats', 'myCuts'];
   function mergePlan(b, m, t) {
     const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
     b = fixPlan(clone(b || blank())); m = fixPlan(clone(m)); t = fixPlan(clone(t));
@@ -292,6 +292,8 @@
     });
     const seats = pick(b.seats, m.seats, t.seats);
     if (seats && seats.length) out.seats = seats; else delete out.seats;
+    const mc = pick(b.myCuts, m.myCuts, t.myCuts);
+    if (mc && mc.length) out.myCuts = mc; else delete out.myCuts;
     if (src === t && same(hand(m), hand(b)) && !same(board(m), board(b))) lost++; // a pick on her board, not a change to who works
     return { plan: out, kept, lost, fix: out.done && !same(hand(out), hand(src)) ? src : null };
   }
@@ -399,6 +401,13 @@
     if (!crew.length) return [];
     const t0 = Math.min(...crew.map((id) => timeOf(p, id).s)), t1 = Math.max(...crew.map((id) => timeOf(p, id).e));
     if (p.cuts && p.cuts.length > 1) return onCuts(p.cuts, t0, t1); // a changed board keeps its rotation times
+    if (p.myCuts && p.myCuts.length) { // rotation times she set for this day (Luis asked, Dec 27): exactly hers; if the day now starts
+      // earlier or ends later, the first or last rotation is longer; a piece under an hour at either end joins its neighbour
+      const b = [t0].concat(p.myCuts.filter((c) => c > t0 && c < t1), [t1]);
+      if (b.length > 2 && b[1] - b[0] < 60) b.splice(1, 1);
+      if (b.length > 2 && b[b.length - 1] - b[b.length - 2] < 60) b.splice(b.length - 2, 1);
+      return b.slice(1).map((e, i) => ({ s: b[i], e }));
+    }
     const out = [];
     let t = t0;
     while (t < t1) {
@@ -1236,6 +1245,54 @@
     const D = dayRange(p), pos = posOf(x.k), n = count(x.k);
     const when = x.s <= D.s && x.e >= D.e ? 'all day' : x.s <= D.s ? 'until ' + clock(x.e) : x.e >= D.e ? 'from ' + clock(x.s) : fromTo(x.s, x.e);
     return (pos ? pos[1] : x.k) + (x.n === 0 ? ' closed ' : x.n === n ? ' back to normal ' : x.n > n ? (x.n - n === 1 ? ' one more ' : ' ' + (x.n - n) + ' more ') : ': ' + x.n + ' people ') + when;
+  }
+  /* ---------- rotation times (Luis asked, Dec 27: free control over the 10–12:30, 12:30–2:30 … rotations) ----------
+     She sets where each rotation ends, on the board's half hours, at least 1 hour each; the first starts when the first person comes
+     in and the last ends when the last one leaves. Splitting and joining rotations is one tap. Saved for that day (p.myCuts), and the
+     board is made again with them, like Shuffle again. */
+  let rt = null;
+  function openRt() {
+    const sps = spans(peek());
+    if (!sps.length) return;
+    rt = { t0: sps[0].s, t1: sps[sps.length - 1].e, cuts: sps.slice(1).map((x) => x.s) };
+    renderRt(); $('rt').hidden = false;
+  }
+  function closeRt() { $('rt').hidden = true; rt = null; }
+  function evenCuts(h) { const out = []; for (let t = rt.t0 + h * 60; rt.t1 - t >= 60; t += h * 60) out.push(t); return out; }
+  function renderRt() {
+    if (!rt) return;
+    const b = [rt.t0].concat(rt.cuts, [rt.t1]), kids = [el('p', { className: 'note small', textContent: 'For this day only.' })];
+    const rows = b.slice(1).map((e, k) => {
+      const s0 = b[k], last = k === b.length - 2, row = el('div', { className: 'rt-row' }, el('b', { textContent: 'Rotation ' + (k + 1) }));
+      if (last) row.append(el('span', { className: 'rt-to', textContent: clock(s0) + ' \u2013 ' + clock(e) }));
+      else {
+        const sel = el('select');
+        sel.setAttribute('aria-label', 'Rotation ' + (k + 1) + ' ends at');
+        for (let t = s0 + 60; t <= b[k + 2] - 60; t += 30) sel.append(el('option', { value: t, textContent: clock(t) }));
+        sel.value = String(e);
+        sel.onchange = () => { rt.cuts[k] = Number(sel.value); renderRt(); };
+        row.append(el('span', { className: 'rt-to' }, clock(s0) + ' \u2013 ', sel));
+      }
+      const tools = el('span', { className: 'rt-tools' });
+      if (e - s0 >= 120) { const sp = el('button', { type: 'button', className: 'mini', textContent: 'Split' }); sp.onclick = () => { rt.cuts.splice(k, 0, s0 + Math.floor((e - s0) / 60) * 30); renderRt(); }; tools.append(sp); }
+      if (!last) { const j = el('button', { type: 'button', className: 'mini', textContent: 'Join next' }); j.onclick = () => { rt.cuts.splice(k, 1); renderRt(); }; tools.append(j); }
+      row.append(tools);
+      return row;
+    });
+    kids.push(el('div', { className: 'au-box' }, ...rows),
+      el('p', { className: 'au-lbl', textContent: 'Or every' }),
+      el('div', { className: 'chips' }, ...[2, 2.5, 3].map((h) => chip(half(h) + ' hours', false, () => { rt.cuts = evenCuts(h); renderRt(); }, 'small'))));
+    $('rtTitle').textContent = 'Rotations \u00b7 ' + dayWord(date);
+    $('rtBody').replaceChildren(...kids);
+  }
+  function applyRt() {
+    if (!rt) return;
+    const q = plan(), cuts = rt.cuts.slice().sort((a, b) => a - b);
+    q.myCuts = cuts; delete q.cuts; q.lens = [];
+    closeRt(); view = 0;
+    if (q.done) fill(false); else save();
+    renderShift();
+    say('Rotation times saved.');
   }
   function openSc() { sc = {}; renderSc(); $('sc').hidden = false; }
   function closeSc() { $('sc').hidden = true; sc = null; }
@@ -2463,7 +2520,7 @@
     const i = Math.min(view != null ? view : nowIndex(tl.spans), n - 1), sp = tl.spans[i], r = p.rounds[i] || emptyRound();
     const pics = el('button', { className: 'primary', type: 'button', textContent: 'Send or save the pictures' });
     pics.onclick = showPictures;
-    const tabs = el('div', { className: 'rtabs' }, ...tl.spans.map((x, k) => chip(range(x), k === i, () => { view = k; renderShift(); })));
+    const tabs = el('div', { className: 'rtabs' }, ...tl.spans.map((x, k) => chip(range(x), k === i, () => { view = k; renderShift(); })), chip('Edit times', false, openRt, 'ghosty rt-edit'));
     const jump = (k) => { view = k; renderShift(); const h = $('result').querySelector('.rhead'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     box.append(...[changeCard(), oddBox(p), coverageBox(p, tl, jump), pics, olButton(), scButton(), seatNote(p)].filter(Boolean), tabs, el('div', { className: 'rhead' }, el('b', { textContent: range(sp) }), el('span', { textContent: clock(sp.s) + ' to ' + clock(sp.e) })));
     problems(p, tl, i).forEach((t) => box.append(t.note ? el('p', { className: 'note', textContent: t.note }) : el('div', { className: 'alert', textContent: t })));
@@ -2526,9 +2583,8 @@
     });
     if (noLunch.length) lunchBox.append(el('p', { className: 'note small', textContent: 'No lunch (' + hrsText(CFG.lunchOver) + ' or less): ' + noLunch.join(', ') + '.' }));
     box.append(lunchBox);
-    const h = p.lens[i] || S().rotate || 2;
-    const len = el('button', { type: 'button', textContent: 'Make this rotation ' + (h === 2 ? 3 : 2) + ' h' });
-    len.onclick = () => { const q = plan(); q.lens[i] = h === 2 ? 3 : 2; view = i; fill(false); renderShift(); };
+    const len = el('button', { type: 'button', textContent: 'Rotation times' });
+    len.onclick = openRt;
     const again = el('button', { type: 'button', textContent: 'Shuffle again' });
     again.onclick = () => { fill(true); renderShift(); };
     box.append(el('div', { className: 'minis' }, len, again));
@@ -2619,7 +2675,7 @@
         setRow('From \u2013 to', half(st.shiftHours) + ' hours', timeButton(st.shiftStart, st.shiftHours, 'Shift hours', 'Shift hours', (s, h) => { st.shiftStart = s; st.shiftHours = h; save(); renderShift(); renderSettings(); })),
         el('p', { className: 'note', textContent: 'For anyone without their own time on their Team card.' })),
       lbl('You'), el('div', { className: 'au-box' }, setRow('Name for the greeting', null, nameIn), setRow('Plan another date', null, dateIn)),
-      lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; after(); }))),
+      lbl('Rotations'), el('div', { className: 'au-box' }, setRow('Rotate every', null, select(ROTATE_OPTS, st.rotate, 'Rotate every', (v) => { st.rotate = Number(v); peek().lens = []; delete peek().myCuts; after(); }))),
       lbl('People per spot'), el('div', { className: 'au-box' }, el('p', { className: 'note', textContent: 'Every day. Tap to change; 0 takes a spot off the board. For one day, use Spot closed or rush?' }), counts),
       lbl('Lunch'), el('div', { className: 'au-box' },
         setRow('Lunch starts by', 'Over ' + hrsText(CFG.lunchOver) + ' gets ' + CFG.lunchMin + ' minutes', select(LATEST_OPTS.filter(([m]) => m >= st.lunchEarliest), st.lunchLatest, 'Lunch starts by', (v) => { st.lunchLatest = Number(v); after(); })),
@@ -3413,6 +3469,9 @@
   $('fxCancel').onclick = closeFx;
   $('fx').onclick = (e) => { if (e.target === $('fx')) closeFx(); };
   $('scCancel').onclick = closeSc;
+  $('rtCancel').onclick = closeRt;
+  $('rtDone').onclick = applyRt;
+  $('rt').onclick = (e) => { if (e.target === $('rt')) closeRt(); };
   $('scDone').onclick = applySc;
   $('sc').onclick = (e) => { if (e.target === $('sc')) closeSc(); };
   $('olCancel').onclick = closeOl;

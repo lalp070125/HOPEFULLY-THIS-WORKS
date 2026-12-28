@@ -1,7 +1,8 @@
 /*
  * "You're on the new version": after each update goes live, a card shows once on this device (HOME, and
- * Shift Board when Luis opens it), with what changed and when it went live (Pacific). The pages call
- * whatsNew() once they know it is Luis; it reads /whatsnew.json (releases.js) and remembers the newest
+ * Shift Board for both codes, Luis asked Dec 27), with what changed and when it went live (Pacific). HOME calls
+ * whatsNew() once it knows it is Luis, Shift Board once its code got through, with { only: /shift board/i } so
+ * it lists only Shift Board changes (none: nothing shows, and the version counts as seen); it reads /whatsnew.json (releases.js) and remembers the newest
  * version shown in localStorage, so it shows again only after the next update. Shared by both pages, so it
  * brings its own look: the purple glass card of HOME and Shift Board.
  */
@@ -66,7 +67,8 @@
     box.appendChild(card);
     document.body.appendChild(box);
   }
-  window.whatsNew = function () {
+  window.whatsNew = function (opt) {
+    var only = opt && opt.only, key = (opt && opt.key) || KEY;
     if (busy || done) return;
     busy = true;
     fetch('/whatsnew.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
@@ -74,10 +76,11 @@
       if (!d || !d.v) return;
       done = true;
       var seen = 0;
-      try { seen = Number(localStorage.getItem(KEY) || 0); } catch (e) { /* private mode: show it */ }
+      try { seen = Number(localStorage.getItem(key) || 0); } catch (e) { /* private mode: show it */ }
       if (seen >= d.v) return;
-      try { localStorage.setItem(KEY, String(d.v)); } catch (e) { /* ignore */ }
-      var list = (d.changes || []).filter(function (c) { return c.v > seen && c.v <= d.v && c.title; }).slice(0, 4);
+      try { localStorage.setItem(key, String(d.v)); } catch (e) { /* ignore */ }
+      var list = (d.changes || []).filter(function (c) { return c.v > seen && c.v <= d.v && c.title && (!only || only.test(c.title + ' ' + (c.text || ''))); }).slice(0, 4);
+      if (only && !list.length) return; // nothing new on this page
       show(d, list);
     }).catch(function () { busy = false; });
   };

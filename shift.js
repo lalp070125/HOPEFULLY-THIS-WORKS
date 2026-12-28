@@ -3545,6 +3545,7 @@
     if (r.status === 200) {
       const was = role;
       setAccess(r.data); sendOpens();
+      if (window.whatsNew && !stash) window.whatsNew({ only: /shift board/i, key: 'seen-version-shift' }); // "You're on the new version", once per update, the same for both codes (Luis asked, Dec 27)
       if (putBackPhoneCopy(r, cached)) return;
       if (pushing) return; // a save is on its way; it brings the newest copy back
       if (loaded && !pending && r.data.version === version) { syncedAt = Date.now(); cache(); if (was !== role) renderHome(); return; } // nothing new

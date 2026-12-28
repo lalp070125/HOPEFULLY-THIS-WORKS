@@ -1,4 +1,5 @@
 [
+  { "v": 157, "title": "Extra Blender and DR spots", "text": "On Shift Board Blender has a 2nd spot, and the 2nd drink runner spot works the same way: both are filled only when there are extra people, and never show as open when empty." },
   { "v": 156, "title": "Two drink runners", "text": "On Shift Board the drink runner spot now holds 2 people." },
   { "v": 155, "title": "What's new", "text": "Shift Board now shows this card after each update, with what changed on Shift Board." },
   { "v": 154, "title": "Shift hours as before", "text": "On Shift Board the time picker sets each person's hours the way it did before: To shows how many hours each end time gives, and changing From keeps the length." },

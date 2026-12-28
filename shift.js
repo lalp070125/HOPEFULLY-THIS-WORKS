@@ -16,11 +16,12 @@
     /* spot types: key, name, the after-shift question it belongs to */
     skills: [['fs', 'Front Shots', 'Shots'], ['fm', 'Front Milk', 'Milk'], ['bs', 'Back Shots', 'Shots'], ['bm', 'Back Milk', 'Milk'], ['m3', '3rd Machine', '3rd Machine'], ['bnb', 'BnB', 'BnB'],
       ['text', 'Text', 'Text'], ['lane', 'Lane', 'Lane'], ['blend', 'Blender', 'Blender'], ['expo', 'Expo', 'Expo'], ['dr', 'Drink runner', 'Drink runner']].map(([k, name, review]) => ({ k, name, review })),
-    /* spots on the board: key, name on the board, full name, spot type, usual number of people, team (one out to lunch at a time; blank = its own) */
+    /* spots on the board: key, name on the board, full name, spot type, usual number of people, team (one out to lunch at a time; blank = its own),
+       optional seats (Luis, Dec 27: Blender's and DR's 2nd seat are filled only when people are left over, and never show as open) */
     spots: [['fs', 'FS', 'Front Shots', 'fs', 1, ''], ['fm', 'FM', 'Front Milk', 'fm', 1, ''], ['bs', 'BS', 'Back Shots', 'bs', 1, ''], ['bm', 'BM', 'Back Milk', 'bm', 1, ''],
       ['m3', '3rd', '3rd Machine', 'm3', 2, ''], ['bnb', 'BnB', 'BnB', 'bnb', 2, 'BnB'], ['t1', 'Text 1', 'Text 1', 'text', 3, 'Text 1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 'Text 2'],
-      ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'Lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'Lane'], ['bl', 'Blender', 'Blender', 'blend', 1, ''],
-      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'Drink runner', 'dr', 2, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
+      ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'Lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'Lane'], ['bl', 'Blender', 'Blender', 'blend', 2, '', 1],
+      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'Drink runner', 'dr', 2, 'DR', 1]].map(([key, board, name, skill, count, team, opt]) => ({ key, board, name, skill, count, team, opt: opt || 0 })),
     lunchOver: 5, // hours: longer shifts get a lunch
     lunchMin: 30, // minutes (30 or 60: the board works in half hours)
     base: [0, 45, 70, 90], // score out of 100 that No/OK/Good/Best start at
@@ -73,18 +74,22 @@
     skills.forEach((x) => { if (x.k === 'dr') { if (x.name === 'DR') x.name = 'Drink runner'; if (x.review === 'DR') x.review = 'Drink runner'; } }); // DR is the drink runner (Luis): its old default name, spelled out
     const known = new Set(skills.map((x) => x.k)), keys = new Set();
     let spots = (Array.isArray(c.spots) && c.spots.length ? c.spots : DEF_CONFIG.spots).filter((x) => x && typeof x.key === 'string' && /^[a-z0-9_]{1,20}$/.test(x.key) && known.has(x.skill) && !keys.has(x.key) && keys.add(x.key))
-      .map((x) => ({ key: x.key, board: str(x.board, x.key, 14), name: str(x.name, str(x.board, x.key, 14), 30), skill: x.skill, count: Math.round(num(x.count, 1, 0, 6)), team: typeof x.team === 'string' ? x.team.trim().slice(0, 20) : '' }));
+      .map((x) => ({ key: x.key, board: str(x.board, x.key, 14), name: str(x.name, str(x.board, x.key, 14), 30), skill: x.skill, count: Math.round(num(x.count, 1, 0, 6)), team: typeof x.team === 'string' ? x.team.trim().slice(0, 20) : '', opt: Math.round(num(x.opt, 0, 0, 5)) }));
     if (!spots.length) spots = skills.map((x) => ({ key: x.k, board: x.name.slice(0, 14), name: x.name, skill: x.k, count: 1, team: '' }));
     // Luis, Dec 27: 3rd Machine gets a second person and BnB one fewer (2 at most). Saved rules from before keep their other changes;
     // once the rules are saved with seats27, what Luis sets on the Developer page stays as he set it
     if (c.seats27 !== true) spots.forEach((x) => { if (x.key === 'm3' && x.count === 1) x.count = 2; if (x.key === 'bnb' && x.count === 3) x.count = 2; });
     if (c.seatsDr !== true) spots.forEach((x) => { if (x.key === 'dr' && x.count === 1) x.count = 2; }); // Luis, Dec 27: 2 drink runners
+    if (c.seatsOpt !== true) spots.forEach((x) => { // and an optional 2nd Blender seat, with DR's 2nd seat optional too
+      if (x.key === 'bl' && x.count === 1) x.count = 2;
+      if ((x.key === 'bl' || x.key === 'dr') && x.count >= 2 && !x.opt) x.opt = 1;
+    });
     spots.forEach((x) => { if (x.key === 'dr' && x.name === 'DR') x.name = 'Drink runner'; }); // the board and pictures still say DR
     const b = Array.isArray(c.base) ? c.base : DEF_CONFIG.base, base = [0, num(b[1], 45, 1, 100), num(b[2], 70, 1, 100), num(b[3], 90, 1, 100)];
     const rv = c.review && typeof c.review === 'object' ? c.review : {}, R = DEF_CONFIG.review;
     const adjMin = num(c.adjMin, DEF_CONFIG.adjMin, -100, 0), adjMax = num(c.adjMax, DEF_CONFIG.adjMax, 0, 100);
     return {
-      seats27: true, seatsDr: true, skills, spots, base, adjMin, adjMax,
+      seats27: true, seatsDr: true, seatsOpt: true, skills, spots, base, adjMin, adjMax,
       lunchOver: num(c.lunchOver, DEF_CONFIG.lunchOver, 3, 10), lunchMin: c.lunchMin === 60 ? 60 : 30,
       wKey: num(c.wKey, DEF_CONFIG.wKey, 0, 200), wOther: num(c.wOther, DEF_CONFIG.wOther, 0, 200),
       weak: num(c.weak, DEF_CONFIG.weak, 0, 50000), repeat: num(c.repeat, DEF_CONFIG.repeat, 0, 9000), again: num(c.again, DEF_CONFIG.again, 0, 9000), rest: num(c.rest, DEF_CONFIG.rest, 0, 9000),
@@ -101,7 +106,7 @@
     SKILLS = CFG.skills.map((x) => [x.k, x.name]);
     SKILL_NAME = Object.fromEntries(SKILLS);
     /* key, name on the board, full name, spot type, usual number of people, lunch group (one out at a time), team name */
-    POS = CFG.spots.map((x) => [x.key, x.board, x.name, x.skill, x.count, x.team ? 'team:' + x.team.toLowerCase() : x.key, x.team || x.board]);
+    POS = CFG.spots.map((x) => [x.key, x.board, x.name, x.skill, x.count, x.team ? 'team:' + x.team.toLowerCase() : x.key, x.team || x.board, x.opt || 0]);
     BASE = CFG.base;
     const rv = [];
     CFG.skills.forEach((x) => { const g = rv.find((r) => r[0] === x.review); if (g) g[1].push(x.k); else rv.push([x.review, [x.k]]); });
@@ -144,6 +149,7 @@
       s.settings.seats27 = true;
     }
     if (s.settings.seatsDr !== true) { if (s.settings.count.dr === 1) delete s.settings.count.dr; s.settings.seatsDr = true; } // DR 1 → 2 (Dec 27)
+    if (s.settings.seatsOpt !== true) { if (s.settings.count.bl === 1) delete s.settings.count.bl; s.settings.seatsOpt = true; } // Blender 1 → 2, the 2nd optional (Dec 27)
     s.people.forEach((p) => { p.sk = p.sk || {}; p.adj = p.adj || {}; p.stats = p.stats || {}; });
     s.config = applyConfig(s.config);
     Object.values(s.plans).forEach((p) => { if (p && p.done) freezeTimes(p, s.people, s.settings); });
@@ -441,7 +447,11 @@
     const out = [];
     POS.forEach((pos, i) => {
       const most = Math.max(count(pos[0]), ...((p && p.seats) || []).filter((x) => x.k === pos[0]).map((x) => x.n));
-      for (let n = 0; n < most; n++) out.push({ key: n ? pos[0] + '#' + (n + 1) : pos[0], pos, n, rank: (5 - n) * 20 + POS.length - i });
+      const usual = count(pos[0]), rush = ((p && p.seats) || []).some((x) => x.k === pos[0] && x.n > usual); // a rush makes every seat count
+      for (let n = 0; n < most; n++) {
+        const opt = !rush && n >= 1 && n < usual && n >= usual - (pos[7] || 0); // filled only when people are left over (Luis, Dec 27)
+        out.push({ key: n ? pos[0] + '#' + (n + 1) : pos[0], pos, n, opt, rank: opt ? POS.length - i : (5 - n) * 20 + POS.length - i });
+      }
     });
     return out;
   }
@@ -626,7 +636,7 @@
     // all yet (a new hire's first day) does this in Safe mode too, and is never put on a spot
     const shadow = {}, rookie = (id) => !SKILLS.some(([k]) => level(person(id), k));
     if (want || pool.some(rookie)) {
-      const busy = new Set(Object.values(assign)), everySeat = all.every((s) => assign[s.key]);
+      const busy = new Set(Object.values(assign)), everySeat = all.every((s) => s.opt || assign[s.key]);
       // Blender in Training (Luis): two at Blender, one strong and one trainee, only when every other seat already has someone
       const pairOk = (s) => s.pos[3] !== BLEND || !want || everySeat;
       pool.filter((id) => !busy.has(id) && id !== lead && (want || rookie(id))).forEach((id) => {
@@ -1033,7 +1043,7 @@
         const ahead = (id) => sp && lunchInSpan(lunch[id], sp) && lunch[id] + CFG.lunchMin > m;
         let l = floor.filter(ahead).length, f = floor.length - l, g = lead ? 1 : 0; // the lead counts only for a spot's first seat nobody else has
         order.forEach((s) => {
-          if (!openAt(p, s, m)) return;
+          if (!openAt(p, s, m) || s.opt) return; // an optional seat is never counted as open
           if (!lunchOk(s.pos[3])) { if (f) { f--; set.add(s.key); } else if (g && !s.n && !ahead(lead)) { g = 0; set.add(s.key); } }
           else if (l) { l--; set.add(s.key); } else if (f) { f--; set.add(s.key); } else if (g && !s.n) { g = 0; set.add(s.key); }
         });
@@ -2544,6 +2554,7 @@
       s.className = cur ? 'l' + level(person(cur), pos[3]) : exp(k, sp.s) ? 'open' : 'open-ok'; // grey when nobody here could fill it yet
       s.onchange = () => tryPick(i, k, s.value);
       const label = el('label', { textContent: slot.n ? '' : pos[1] });
+      if (slot.opt && !cur) label.append(el('small', { className: 'opt', textContent: 'if extra people' }));
       if (cur && r.practice[k] === cur) label.append(el('small', { className: 'learn', textContent: 'learning' }));
       else if (cur && critical(pos[3]) && rating(person(cur), pos[3]) < S().minKey) label.append(el('small', { className: 'weak', textContent: 'not strong yet' }));
       spots.append(el('div', { className: 'pos' }, label, s));
@@ -2928,6 +2939,8 @@
         el('div', { className: 'dv-two' },
           field('Spot type', select(types, sp.skill, sp.board + ' type', (v) => { sp.skill = v; mark('Spot types'); })),
           field('People', select([0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'Off the board' : String(n)]), cnt, sp.board + ' people', (v) => { st.count[sp.key] = Number(v); mark('People per spot'); }))),
+        el('div', { className: 'dv-two' },
+          field('Of those, optional', select([0, 1, 2, 3, 4, 5].map((n) => [n, n === 0 ? 'None' : String(n)]), sp.opt || 0, sp.board + ' optional seats', (v) => { sp.opt = Number(v); mark('Optional seats'); }))),
         el('div', { className: 'dv-three' },
           field('Lunch team', textIn(sp.team, 20, sp.board + ' lunch team', (v) => { sp.team = v; mark('Lunch teams'); }, 'None')),
           up, down, del));

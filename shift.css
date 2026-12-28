@@ -522,6 +522,7 @@ p.dv-bad { white-space: pre-line; color: var(--warn); font-size: 14px; margin: 4
 .rt-to select { padding: 8px 10px; border-radius: 12px; font-size: 16px; font-weight: 600; }
 .rt-tools { display: flex; gap: 8px; }
 .rt-edit { white-space: nowrap; }
+.pos label small.opt { color: var(--mute); font-weight: 500; }
 .db-lbl { text-align: center; font-size: 17px; font-weight: 700; margin-bottom: 4px; }
 .db { position: relative; height: 44px; touch-action: none; }
 .db-track { position: absolute; left: 15px; right: 15px; top: 18px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); }

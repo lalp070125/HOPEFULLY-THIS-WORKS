@@ -521,6 +521,8 @@ p.dv-bad { white-space: pre-line; color: var(--warn); font-size: 14px; margin: 4
 .rt-to { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .rt-to select { padding: 8px 10px; border-radius: 12px; font-size: 16px; font-weight: 600; }
 .rt-tools { display: flex; gap: 8px; }
+.rt-fix { display: inline-flex; flex-direction: column; font-size: 16px; font-weight: 600; }
+.rt-fix small { font-size: 12px; font-weight: 500; color: var(--mute); }
 .rt-edit { white-space: nowrap; }
 .pos label small.opt { color: var(--mute); font-weight: 500; }
 .db-lbl { text-align: center; font-size: 17px; font-weight: 700; margin-bottom: 4px; }

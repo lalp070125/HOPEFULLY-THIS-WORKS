@@ -1,4 +1,5 @@
 [
+  { "v": 158, "title": "Rotation times and swaps", "text": "On Shift Board every rotation's start and end can be picked in Edit times, a changed board no longer adds short leftover rotations, and when you pick someone for a spot, the person who had it moves to an open spot they can work instead of coming off the board." },
   { "v": 157, "title": "Extra Blender and DR spots", "text": "On Shift Board Blender has a 2nd spot, and the 2nd drink runner spot works the same way: both are filled only when there are extra people, and never show as open when empty." },
   { "v": 156, "title": "Two drink runners", "text": "On Shift Board the drink runner spot now holds 2 people." },
   { "v": 155, "title": "What's new", "text": "Shift Board now shows this card after each update, with what changed on Shift Board." },

@@ -429,9 +429,7 @@
   /* a board changed with keepFill keeps the rotation times it was made with (its cuts), even when the day now starts later,
      ends earlier or runs past them; a piece shorter than an hour at either end joins its neighbour, as in spans */
   function onCuts(cuts, t0, t1) {
-    const len = (S().rotate || 2) * 60, pts = cuts.filter((c) => c > t0 && c < t1);
-    for (let c = cuts[0] - len; c > t0; c -= len) pts.unshift(c);
-    for (let c = cuts[cuts.length - 1] + len; c < t1; c += len) pts.push(c);
+    const pts = cuts.filter((c) => c > t0 && c < t1); // the first and last rotations stretch when the day does (no made-up pieces)
     const b = [t0].concat(pts, [t1]);
     if (b.length > 2 && b[1] - b[0] < 60) b.splice(1, 1);
     if (b.length > 2 && b[b.length - 1] - b[b.length - 2] < 60) b.splice(b.length - 2, 1);
@@ -1270,30 +1268,34 @@
     renderRt(); $('rt').hidden = false;
   }
   function closeRt() { $('rt').hidden = true; rt = null; }
-  function evenCuts(h) { const out = []; for (let t = rt.t0 + h * 60; rt.t1 - t >= 60; t += h * 60) out.push(t); return out; }
+  /* every rotation's start and end can be picked (Luis, Dec 27), with AM/PM, on the board's half hours; rotations follow each other, so a
+     start moves the rotation before it and an end the one after it. The first starts when the first person comes in and the last ends
+     when the last one leaves. */
   function renderRt() {
     if (!rt) return;
-    const b = [rt.t0].concat(rt.cuts, [rt.t1]), kids = [el('p', { className: 'note small', textContent: 'For this day only.' })];
+    const b = [rt.t0].concat(rt.cuts, [rt.t1]), n = b.length - 1, kids = [el('p', { className: 'note small', textContent: 'First in to last out. For this day only.' })];
+    const pick = (label, val, lo, hi, set) => {
+      const sel = el('select');
+      sel.setAttribute('aria-label', label);
+      for (let t = lo; t <= hi; t += 30) sel.append(el('option', { value: t, textContent: clock(t) }));
+      sel.value = String(val);
+      sel.onchange = () => { set(Number(sel.value)); renderRt(); };
+      return sel;
+    };
     const rows = b.slice(1).map((e, k) => {
-      const s0 = b[k], last = k === b.length - 2, row = el('div', { className: 'rt-row' }, el('b', { textContent: 'Rotation ' + (k + 1) }));
-      if (last) row.append(el('span', { className: 'rt-to', textContent: clock(s0) + ' \u2013 ' + clock(e) }));
-      else {
-        const sel = el('select');
-        sel.setAttribute('aria-label', 'Rotation ' + (k + 1) + ' ends at');
-        for (let t = s0 + 60; t <= b[k + 2] - 60; t += 30) sel.append(el('option', { value: t, textContent: clock(t) }));
-        sel.value = String(e);
-        sel.onchange = () => { rt.cuts[k] = Number(sel.value); renderRt(); };
-        row.append(el('span', { className: 'rt-to' }, clock(s0) + ' \u2013 ', sel));
-      }
+      const s0 = b[k], row = el('div', { className: 'rt-row' }, el('b', { textContent: 'Rotation ' + (k + 1) }));
+      const from = k === 0 ? el('span', { className: 'rt-fix' }, clock(s0), el('small', { textContent: 'first in' }))
+        : pick('Rotation ' + (k + 1) + ' starts at', s0, b[k - 1] + 60, e - 60, (v) => { rt.cuts[k - 1] = v; });
+      const to = k === n - 1 ? el('span', { className: 'rt-fix' }, clock(e), el('small', { textContent: 'last out' }))
+        : pick('Rotation ' + (k + 1) + ' ends at', e, s0 + 60, b[k + 2] - 60, (v) => { rt.cuts[k] = v; });
+      row.append(el('span', { className: 'rt-to' }, from, el('span', { textContent: '\u2013' }), to));
       const tools = el('span', { className: 'rt-tools' });
       if (e - s0 >= 120) { const sp = el('button', { type: 'button', className: 'mini', textContent: 'Split' }); sp.onclick = () => { rt.cuts.splice(k, 0, s0 + Math.floor((e - s0) / 60) * 30); renderRt(); }; tools.append(sp); }
-      if (!last) { const j = el('button', { type: 'button', className: 'mini', textContent: 'Join next' }); j.onclick = () => { rt.cuts.splice(k, 1); renderRt(); }; tools.append(j); }
+      if (n > 1) { const j = el('button', { type: 'button', className: 'mini', textContent: 'Remove' }); j.onclick = () => { rt.cuts.splice(k === n - 1 ? k - 1 : k, 1); renderRt(); }; tools.append(j); }
       row.append(tools);
       return row;
     });
-    kids.push(el('div', { className: 'au-box' }, ...rows),
-      el('p', { className: 'au-lbl', textContent: 'Or every' }),
-      el('div', { className: 'chips' }, ...[2, 2.5, 3].map((h) => chip(half(h) + ' hours', false, () => { rt.cuts = evenCuts(h); renderRt(); }, 'small'))));
+    kids.push(el('div', { className: 'au-box' }, ...rows));
     $('rtTitle').textContent = 'Rotations \u00b7 ' + dayWord(date);
     $('rtBody').replaceChildren(...kids);
   }
@@ -2383,12 +2385,19 @@
   }
   /* a manual pick for one spot in one rotation: swap if they were somewhere else, and keep it when the board is made again */
   function applyPick(q, i, k, id) {
-    const x = q.rounds[i];
-    const from = Object.keys(x.assign).find((o) => o !== k && x.assign[o] === id);
+    const x = q.rounds[i], seats = slots(q), sp = spans(q)[i];
+    const open = (key) => { const sl = seats.find((z) => z.key === key); return !!sl && (!sp || openAt(q, sl, sp.s)); };
+    for (const o in x.assign) if (!open(o)) { delete x.assign[o]; x.locks = x.locks.filter((l) => l !== o); } // a seat the day no longer has (People per spot changed)
+    const from = Object.keys(x.assign).find((o) => o !== k && x.assign[o] === id), other = person(x.assign[k]);
     if (id && from) {
-      const other = person(x.assign[k]);
       if (other && posOf(from) && level(other, posOf(from)[3])) x.assign[from] = other.id; else delete x.assign[from];
       x.locks = x.locks.filter((l) => l !== from);
+    }
+    // the one who had the spot trades places (Luis, Dec 27: picking someone must not take the other off the board): if they can't
+    // work the picked person's spot, or the picked person had none, they go to an empty seat they can work, the most needed first
+    if (id && other && other.id !== id && Object.values(x.assign).indexOf(other.id) < 0) {
+      const sl = seats.filter((z) => z.key !== k && !x.assign[z.key] && open(z.key) && level(other, z.pos[3])).sort((a, b) => b.rank - a.rank)[0];
+      if (sl) x.assign[sl.key] = other.id;
     }
     x.locks = x.locks.filter((l) => l !== k);
     for (const z in x.shadow) if (x.shadow[z] === id) delete x.shadow[z];
@@ -3468,6 +3477,20 @@
     if (r.status === 401 || r.status === 503) { closeAsk(); showLogin(r.data.error || 'Enter your code again.'); return; }
     say(r.status ? (r.data.error || 'Not sent. Try again.') : 'Not sent: no connection. Your words are kept here; try again.');
   }
+  /* Back buttons first (Luis, Dec 27: they stopped working when the phone showed a saved copy of the page from before an update and
+     the newer script stopped on a sheet that page did not have yet). Wired before anything else, and any sheet a newer version
+     added is built here when the page lacks it. */
+  document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
+  if (fromHome) { // back to the HOME app it was opened from
+    $('homeBack').hidden = false;
+    $('homeBack').onclick = () => { ss('shift-from', ''); ss('shift-pass', ''); location.href = '/'; };
+  }
+  if (!$('rt')) { // rotation times (v153)
+    const top = el('div', { className: 'tp-top' }, el('button', { id: 'rtCancel', type: 'button', textContent: 'Cancel' }), el('b', { id: 'rtTitle', textContent: 'Rotations' }), el('button', { id: 'rtDone', className: 'tp-done', type: 'button', textContent: 'Done' }));
+    const sheet = el('div', { className: 'tp-sheet' }, top, el('div', { id: 'rtBody' }));
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
+    document.body.append(el('div', { id: 'rt', className: 'tp', hidden: true }, sheet));
+  }
   document.querySelectorAll('.view.sub .au-top').forEach((t) => { if (!t.closest('#v-dev')) t.append(askButton()); });
   document.querySelector('#v-home .home-top').append(askButton('home-ask')); // in the top row, under the status bar
   { // Luis's Developer button: just left of Ask, so everything else on his home page is where it is on hers (Luis asked)
@@ -3597,11 +3620,6 @@
     code = '';
     $('lgMsg').textContent = r.status === 401 ? 'That code is not right.' : r.status ? (r.data.error || 'Could not open it.') : 'No connection. Try again.';
   };
-  document.querySelectorAll('[data-back]').forEach((b) => { b.onclick = back; });
-  if (fromHome) { // back to the HOME app it was opened from
-    $('homeBack').hidden = false;
-    $('homeBack').onclick = () => { ss('shift-from', ''); ss('shift-pass', ''); location.href = '/'; };
-  }
   $('add').onclick = addPeople;
   $('devSave').onclick = devSave;
   $('devDiscard').onclick = () => { if (!dev) return; dev = newDraft(); renderDev(); say('Changes discarded.'); };

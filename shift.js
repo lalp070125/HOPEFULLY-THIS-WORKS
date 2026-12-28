@@ -18,7 +18,7 @@
       ['text', 'Text', 'Text'], ['lane', 'Lane', 'Lane'], ['blend', 'Blender', 'Blender'], ['expo', 'Expo', 'Expo'], ['dr', 'Drink runner', 'Drink runner']].map(([k, name, review]) => ({ k, name, review })),
     /* spots on the board: key, name on the board, full name, spot type, usual number of people, team (one out to lunch at a time; blank = its own) */
     spots: [['fs', 'FS', 'Front Shots', 'fs', 1, ''], ['fm', 'FM', 'Front Milk', 'fm', 1, ''], ['bs', 'BS', 'Back Shots', 'bs', 1, ''], ['bm', 'BM', 'Back Milk', 'bm', 1, ''],
-      ['m3', '3rd', '3rd Machine', 'm3', 1, ''], ['bnb', 'BnB', 'BnB', 'bnb', 3, 'BnB'], ['t1', 'Text 1', 'Text 1', 'text', 3, 'Text 1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 'Text 2'],
+      ['m3', '3rd', '3rd Machine', 'm3', 2, ''], ['bnb', 'BnB', 'BnB', 'bnb', 2, 'BnB'], ['t1', 'Text 1', 'Text 1', 'text', 3, 'Text 1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 'Text 2'],
       ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'Lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'Lane'], ['bl', 'Blender', 'Blender', 'blend', 1, ''],
       ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'Drink runner', 'dr', 1, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
     lunchOver: 5, // hours: longer shifts get a lunch
@@ -75,12 +75,15 @@
     let spots = (Array.isArray(c.spots) && c.spots.length ? c.spots : DEF_CONFIG.spots).filter((x) => x && typeof x.key === 'string' && /^[a-z0-9_]{1,20}$/.test(x.key) && known.has(x.skill) && !keys.has(x.key) && keys.add(x.key))
       .map((x) => ({ key: x.key, board: str(x.board, x.key, 14), name: str(x.name, str(x.board, x.key, 14), 30), skill: x.skill, count: Math.round(num(x.count, 1, 0, 6)), team: typeof x.team === 'string' ? x.team.trim().slice(0, 20) : '' }));
     if (!spots.length) spots = skills.map((x) => ({ key: x.k, board: x.name.slice(0, 14), name: x.name, skill: x.k, count: 1, team: '' }));
+    // Luis, Dec 27: 3rd Machine gets a second person and BnB one fewer (2 at most). Saved rules from before keep their other changes;
+    // once the rules are saved with seats27, what Luis sets on the Developer page stays as he set it
+    if (c.seats27 !== true) spots.forEach((x) => { if (x.key === 'm3' && x.count === 1) x.count = 2; if (x.key === 'bnb' && x.count === 3) x.count = 2; });
     spots.forEach((x) => { if (x.key === 'dr' && x.name === 'DR') x.name = 'Drink runner'; }); // the board and pictures still say DR
     const b = Array.isArray(c.base) ? c.base : DEF_CONFIG.base, base = [0, num(b[1], 45, 1, 100), num(b[2], 70, 1, 100), num(b[3], 90, 1, 100)];
     const rv = c.review && typeof c.review === 'object' ? c.review : {}, R = DEF_CONFIG.review;
     const adjMin = num(c.adjMin, DEF_CONFIG.adjMin, -100, 0), adjMax = num(c.adjMax, DEF_CONFIG.adjMax, 0, 100);
     return {
-      skills, spots, base, adjMin, adjMax,
+      seats27: true, skills, spots, base, adjMin, adjMax,
       lunchOver: num(c.lunchOver, DEF_CONFIG.lunchOver, 3, 10), lunchMin: c.lunchMin === 60 ? 60 : 30,
       wKey: num(c.wKey, DEF_CONFIG.wKey, 0, 200), wOther: num(c.wOther, DEF_CONFIG.wOther, 0, 200),
       weak: num(c.weak, DEF_CONFIG.weak, 0, 50000), repeat: num(c.repeat, DEF_CONFIG.repeat, 0, 9000), again: num(c.again, DEF_CONFIG.again, 0, 9000), rest: num(c.rest, DEF_CONFIG.rest, 0, 9000),
@@ -134,6 +137,11 @@
     s.settings.lunchOk = Object.assign({}, DEFAULTS.lunchOk, s.settings.lunchOk || {});
     s.settings.critical = Object.assign({}, DEFAULTS.critical, s.settings.critical || {});
     s.settings.count = s.settings.count || {};
+    if (s.settings.seats27 !== true) { // the same change for People per spot in Settings (Dec 27): 3rd Machine 2, BnB 2 at most
+      if (s.settings.count.m3 === 1) delete s.settings.count.m3;
+      if (s.settings.count.bnb > 2) s.settings.count.bnb = 2;
+      s.settings.seats27 = true;
+    }
     s.people.forEach((p) => { p.sk = p.sk || {}; p.adj = p.adj || {}; p.stats = p.stats || {}; });
     s.config = applyConfig(s.config);
     Object.values(s.plans).forEach((p) => { if (p && p.done) freezeTimes(p, s.people, s.settings); });
@@ -217,6 +225,24 @@
     else { pending = true; cache(); if (!wasOff) say('Not saved yet: no connection. It is kept on this phone and saves when you are back online.', 4500); }
   }
   /* the server has a newer copy and this phone has changes it has not sent yet: keep both where they do not clash */
+  /* the team, person by person (Luis asked, Dec 27: names she adds or changes must never be lost): someone added on either phone stays,
+     someone changed on one phone takes that change, someone removed on one phone and untouched on the other goes; where both changed
+     the same person, prefer decides ('theirs' = the other copy, 'mine' = this one) */
+  function mergePeople(base, mine, theirs, prefer) {
+    const J = (x) => JSON.stringify(x), byId = (list) => new Map((list || []).map((x) => [x.id, x]));
+    const B = byId(base), M = byId(mine), out = [];
+    let kept = 0, lost = 0;
+    (theirs || []).forEach((t) => {
+      const b = B.get(t.id), m = M.get(t.id);
+      if (!m) { if (b && (J(t) === J(b) || prefer === 'mine')) { kept++; return; } out.push(t); return; } // removed here (and not changed there, or this copy wins): gone
+      if (J(m) === J(t) || (b && J(m) === J(b))) { out.push(t); return; }
+      if (b && J(t) === J(b)) { out.push(m); kept++; return; }
+      if (prefer === 'mine') { out.push(m); kept++; } else { out.push(t); lost++; }
+    });
+    const T = byId(theirs);
+    (mine || []).forEach((m) => { if (!T.has(m.id) && !B.has(m.id)) { out.push(m); kept++; } }); // added here
+    return { people: out, kept, lost };
+  }
   function mergeDocs(baseJ, mine, theirs) {
     let base = null;
     try { base = norm(JSON.parse(baseJ)); } catch (e) {}
@@ -224,7 +250,8 @@
     const out = JSON.parse(JSON.stringify(theirs)), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     let kept = 0, lost = 0;
     const part = (b, m, t, set) => { if (same(m, b)) return; if (same(t, b)) { set(m); kept++; } else if (!same(m, t)) lost++; };
-    ['people', 'settings'].forEach((k) => part(base[k], mine[k], theirs[k], (v) => { out[k] = v; }));
+    part(base.settings, mine.settings, theirs.settings, (v) => { out.settings = v; });
+    if (!same(mine.people, base.people)) { const r = mergePeople(base.people, mine.people, theirs.people); out.people = r.people; kept += r.kept; lost += r.lost; } // a name she added stays (Luis asked, Dec 27)
     const fix = {};
     new Set(Object.keys(base.plans).concat(Object.keys(mine.plans), Object.keys(theirs.plans))).forEach((d) => {
       const b = base.plans[d], m = mine.plans[d], t = theirs.plans[d];
@@ -1826,6 +1853,8 @@
      right and can change), kept in settings so both phones see the same ones */
   const leadTimes = () => (S().leadTimes || LEAD_TIMES);
   const maxLen = (s) => Math.min(MAX_H, Math.floor((DAY_LAST - s) / 15) / 4); // a shift ends by 11:30 PM
+  /* a new start keeps the end she picked (Luis asked, Dec 27: no set 6, 7 or 8 hour lengths), moved only to stay 3 to 8 hours */
+  const keepEnd = (s) => { const e = tp.s + tp.h * 60; tp.s = s; tp.h = clamp((e - s) / 60, 3, Math.max(3, maxLen(s))); };
   function timeButton(s, h, label, title, apply, clear, per) { // per: whose time it is (the shift lead gets her usual shifts first)
     const b = el('button', { className: 'tbtn', type: 'button', textContent: span(s, h) });
     b.setAttribute('aria-label', label + ', ' + span(s, h) + '. Tap to change.');
@@ -1867,14 +1896,17 @@
     if (froms.indexOf(tp.s) < 0) froms.push(tp.s); // an older time outside the day still shows as it is
     froms.sort((a, b) => a - b).forEach((m) => from.append(el('option', { value: m, textContent: clock(m) })));
     from.value = String(tp.s);
-    from.onchange = () => { tp.s = Number(from.value); tp.h = Math.max(3, Math.min(tp.h, maxLen(tp.s))); renderPicker(); }; // the length stays (to 11:30 PM at the latest), so To moves with it
+    from.onchange = () => { keepEnd(Number(from.value)); renderPicker(); }; // the end time stays where it was picked (Luis asked, Dec 27)
     const to = el('select');
     to.setAttribute('aria-label', 'To');
-    const lens = [];
-    for (let n = 3; n <= Math.max(3, maxLen(tp.s)); n += 0.25) lens.push(n);
-    if (lens.indexOf(tp.h) < 0) lens.push(tp.h);
-    lens.sort((a, b) => a - b).forEach((n) => to.append(el('option', { value: n, textContent: clock(tp.s + n * 60) + ' (' + half(n) + ' h)' })));
-    to.value = String(tp.h);
+    const fillTo = () => { // To's list follows From (3 to 8 h, ending by 11:30 PM)
+      const lens = [];
+      for (let n = 3; n <= Math.max(3, maxLen(tp.s)); n += 0.25) lens.push(n);
+      if (lens.indexOf(tp.h) < 0) lens.push(tp.h);
+      to.replaceChildren(...lens.sort((a, b) => a - b).map((n) => el('option', { value: n, textContent: clock(tp.s + n * 60) })));
+      to.value = String(tp.h);
+    };
+    fillTo();
     to.onchange = () => { tp.h = Number(to.value); renderPicker(); };
     const star = el('button', { className: 'tp-star' + (fav ? ' on' : ''), type: 'button', textContent: fav ? '★ Favorite' : '☆ Add to favorites' });
     star.setAttribute('aria-pressed', String(fav));
@@ -1892,7 +1924,7 @@
     const fits = (t) => t[1] <= MAX_H, favs = st.favTimes.filter(fits), quick = [];
     st.recentTimes.concat(usualTimes()).forEach((t) => { if (fits(t) && !isFav(t) && !(tp.lead && leadTimes().some((x) => sameTime(x, t))) && !quick.some((x) => sameTime(x, t)) && quick.length < 8) quick.push(t); });
     const e = tp.s + tp.h * 60, off = tp.s % 30 || e % 30; // the board plans in half hours
-    const kids = [el('div', { className: 'tp-ft' }, field('From', from), field('To', to)),
+    const kids = [el('div', { className: 'tp-ft' }, field('From', from), field('To', to)), dayBar(from, fillTo),
       el('div', { className: 'tp-len' }, el('span', { textContent: half(tp.h) + ' hours' }), star)];
     if (off) kids.push(el('p', { className: 'note small tp-grid', textContent: 'On the board ' + fromTo(Math.ceil(tp.s / 30) * 30, Math.floor(e / 30) * 30) + ': it plans in half hours.' }));
     if (tp.clear) {
@@ -1909,6 +1941,29 @@
     $('tpBody').replaceChildren(...kids);
   }
 
+  /* the shift as a bar (Luis asked, Dec 27): drag the left handle for when it starts and the right one for when it ends, any
+     quarter hour from 4:45 AM to 11:30 PM, 3 to 8 hours. Moving the start keeps the end, like From. While a handle moves only the
+     bar, its line and From and To change (a full redraw would drop the drag); letting go redraws the picker. */
+  function dayBar(from, fillTo) {
+    const lo = DAY_FIRST, hi = DAY_LAST, pct = (m) => (clamp(m, lo, hi) - lo) / (hi - lo) * 100;
+    const a = el('input', { type: 'range', className: 'db-in', min: lo, max: hi - 180, step: 15 });
+    const b = el('input', { type: 'range', className: 'db-in', min: lo + 180, max: hi, step: 15 });
+    a.setAttribute('aria-label', 'Starts'); b.setAttribute('aria-label', 'Ends');
+    const fill = el('div', { className: 'db-fill' }), line = el('div', { className: 'db-lbl' });
+    const ticks = el('div', { className: 'db-ticks' }, ...[360, 720, 1080].map((m) => { const t = el('span', { textContent: clock(m).replace(':00', '') }); t.style.left = pct(m) + '%'; return t; }));
+    const paint = () => {
+      const e = tp.s + tp.h * 60;
+      fill.style.left = pct(tp.s) + '%'; fill.style.width = (pct(e) - pct(tp.s)) + '%';
+      line.textContent = span(tp.s, tp.h) + ' \u00b7 ' + half(tp.h) + ' h';
+      a.value = String(clamp(tp.s, lo, hi - 180)); b.value = String(clamp(e, lo + 180, hi));
+      from.value = String(tp.s); fillTo();
+    };
+    a.oninput = () => { keepEnd(Number(a.value)); paint(); };
+    b.oninput = () => { const e = clamp(Number(b.value), tp.s + 180, Math.min(tp.s + MAX_H * 60, hi)); tp.h = (e - tp.s) / 60; paint(); };
+    a.onchange = b.onchange = () => renderPicker();
+    paint();
+    return el('div', { className: 'db-wrap' }, line, el('div', { className: 'db' }, el('div', { className: 'db-track' }, fill), a, b), ticks);
+  }
   /* "Shift lead shifts" with Edit: take one off, add the time picked above, or go back to the usual ones */
   function leadSection(cur, pick) {
     const st = S(), list = leadTimes(), head = el('p', { className: 'au-lbl tp-lh' }, 'Shift lead shifts');
@@ -2583,6 +2638,11 @@
       const tagEl = el('span', { className: 'tag' + (f.unset ? ' pick' : ''), textContent: f.tag }), usual = el('span', { className: 'usual', textContent: f.usual }), title = el('b', { textContent: nameOf(per.id) });
       const name = el('input', { value: per.name });
       name.setAttribute('aria-label', 'Name');
+      name.oninput = () => { // saved while she types, so a closed app never loses it (Luis asked, Dec 27)
+        const v = name.value.trim().slice(0, 40);
+        if (!v || state.people.some((x) => x !== per && sameName(x.name, v))) return;
+        per.name = v; title.textContent = nameOf(per.id); save();
+      };
       name.onchange = () => {
         const v = name.value.trim().slice(0, 40);
         if (v && state.people.some((x) => x !== per && sameName(x.name, v))) { name.value = per.name; say('There is already a ' + v + '. Add a last initial, like ' + v + ' R.', 4500); return; }
@@ -2639,7 +2699,7 @@
   let dev = null;
   const devOpen = new Set(['testday', 'team']), devPeopleOpen = new Set();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const newDraft = () => ({ d: clone({ people: state.people, settings: state.settings, config: state.config }), changes: [], hist: dev ? dev.hist : null, histErr: '', opens: dev ? dev.opens : null, opensErr: '' });
+  const newDraft = () => ({ d: clone({ people: state.people, settings: state.settings, config: state.config }), d0: clone(state.people), changes: [], hist: dev ? dev.hist : null, histErr: '', opens: dev ? dev.opens : null, opensErr: '' });
   function openDev() {
     if (role !== 'owner') return;
     if (stash) { say('Exit the test shift first.'); return; }
@@ -3139,7 +3199,7 @@
     if (!dev || !dev.changes.length || $('devSave').disabled) return;
     const label = dev.changes.join(', ').slice(0, 140), before = state;
     const doc = clone(state);
-    doc.people = clone(dev.d.people); doc.settings = Object.assign(clone(dev.d.settings), { recentTimes: state.settings.recentTimes, favTimes: state.settings.favTimes, leadTimes: state.settings.leadTimes }); doc.config = clone(dev.d.config);
+    doc.people = clone(mergePeople(dev.d0 || dev.d.people, dev.d.people, state.people, 'mine').people); doc.settings = Object.assign(clone(dev.d.settings), { recentTimes: state.settings.recentTimes, favTimes: state.settings.favTimes, leadTimes: state.settings.leadTimes }); doc.config = clone(dev.d.config);
     state = norm(doc);
     remakeFuture();
     $('devSave').disabled = true;
@@ -3158,7 +3218,7 @@
     }
     state = before; applyConfig(state.config); pending = hadPending;
     if (pending) saveTimer = setTimeout(push, 600);
-    if (r.status === 409 && r.data.doc) { version = r.data.version; state = norm(r.data.doc); pending = false; cache(); render(); say('It changed on another phone. Your edits are still here: check them and tap Save again.'); return; }
+    if (r.status === 409 && r.data.doc) { version = r.data.version; state = norm(r.data.doc); pending = false; cache(); render(); say('It changed on another phone. Your edits are still here: check them and tap Save again.'); return; } // Save again merges the team with the newer copy (mergePeople)
     say(r.data.error || (r.status ? 'Not saved.' : 'Not saved: no connection. Try again.'));
   }
   async function devUndo() {
@@ -3477,6 +3537,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); else visitStart(); }); // before the one below, which sends it
   setInterval(() => { if (!document.hidden) seen(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && loaded) { if (pending) push(); else if (!stash) open(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && pending && loaded && !stash) { clearTimeout(saveTimer); push(); } }); // send now, before iOS pauses the app
   window.addEventListener('online', retry);
   window.addEventListener('offline', () => setOffline(true));
   setInterval(() => { if (offline && !document.hidden) retry(); }, 20000); // keep trying while offline

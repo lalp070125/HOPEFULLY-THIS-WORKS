@@ -20,7 +20,7 @@
     spots: [['fs', 'FS', 'Front Shots', 'fs', 1, ''], ['fm', 'FM', 'Front Milk', 'fm', 1, ''], ['bs', 'BS', 'Back Shots', 'bs', 1, ''], ['bm', 'BM', 'Back Milk', 'bm', 1, ''],
       ['m3', '3rd', '3rd Machine', 'm3', 2, ''], ['bnb', 'BnB', 'BnB', 'bnb', 2, 'BnB'], ['t1', 'Text 1', 'Text 1', 'text', 3, 'Text 1'], ['t2', 'Text 2', 'Text 2', 'text', 3, 'Text 2'],
       ['l1', 'Lane 1', 'Lane 1', 'lane', 1, 'Lane'], ['l2', 'Lane 2', 'Lane 2', 'lane', 1, 'Lane'], ['bl', 'Blender', 'Blender', 'blend', 1, ''],
-      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'Drink runner', 'dr', 1, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
+      ['e1', 'Expo 1', 'Expo 1', 'expo', 1, 'Expo'], ['e2', 'Expo 2', 'Expo 2', 'expo', 1, 'Expo'], ['dr', 'DR', 'Drink runner', 'dr', 2, 'DR']].map(([key, board, name, skill, count, team]) => ({ key, board, name, skill, count, team })),
     lunchOver: 5, // hours: longer shifts get a lunch
     lunchMin: 30, // minutes (30 or 60: the board works in half hours)
     base: [0, 45, 70, 90], // score out of 100 that No/OK/Good/Best start at
@@ -78,12 +78,13 @@
     // Luis, Dec 27: 3rd Machine gets a second person and BnB one fewer (2 at most). Saved rules from before keep their other changes;
     // once the rules are saved with seats27, what Luis sets on the Developer page stays as he set it
     if (c.seats27 !== true) spots.forEach((x) => { if (x.key === 'm3' && x.count === 1) x.count = 2; if (x.key === 'bnb' && x.count === 3) x.count = 2; });
+    if (c.seatsDr !== true) spots.forEach((x) => { if (x.key === 'dr' && x.count === 1) x.count = 2; }); // Luis, Dec 27: 2 drink runners
     spots.forEach((x) => { if (x.key === 'dr' && x.name === 'DR') x.name = 'Drink runner'; }); // the board and pictures still say DR
     const b = Array.isArray(c.base) ? c.base : DEF_CONFIG.base, base = [0, num(b[1], 45, 1, 100), num(b[2], 70, 1, 100), num(b[3], 90, 1, 100)];
     const rv = c.review && typeof c.review === 'object' ? c.review : {}, R = DEF_CONFIG.review;
     const adjMin = num(c.adjMin, DEF_CONFIG.adjMin, -100, 0), adjMax = num(c.adjMax, DEF_CONFIG.adjMax, 0, 100);
     return {
-      seats27: true, skills, spots, base, adjMin, adjMax,
+      seats27: true, seatsDr: true, skills, spots, base, adjMin, adjMax,
       lunchOver: num(c.lunchOver, DEF_CONFIG.lunchOver, 3, 10), lunchMin: c.lunchMin === 60 ? 60 : 30,
       wKey: num(c.wKey, DEF_CONFIG.wKey, 0, 200), wOther: num(c.wOther, DEF_CONFIG.wOther, 0, 200),
       weak: num(c.weak, DEF_CONFIG.weak, 0, 50000), repeat: num(c.repeat, DEF_CONFIG.repeat, 0, 9000), again: num(c.again, DEF_CONFIG.again, 0, 9000), rest: num(c.rest, DEF_CONFIG.rest, 0, 9000),
@@ -142,6 +143,7 @@
       if (s.settings.count.bnb > 2) s.settings.count.bnb = 2;
       s.settings.seats27 = true;
     }
+    if (s.settings.seatsDr !== true) { if (s.settings.count.dr === 1) delete s.settings.count.dr; s.settings.seatsDr = true; } // DR 1 → 2 (Dec 27)
     s.people.forEach((p) => { p.sk = p.sk || {}; p.adj = p.adj || {}; p.stats = p.stats || {}; });
     s.config = applyConfig(s.config);
     Object.values(s.plans).forEach((p) => { if (p && p.done) freezeTimes(p, s.people, s.settings); });

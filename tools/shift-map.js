@@ -18,16 +18,22 @@ const src = read(JS), lines = src.split('\n'), html = read(HTML);
 
 /* top-level functions of the page script (two-space indent inside its one big function), each with its first and last line */
 const decl = /^ {2}(?:async )?function ([A-Za-z0-9_$]+)\s*\(|^ {2}(?:const|let) ([A-Za-z0-9_$]+) = (?:async )?(?:\([^)]*\)|[A-Za-z0-9_$]+) =>/;
-const starts = [];
-lines.forEach((l, i) => { const m = decl.exec(l); if (m) starts.push({ name: m[1] || m[2], line: i + 1 }); });
-const topLevel = lines.map((l, i) => (/^ {2}\S/.test(l) && !/^ {2}[})\]]/.test(l) ? i + 1 : 0)).filter(Boolean); // every statement start at that indent
-const fns = {};
-starts.forEach((s) => {
-  const next = topLevel.find((n) => n > s.line) || lines.length + 1;
-  let end = next - 1;
-  while (end > s.line && (/^\s*$/.test(lines[end - 1]) || /^ {2}\/[*/]|^ {5}/.test(lines[end - 1]) && !/[;})]\s*$/.test(lines[end - 1]))) end--;
-  fns[s.name] = { start: s.line, end };
-});
+function parse(lines) {
+  const starts = [];
+  lines.forEach((l, i) => { const m = decl.exec(l); if (m) starts.push({ name: m[1] || m[2], line: i + 1 }); });
+  const topLevel = lines.map((l, i) => (/^ {2}\S/.test(l) && !/^ {2}[})\]]/.test(l) ? i + 1 : 0)).filter(Boolean); // every statement start at that indent
+  const fns = {};
+  starts.forEach((s) => {
+    const next = topLevel.find((n) => n > s.line) || lines.length + 1;
+    let end = next - 1;
+    while (end > s.line && (/^\s*$/.test(lines[end - 1]) || /^ {2}\/[*/]|^ {5}/.test(lines[end - 1]) && !/[;})]\s*$/.test(lines[end - 1]))) end--;
+    fns[s.name] = { start: s.line, end };
+  });
+  return { starts, fns };
+}
+const { starts, fns } = parse(lines);
+/* a segment marked lab: true is in the test copy only (not yet on her board): the live check skips it, and the map shows its lines in shift-lab.js */
+const labSrc = read('shift-lab.js'), labFns = parse(labSrc.split('\n')).fns;
 const lineOf = (text, body) => { const i = body.indexOf(text); return i < 0 ? 0 : body.slice(0, i).split('\n').length; };
 const owner = (n) => { let best = null; starts.forEach((s) => { if (s.line <= n && fns[s.name].end >= n) best = s.name; }); return best; };
 
@@ -38,7 +44,7 @@ function inventory() {
   lines.forEach((l, i) => {
     const n = i + 1;
     let m;
-    const re = /el\('button', \{([^}]*)\}|\bchip\(([^)]{1,120})|\bmini\(([^)]{1,120})|el\('select'/g;
+    const re = /el\('button', \{([^}]*)\}|\b(?:chip|nameChip)\(([^)]{1,120})|\bmini\(([^)]{1,120})|el\('select'/g;
     while ((m = re.exec(l))) {
       let label = null, kind = 'button';
       if (m[1] != null) {
@@ -73,10 +79,11 @@ segments.forEach((s) => (s.fns || []).forEach((f) => { segOf[f] = s.id; }));
 const idSeg = {};
 segments.forEach((s) => (s.ids || []).forEach((x) => { idSeg[x] = s.id; }));
 inv.forEach((x) => { x.seg = segOf[x.fn] || (x.id && idSeg[x.id]) || (x.kind === 'page button' ? (/^Back/.test(x.label) ? 'S02' : 'S01') : x.fn === '(start-up)' ? 'S02' : 'S04'); });
+if (args.has('--inv')) { process.stdout.write(JSON.stringify(inv)); process.exit(0); }
 
 /* check every anchor */
 const problems = [];
-segments.forEach((s) => {
+segments.filter((s) => LAB || !s.lab).forEach((s) => {
   (s.fns || []).forEach((f) => { if (!fns[f]) problems.push(s.id + ' ' + s.name + ': function ' + f + ' is missing in ' + JS); });
   (s.ids || []).forEach((x) => { if (!html.includes('id="' + x + '"') && !src.includes("id: '" + x + "'")) problems.push(s.id + ' ' + s.name + ': element #' + x + ' is missing'); });
   (s.text || []).forEach((t) => { if (!src.includes(t)) problems.push(s.id + ' ' + s.name + ': "' + t + '" is missing in ' + JS); });
@@ -87,7 +94,7 @@ if (args.has('--check')) {
   const base = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : [];
   const key = (x) => x.kind + '|' + x.label + '|' + x.fn;
   const have = {}; inv.forEach((x) => { have[key(x)] = (have[key(x)] || 0) + 1; });
-  base.forEach((x) => { if (have[key(x)]) { have[key(x)]--; return; } problems.push('Button gone: ' + x.kind + ' "' + x.label + '" (was in ' + x.fn + ', segment ' + x.seg + ')'); });
+  base.filter((x) => LAB || !x.lab).forEach((x) => { if (have[key(x)]) { have[key(x)]--; return; } problems.push('Button gone: ' + x.kind + ' "' + x.label + '" (was in ' + x.fn + ', segment ' + x.seg + ')'); });
   const added = inv.filter((x) => !base.some((b) => key(b) === key(x)));
   if (added.length) console.log('New since the baseline (fine, then run --write): ' + added.map((x) => '"' + x.label + '"').join(', '));
   if (problems.length) { console.log('MAP CHECK FAILED (' + JS + '):\n- ' + problems.join('\n- ')); process.exit(1); }
@@ -96,13 +103,14 @@ if (args.has('--check')) {
 }
 if (problems.length) console.log('Warning:\n- ' + problems.join('\n- '));
 
-const rng = (f) => (fns[f] ? JS + ':' + fns[f].start + (fns[f].end > fns[f].start ? '-' + fns[f].end : '') : '(missing)');
+const rngIn = (F, file, f) => (F[f] ? file + ':' + F[f].start + (F[f].end > F[f].start ? '-' + F[f].end : '') : '(missing)');
+const rng = (f, s) => (s && s.lab && !LAB ? rngIn(labFns, 'shift-lab.js', f) : rngIn(fns, JS, f));
 const anchor = (f, t) => f + ':' + lineOf(t, read(f));
 const data = {
   made: new Date().toISOString(), file: JS,
   layers: layers.map((L) => Object.assign({}, L, { segments: segments.filter((s) => s.layer === L.id).map((s) => ({
-    id: s.id, name: s.name, what: s.what,
-    code: (s.fns || []).map((f) => ({ fn: f, at: rng(f) })).concat((s.server || []).map(([f, t]) => ({ fn: t, at: anchor(f, t) })), (s.text || []).map((t) => ({ fn: t, at: JS + ':' + lineOf(t, src) }))),
+    id: s.id, name: s.name + (s.lab ? ' (test copy only)' : ''), what: s.what, lab: !!s.lab,
+    code: (s.fns || []).map((f) => ({ fn: f, at: rng(f, s) })).concat((s.server || []).map(([f, t]) => ({ fn: t, at: anchor(f, t) })), (s.text || []).map((t) => ({ fn: t, at: s.lab && !LAB ? 'shift-lab.js:' + lineOf(t, labSrc) : JS + ':' + lineOf(t, src) }))),
     ids: s.ids || [], files: s.files || [], buttons: inv.filter((x) => x.seg === s.id).map((x) => ({ kind: x.kind, label: x.label, at: (x.kind === 'page button' ? HTML : JS) + ':' + x.line })),
   })) })),
 };
@@ -133,5 +141,12 @@ md.push('');
 fs.writeFileSync(path.join(ROOT, 'SHIFT-BOARD-MAP.md'), md.join('\n'));
 fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'docs', 'shift-map.json'), JSON.stringify(data, null, 1));
-fs.writeFileSync(BASE, JSON.stringify(inv.map((x) => ({ kind: x.kind, label: x.label, fn: x.fn, seg: x.seg })), null, 1));
+const base = inv.map((x) => ({ kind: x.kind, label: x.label, fn: x.fn, seg: x.seg }));
+if (!LAB) { // buttons only the test copy has so far: kept in the baseline too, so the lab check guards them; the live check skips them
+  const left = {}; base.forEach((x) => { const k = x.kind + '|' + x.label + '|' + x.fn; left[k] = (left[k] || 0) + 1; });
+  JSON.parse(require('child_process').execFileSync(process.execPath, [__filename, '--inv', '--lab'], { encoding: 'utf8' })).forEach((x) => {
+    const k = x.kind + '|' + x.label + '|' + x.fn; if (left[k]) { left[k]--; return; } base.push({ kind: x.kind, label: x.label, fn: x.fn, seg: x.seg, lab: true });
+  });
+}
+fs.writeFileSync(BASE, JSON.stringify(base, null, 1));
 console.log('Wrote SHIFT-BOARD-MAP.md, docs/shift-map.json and tools/shift-inventory.json: ' + segments.length + ' segments, ' + inv.length + ' buttons and lists.');

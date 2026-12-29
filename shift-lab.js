@@ -1117,7 +1117,7 @@
   /* the "Someone out or late?" sheet: pick who, then not coming, coming in later or leaving early (or an extra person and
      their time); Done changes the board with adjust, so everyone else stays where they are */
   let ol = null; // { ids: [crew picked], kind: 'out' | 'late' | 'early', t } or { add: id, kind: 'add', s, h }
-  function openOl() { ol = { ids: [] }; renderOl(); $('ol').hidden = false; }
+  function openOl() { delete finds.olWho; delete finds.olExtra; ol = { ids: [] }; renderOl(); $('ol').hidden = false; }
   function closeOl() { $('ol').hidden = true; ol = null; }
   const whoList = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' or ' + xs[xs.length - 1] : xs.join(''));
   const whoText = (ids) => (ids.length > 3 ? ids.slice(0, 2).map(nameOf).join(', ') + ' and ' + (ids.length - 2) + ' more' : ids.length > 1 ? ids.slice(0, -1).map(nameOf).join(', ') + ' and ' + nameOf(ids[ids.length - 1]) : ids.map(nameOf).join(''));
@@ -1127,8 +1127,8 @@
     $('olTitle').textContent = 'Out or late \u00b7 ' + day;
     const crew = crewOf(p).slice().sort((a, b) => timeOf(p, a).rs - timeOf(p, b).rs || nameOf(a).localeCompare(nameOf(b)));
     // several at once (a slow day: five sent home together): one change, one card, one Undo
-    kids.push(el('p', { className: 'au-lbl', textContent: 'Who? Pick one or more' }),
-      el('div', { className: 'chips' }, ...crew.map((id) => { const T = timeOf(p, id); return chip(nameOf(id) + ' \u00b7 ' + hour(T.rs) + '\u2013' + hour(T.re), ids.indexOf(id) >= 0, () => { const x = ids.indexOf(id) >= 0 ? ids.filter((y) => y !== id) : ids.concat([id]); ol = { ids: x, kind: ol.kind === 'add' ? null : ol.kind }; renderOl(); }); })));
+    const whoChips = el('div', { className: 'chips', id: 'olWho' }, ...crew.map((id) => { const T = timeOf(p, id); return nameChip(nameOf(id) + ' \u00b7 ' + hour(T.rs) + '\u2013' + hour(T.re), ids.indexOf(id) >= 0, () => { const x = ids.indexOf(id) >= 0 ? ids.filter((y) => y !== id) : ids.concat([id]); ol = { ids: x, kind: ol.kind === 'add' ? null : ol.kind }; renderOl(); }, '', nameOf(id)); }));
+    kids.push(el('p', { className: 'au-lbl', textContent: 'Who? Pick one or more' }), findIn('olWho', whoChips, { multi: true }), whoChips);
     let note = 'Pick who it is.';
     if (ids.length) {
       const Ts = ids.map((id) => timeOf(p, id)), many = ids.length > 1, who = whoText(ids), T = Ts[0];
@@ -1166,8 +1166,8 @@
     }
     const others = state.people.filter((x) => p.working.indexOf(x.id) < 0).sort(byName);
     if (others.length) {
-      kids.push(el('p', { className: 'au-lbl', textContent: 'Someone extra coming in?' }),
-        el('div', { className: 'chips' }, ...others.map((x) => chip(nameOf(x.id), ol.add === x.id, () => { const T = timeFor(p, x.id, x, S()); ol = { ids: [], add: x.id, kind: 'add', s: T.rs, h: T.rh }; renderOl(); }, 'small'))));
+      const extraChips = el('div', { className: 'chips' }, ...others.map((x) => nameChip(nameOf(x.id), ol.add === x.id, () => { const T = timeFor(p, x.id, x, S()); ol = { ids: [], add: x.id, kind: 'add', s: T.rs, h: T.rh }; renderOl(); }, 'small')));
+      kids.push(el('p', { className: 'au-lbl', textContent: 'Someone extra coming in?' }), findIn('olExtra', extraChips), extraChips);
       if (ol.kind === 'add') {
         const name = nameOf(ol.add);
         kids.push(el('div', { className: 'trow tp-row ol-time' }, el('span', { textContent: name + ' comes in' }),
@@ -1869,6 +1869,7 @@
     offline: '<path d="M3 9a14 14 0 0 1 4.3-2.7M10.4 5.1A14 14 0 0 1 21 9"/><path d="M6 12.6a9 9 0 0 1 3-1.8M14.2 10.5A9 9 0 0 1 18 12.6"/><path d="M9 16.1a4.4 4.4 0 0 1 6 0"/><path d="M12 19.6v.01"/><path d="M4 4l16 16"/>',
     send: '<path d="M20.5 3.5L10 14"/><path d="M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z"/>',
     copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/>',
     tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.3-3.3a5.5 5.5 0 0 1-7.3 7.3l-6.4 6.4a2 2 0 0 1-2.8-2.8l6.4-6.4a5.5 5.5 0 0 1 7.3-7.3z"/>',
   };
   const svg = (k) => '<svg viewBox="0 0 24 24">' + ICO[k] + '</svg>';
@@ -1913,6 +1914,45 @@
   }
 
   function chip(text, on, fn, cls) { const b = el('button', { className: 'chip' + (cls ? ' ' + cls : ''), type: 'button', textContent: text }); b.setAttribute('aria-pressed', String(!!on)); b.onclick = fn; return b; }
+
+  /* Name search (Luis, Dec 28: "a little icon that let her click on it to search with the keyboard their names like a search bar"):
+     a magnifier chip at the start of a list of names; a tap opens a search field that hides every name that doesn't match. The
+     words stay through redraws; after she picks someone in a list where she picks several, the field empties and keeps the
+     keyboard up for the next name. Lists: who works (Tomorrow page), Out or late, Copy a past day, the Team page. */
+  const finds = {}; // list key -> { open, q, again }
+  const plain = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function nameChip(text, on, fn, cls, name) { const b = chip(text, on, fn, cls); b.dataset.name = plain(name || text); return b; }
+  function findIn(key, list, opt) {
+    const o = opt || {}, st = finds[key] || (finds[key] = { open: false, q: '' });
+    const items = () => [...list.children].filter((c) => c.dataset && c.dataset.name != null);
+    const others = () => [...list.children].filter((c) => c.dataset && c.dataset.name == null && !c.classList.contains('find-chip'));
+    const none = el('p', { className: 'note find-none', hidden: true });
+    const paint = () => {
+      const q = plain(st.q), all = items();
+      let n = 0;
+      all.forEach((c) => { const hit = !q || c.dataset.name.split(/\s+/).some((w) => w.startsWith(q)) || c.dataset.name.includes(q); c.hidden = !hit; if (hit) n++; });
+      others().forEach((c) => { c.hidden = !!q; });
+      none.hidden = !q || n > 0; none.textContent = 'No one called \u201c' + st.q.trim() + '\u201d.';
+      if (o.count) o.count(q ? n : null, all.length);
+    };
+    const field = el('input', { type: 'search', className: 'find-in', value: st.q, placeholder: o.hint || 'Search names', autocomplete: 'off' });
+    field.setAttribute('aria-label', o.hint || 'Search names'); field.setAttribute('enterkeyhint', 'search');
+    field.setAttribute('autocorrect', 'off'); field.setAttribute('autocapitalize', 'off'); field.spellcheck = false;
+    field.oninput = () => { st.q = field.value; paint(); };
+    field.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const hit = items().filter((c) => !c.hidden); if (hit.length === 1) hit[0].click(); else field.blur(); } };
+    const close = el('button', { className: 'find-x', type: 'button', textContent: 'Done' });
+    close.onclick = () => { st.open = false; st.q = ''; bar.hidden = true; open.hidden = false; paint(); };
+    const bar = el('div', { className: 'find', hidden: !st.open }, icon('search', 'find-ic'), field, close);
+    const open = el('button', { className: 'chip small find-chip', type: 'button', hidden: st.open });
+    open.innerHTML = svg('search'); open.setAttribute('aria-label', o.hint || 'Search names');
+    open.onclick = () => { st.open = true; bar.hidden = false; open.hidden = true; field.focus(); };
+    list.prepend(open);
+    // a pick from a searched list: empty the field; keep the keyboard up where she picks several
+    items().forEach((c) => { const f = c.onclick; c.onclick = (e) => { if (st.q) { st.q = ''; st.again = !!o.multi; } return f && f.call(c, e); }; });
+    paint();
+    if (st.open && st.again) { st.again = false; setTimeout(() => field.focus(), 0); field.focus(); }
+    return el('div', { className: 'find-wrap' }, bar, none);
+  }
   function toggle(list, v) { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); }
   /* ---------- time picker (Luis asked): one sheet for every shift time ----------
      Used for the shift's hours (Settings), each person's usual time (Team card, Developer), each person and "Everyone" on the
@@ -2297,9 +2337,10 @@
       return;
     }
     const people = state.people.slice().sort((a, b) => a.name.localeCompare(b.name));
-    const chips = el('div', { className: 'chips' }, ...people.map((x) => chip(nameOf(x.id), p.working.indexOf(x.id) >= 0, () => adjust((q) => toggle(q.working, x.id))))); // a made board is kept
+    const chips = el('div', { className: 'chips' }, ...people.map((x) => nameChip(nameOf(x.id), p.working.indexOf(x.id) >= 0, () => adjust((q) => toggle(q.working, x.id))))); // a made board is kept
     const every = crewOf(p).length === state.people.length;
     if (!every) chips.append(chip('Everyone', false, () => { const q = plan(); q.working = state.people.map((x) => x.id); changed(); }, 'small ghosty'));
+    const find = findIn('working', chips, { multi: true });
     // how many spots this crew covers (Luis asked: not every day has 20 people); the board fills them top to bottom
     const sp0 = spans(p)[0], firsts = slots(p).filter((s) => !s.n && openAt(p, s, sp0 ? sp0.s : S().shiftStart)).length, n = crewOf(p).length;
     const cover = !n ? '' : n < firsts ? ' · enough for ' + n + ' of ' + firsts + ' spots' : ' · enough for every spot';
@@ -2307,7 +2348,7 @@
     const pick = fresh.length ? el('button', { className: 'mini', type: 'button', textContent: 'Pick levels' }) : null;
     if (pick) pick.onclick = () => go('team');
     const leads = leadLine(p);
-    box.replaceChildren(el('div', { className: 'au-box' }, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover),
+    box.replaceChildren(el('div', { className: 'au-box' }, find, chips, el('p', { className: 'count' }, el('b', { textContent: n + ' working' }), cover),
       ...(leads ? [el('p', { className: 'note lead-line', textContent: leads })] : []),
       ...(fresh.length ? [el('p', { className: 'note pick-note', textContent: 'No levels picked yet for ' + names + ': they count as OK on every spot.' }), pick] : []), copyBtn(),
       ...(dayUsed(p) ? [clearBtn()] : [])));
@@ -2770,9 +2811,13 @@
         usualButton(per, S(), () => { save(); renderShift(); renderTeam(); }));
       const d = el('details', { className: 'card pcard', open: openCards.has(per.id) }, el('summary', {}, title, tagEl, usual), pickNote, grid, times, prof, el('div', { className: 'prow' }, name, del));
       d.ontoggle = () => { if (d.open) openCards.add(per.id); else openCards.delete(per.id); };
+      d.dataset.name = plain(nameOf(per.id));
       return d;
     });
-    $('people').replaceChildren(...(cards.length ? [el('p', { className: 'note', textContent: cards.length + ' people' }), ...cards] : [el('p', { className: 'note', textContent: 'No one yet. Add names above, or try Test shift on the home page.' })]));
+    if (!cards.length) { $('people').replaceChildren(el('p', { className: 'note', textContent: 'No one yet. Add names above, or try Test shift on the home page.' })); return; }
+    const count = el('p', { className: 'note', textContent: cards.length + ' people' }), list = el('div', { className: 'team-list' }, ...cards);
+    const find = findIn('team', list, { hint: 'Search the team', count: (n, all) => { count.textContent = n == null ? all + ' people' : n + ' of ' + all + ' people'; } });
+    $('people').replaceChildren(count, find, list);
   }
 
   /* ---------- Developer page: Luis only (the server answers the lead's code with 401 on /api/shift/dev/*) ----------
@@ -3335,6 +3380,7 @@
     return { from: d, rows, gone: p ? p.working.length - rows.length : 0 };
   }
   function openCopy() {
+    delete finds.copy;
     cp = Object.assign({ target: date }, copyFrom(addDays(date, -7)));
     go('copy');
   }
@@ -3366,14 +3412,15 @@
     }
     // who works: the same chips as the Tomorrow page; someone added here starts at their usual times
     const ids = cp.rows.map((r) => r.id);
-    const chips = el('div', { className: 'chips' }, ...state.people.slice().sort(byName).map((x) => chip(nameOf(x.id), ids.indexOf(x.id) >= 0, () => {
+    const chips = el('div', { className: 'chips' }, ...state.people.slice().sort(byName).map((x) => nameChip(nameOf(x.id), ids.indexOf(x.id) >= 0, () => {
       const i = cp.rows.findIndex((r) => r.id === x.id);
       if (i >= 0) cp.rows.splice(i, 1);
       else { const t = timeFor(blank(), x.id, x, S()); cp.rows.push({ id: x.id, s: t.rs, h: t.rh }); }
       renderCopy();
     })));
     const lead = el('p', { className: 'note', textContent: 'From ' + dayName(cp.from) + '. Nothing changes until you tap Save.' });
-    out.push(el('p', { className: 'au-lbl', textContent: 'Who is working' }), el('div', { className: 'au-box' }, lead, chips,
+    const cpFind = findIn('copy', chips, { multi: true });
+    out.push(el('p', { className: 'au-lbl', textContent: 'Who is working' }), el('div', { className: 'au-box' }, lead, cpFind, chips,
       el('p', { className: 'count' }, el('b', { textContent: cp.rows.length + ' working' }), cp.gone ? ' \u00b7 ' + cp.gone + (cp.gone === 1 ? ' person' : ' people') + ' from that day ' + (cp.gone === 1 ? 'is' : 'are') + ' no longer on the team' : '')));
     const rows = cp.rows.slice().sort((a, b) => a.s - b.s || nameOf(a.id).localeCompare(nameOf(b.id)));
     out.push(el('p', { className: 'au-lbl', textContent: 'When they come in' }), el('div', { className: 'au-box' }, ...rows.map((r) => {

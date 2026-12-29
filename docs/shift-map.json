@@ -1,5 +1,5 @@
 {
- "made": "2026-12-28T06:58:13.769Z",
+ "made": "2026-12-29T05:42:10.642Z",
  "file": "shift.js",
  "layers": [
   {
@@ -11,6 +11,7 @@
      "id": "S01",
      "name": "Page shell and views",
      "what": "shift.html views (#v-home, #v-shift, #v-board, #v-team, #v-after, #v-settings, #v-study, #v-dev) and the sheets.",
+     "lab": false,
      "code": [],
      "ids": [
       "v-home",
@@ -35,6 +36,7 @@
      "id": "S02",
      "name": "Page changes and back",
      "what": "iOS push/pop between pages, Back buttons, Back to HOME.",
+     "lab": false,
      "code": [
       {
        "fn": "navTo",
@@ -138,6 +140,7 @@
      "id": "S03",
      "name": "Home screen",
      "what": "Greeting, the four cards, the right-now card, the three tiles.",
+     "lab": false,
      "code": [
       {
        "fn": "render",
@@ -213,6 +216,7 @@
      "id": "S04",
      "name": "Building blocks",
      "what": "el, chip, icons, toasts, time text helpers.",
+     "lab": false,
      "code": [
       {
        "fn": "$",
@@ -392,6 +396,7 @@
      "id": "S05",
      "name": "Rules data and defaults",
      "what": "DEF_CONFIG (spots, seats, optional seats, weights) and DEFAULTS (settings); checked and applied.",
+     "lab": false,
      "code": [
       {
        "fn": "mergeConfig",
@@ -418,6 +423,7 @@
      "id": "S06",
      "name": "Document and day plans",
      "what": "norm (loads and upgrades a saved document), blank/fixPlan/plan/peek (one day), people and levels.",
+     "lab": false,
      "code": [
       {
        "fn": "norm",
@@ -508,6 +514,7 @@
      "id": "S07",
      "name": "Shift times",
      "what": "Each person's time that day (timeFor/timeOf) and freezing times on made boards.",
+     "lab": false,
      "code": [
       {
        "fn": "timeFor",
@@ -545,6 +552,7 @@
      "id": "S08",
      "name": "Server calls and saving",
      "what": "call, save (debounced), push, open, the phone copy (cache), sign-in.",
+     "lab": false,
      "code": [
       {
        "fn": "call",
@@ -603,6 +611,7 @@
      "id": "S09",
      "name": "Two phones at once",
      "what": "Three-way merge of the document, the day plans and the team (names are never lost).",
+     "lab": false,
      "code": [
       {
        "fn": "takeServer",
@@ -629,6 +638,7 @@
      "id": "S10",
      "name": "Offline and updates",
      "what": "Offline pill and retries, reload after a new version, the test copy switch (LAB).",
+     "lab": false,
      "code": [
       {
        "fn": "offPill",
@@ -684,10 +694,11 @@
      "id": "S11",
      "name": "Routes and code check",
      "what": "Static files, the Shift Board code (shiftGate), /api/shift and /api/shift-lab.",
+     "lab": false,
      "code": [
       {
        "fn": "function shiftGate",
-       "at": "server.js:307"
+       "at": "server.js:308"
       },
       {
        "fn": "'/shift-lab'",
@@ -695,7 +706,7 @@
       },
       {
        "fn": "urlPath.startsWith('/api/shift-lab/')",
-       "at": "server.js:339"
+       "at": "server.js:340"
       },
       {
        "fn": "urlPath === '/api/shift/state'",
@@ -710,6 +721,7 @@
      "id": "S12",
      "name": "Stores and safety copies",
      "what": "shift.json (and shift-lab.json for the test copy), undo history, backups.",
+     "lab": false,
      "code": [
       {
        "fn": "class ShiftStore",
@@ -728,6 +740,7 @@
      "id": "S13",
      "name": "Requests, opens, plug (server)",
      "what": "Ask Luis store, last-opened log, Briturn plug.",
+     "lab": false,
      "code": [
       {
        "fn": "class RequestStore",
@@ -757,6 +770,7 @@
      "id": "S14",
      "name": "Seats and rotations",
      "what": "slots (seats, optional seats, ranks), spans (rotations, her rotation times), seat changes for a day.",
+     "lab": false,
      "code": [
       {
        "fn": "slots",
@@ -787,6 +801,7 @@
      "id": "S15",
      "name": "Filling one rotation",
      "what": "buildRound: best total fit, the lead, Training (3rd Machine and Blender rules), keeping a board after a change.",
+     "lab": false,
      "code": [
       {
        "fn": "hungarian",
@@ -821,6 +836,7 @@
      "id": "S16",
      "name": "The day and lunches",
      "what": "timeline (hand-offs as people come and go), lunch planning and team clashes, making a board.",
+     "lab": false,
      "code": [
       {
        "fn": "timeline",
@@ -879,6 +895,7 @@
      "id": "S17",
      "name": "Keeping a made board",
      "what": "keepFill/adjust/keepMade: a change moves as few people as it can.",
+     "lab": false,
      "code": [
       {
        "fn": "keepFill",
@@ -905,6 +922,7 @@
      "id": "S18",
      "name": "Coverage and warnings",
      "what": "expected seats for the crew size, warnings, gaps, extras and who learns.",
+     "lab": false,
      "code": [
       {
        "fn": "expected",
@@ -954,6 +972,7 @@
      "id": "T01",
      "name": "Pick someone / trade places",
      "what": "A spot's list on the Board page. Picking someone trades places: the one who had the spot takes theirs, or an open spot they can work; never dropped while a spot they can work is open. A pick that causes a problem opens the fix sheet (OK, do it / Only move).",
+     "lab": false,
      "code": [
       {
        "fn": "applyPick",
@@ -1019,6 +1038,7 @@
      "id": "T02",
      "name": "Fill the rest",
      "what": "Her picks stay; everyone else in that rotation is placed again.",
+     "lab": false,
      "code": [
       {
        "fn": "fillRest",
@@ -1033,6 +1053,7 @@
      "id": "T03",
      "name": "Board page",
      "what": "Rotation tabs, the spot lists, extras and learning, lunches, Shuffle again.",
+     "lab": false,
      "code": [
       {
        "fn": "renderResult",
@@ -1101,6 +1122,7 @@
      "id": "T04",
      "name": "Someone out or late",
      "what": "Not coming, later, leaving early, someone extra.",
+     "lab": false,
      "code": [
       {
        "fn": "olButton",
@@ -1184,6 +1206,7 @@
      "id": "T05",
      "name": "Spot closed or rush",
      "what": "A spot closed, or one more for a while, for one day.",
+     "lab": false,
      "code": [
       {
        "fn": "scButton",
@@ -1280,6 +1303,7 @@
      "id": "T06",
      "name": "Rotation times",
      "what": "Edit times: every rotation's start and end, Split, Remove.",
+     "lab": false,
      "code": [
       {
        "fn": "openRt",
@@ -1336,6 +1360,7 @@
      "id": "T07",
      "name": "Change card and Undo",
      "what": "After a change: who moved, Show all, Undo, OK, Send the new pictures.",
+     "lab": false,
      "code": [
       {
        "fn": "changeCard",
@@ -1379,6 +1404,7 @@
      "id": "T08",
      "name": "Coverage box",
      "what": "Spots open part of the day, with Move suggestions.",
+     "lab": false,
      "code": [
       {
        "fn": "coverageBox",
@@ -1416,6 +1442,7 @@
      "id": "T09",
      "name": "Check a time",
      "what": "A time that overlaps nobody (6 PM for 6 AM), with a one-tap fix.",
+     "lab": false,
      "code": [
       {
        "fn": "oddTimes",
@@ -1440,6 +1467,7 @@
      "id": "T10",
      "name": "Time picker",
      "what": "From/To, the start and end bar, Favorites, Quick picks, her shift lead shifts (Edit).",
+     "lab": false,
      "code": [
       {
        "fn": "timeButton",
@@ -1584,6 +1612,7 @@
      "id": "T11",
      "name": "Tomorrow page (who works)",
      "what": "Day chips, who is working, Everyone, times, Safe/Training, who leads, Clear this day.",
+     "lab": false,
      "code": [
       {
        "fn": "renderSetup",
@@ -1678,6 +1707,7 @@
      "id": "T12",
      "name": "Copy a past day",
      "what": "Start a day from an earlier one, edit, Save.",
+     "lab": false,
      "code": [
       {
        "fn": "openCopy",
@@ -1741,6 +1771,7 @@
      "id": "T13",
      "name": "Pictures and Send to the crew",
      "what": "Whole-day board and Who goes where pictures, Save, share sheet.",
+     "lab": false,
      "code": [
       {
        "fn": "showPictures",
@@ -1818,6 +1849,7 @@
      "id": "T14",
      "name": "Team page",
      "what": "Add people, rename, levels per spot, usual times, Remove.",
+     "lab": false,
      "code": [
       {
        "fn": "renderTeam",
@@ -1858,6 +1890,7 @@
      "id": "T15",
      "name": "After the shift",
      "what": "Questions about spots, score changes, history.",
+     "lab": false,
      "code": [
       {
        "fn": "renderReview",
@@ -1934,6 +1967,7 @@
      "id": "T16",
      "name": "Settings page",
      "what": "Shift hours, name, rotations, people per spot, lunch, key spots.",
+     "lab": false,
      "code": [
       {
        "fn": "renderSettings",
@@ -1964,6 +1998,7 @@
      "id": "T17",
      "name": "Test shift",
      "what": "Made-up crew, never saved; Exit test.",
+     "lab": false,
      "code": [
       {
        "fn": "startTest",
@@ -1995,6 +2030,7 @@
      "id": "T18",
      "name": "Ask Luis",
      "what": "Speech-bubble button and sheet on every page.",
+     "lab": false,
      "code": [
       {
        "fn": "askWhere",
@@ -2058,6 +2094,7 @@
      "id": "T19",
      "name": "Light Off button",
      "what": "Her Briturn plug card (no plug in the test copy).",
+     "lab": false,
      "code": [
       {
        "fn": "plugCall",
@@ -2128,6 +2165,7 @@
      "id": "T20",
      "name": "Study",
      "what": "Brewista 101 & Scoops Test (shift-study.html) and study links.",
+     "lab": false,
      "code": [
       {
        "fn": "renderStudy",
@@ -2154,6 +2192,7 @@
      "id": "T21",
      "name": "What's new card",
      "what": "Once per update, Shift Board entries only (whatsnew.js).",
+     "lab": false,
      "code": [
       {
        "fn": "window.whatsNew && !stash",
@@ -2170,6 +2209,7 @@
      "id": "T22",
      "name": "Last opened (sent quietly)",
      "what": "Queues each visit and sends it; only Luis sees the list.",
+     "lab": false,
      "code": [
       {
        "fn": "seen",
@@ -2195,6 +2235,35 @@
      "ids": [],
      "files": [],
      "buttons": []
+    },
+    {
+     "id": "T23",
+     "name": "Name search (test copy only)",
+     "what": "The magnifier chip and search field on lists of names: who works (Tomorrow), Out or late, Copy a past day, the Team page. Used by T11, T04, T12 and T14.",
+     "lab": true,
+     "code": [
+      {
+       "fn": "findIn",
+       "at": "shift-lab.js:1925-1955"
+      },
+      {
+       "fn": "nameChip",
+       "at": "shift-lab.js:1924"
+      },
+      {
+       "fn": "plain",
+       "at": "shift-lab.js:1923"
+      },
+      {
+       "fn": "const finds = {}",
+       "at": "shift-lab.js:1922"
+      }
+     ],
+     "ids": [],
+     "files": [
+      "shift-lab.css (.find, .find-chip)"
+     ],
+     "buttons": []
     }
    ]
   },
@@ -2207,6 +2276,7 @@
      "id": "D01",
      "name": "Developer page frame",
      "what": "Draft with Save/Discard, sections, Save keeps a copy, Undo.",
+     "lab": false,
      "code": [
       {
        "fn": "newDraft",
@@ -2284,6 +2354,7 @@
      "id": "D02",
      "name": "Developer sections",
      "what": "Team and scores, who leads, spots, spot types, lunch, rotations, weights, review, study links, test day, last opened, history, raw data.",
+     "lab": false,
      "code": [
       {
        "fn": "devTeam",

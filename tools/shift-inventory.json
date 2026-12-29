@@ -856,5 +856,33 @@
   "label": "Done · #tpDone",
   "fn": "(page html)",
   "seg": "T10"
+ },
+ {
+  "kind": "chip",
+  "label": "text",
+  "fn": "nameChip",
+  "seg": "T23",
+  "lab": true
+ },
+ {
+  "kind": "chip",
+  "label": "text",
+  "fn": "nameChip",
+  "seg": "T23",
+  "lab": true
+ },
+ {
+  "kind": "button",
+  "label": "Done",
+  "fn": "findIn",
+  "seg": "T23",
+  "lab": true
+ },
+ {
+  "kind": "button",
+  "label": "o.hint || 'Search names'",
+  "fn": "findIn",
+  "seg": "T23",
+  "lab": true
  }
 ]

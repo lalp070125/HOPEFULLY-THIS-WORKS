@@ -1,6 +1,6 @@
 # Shift Board map
 
-The source of truth for Shift Board's code (Luis asked, Dec 28: change only the layer and segment a request is about, never remake things). Built by `node tools/shift-map.js --write` from `tools/shift-segments.js`; line numbers are from shift.js when it was built (12/27/2026, 10:58:13 PM Pacific).
+The source of truth for Shift Board's code (Luis asked, Dec 28: change only the layer and segment a request is about, never remake things). Built by `node tools/shift-map.js --write` from `tools/shift-segments.js`; line numbers are from shift.js when it was built (12/28/2026, 9:42:10 PM Pacific).
 
 ## How to change Shift Board
 
@@ -235,9 +235,9 @@ Static files, the Shift Board code (shiftGate), /api/shift and /api/shift-lab.
 
 | Code | Where |
 | --- | --- |
-| `function shiftGate` | server.js:307 |
+| `function shiftGate` | server.js:308 |
 | `'/shift-lab'` | server.js:64 |
-| `urlPath.startsWith('/api/shift-lab/')` | server.js:339 |
+| `urlPath.startsWith('/api/shift-lab/')` | server.js:340 |
 | `urlPath === '/api/shift/state'` | routes/shift.js:26 |
 
 ### S12 Stores and safety copies
@@ -672,6 +672,19 @@ Queues each visit and sends it; only Luis sees the list.
 | `deviceKind` | shift.js:3531-3539 |
 | `visitStart` | shift.js:3540-3548 |
 | `sendOpens` | shift.js:3550-3559 |
+
+### T23 Name search (test copy only)
+
+The magnifier chip and search field on lists of names: who works (Tomorrow), Out or late, Copy a past day, the Team page. Used by T11, T04, T12 and T14.
+
+| Code | Where |
+| --- | --- |
+| `findIn` | shift-lab.js:1925-1955 |
+| `nameChip` | shift-lab.js:1924 |
+| `plain` | shift-lab.js:1923 |
+| `const finds = {}` | shift-lab.js:1922 |
+
+Files: `shift-lab.css (.find, .find-chip)`
 
 ## L7 Developer page (Luis only)
 

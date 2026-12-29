@@ -1,4 +1,5 @@
 [
+  { "v": 160, "title": "Name search in the test copy", "text": "In the test copy of her shift planner, every list of names she adds people from now has a search icon, so she can type a name instead of scrolling; her live board is unchanged until you say to switch." },
   { "v": 159, "title": "A safe test copy and a code map", "text": "Her shift planner now has a test copy with its own saved data, where changes are tried first, and a map that splits its code into layers so each change touches only its own part; her board is unchanged." },
   { "v": 158, "title": "Rotation times and swaps", "text": "On Shift Board every rotation's start and end can be picked in Edit times, a changed board no longer adds short leftover rotations, and when you pick someone for a spot, the person who had it moves to an open spot they can work instead of coming off the board." },
   { "v": 157, "title": "Extra Blender and DR spots", "text": "On Shift Board Blender has a 2nd spot, and the 2nd drink runner spot works the same way: both are filled only when there are extra people, and never show as open when empty." },

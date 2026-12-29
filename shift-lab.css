@@ -560,3 +560,16 @@ p.dv-bad { white-space: pre-line; color: var(--warn); font-size: 14px; margin: 4
 
 /* test copy marker (/shift-lab only: the class is added by shift-lab.js when the page is the test copy) */
 .lab-pill { position: fixed; z-index: 70; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: #ff9f0a; color: #1a1300; font-size: 12px; font-weight: 700; pointer-events: none; }
+
+/* Name search (Luis, Dec 28): a magnifier chip at the start of a list of names opens a search field */
+.find-chip { display: inline-grid; place-items: center; width: 44px; min-height: 38px; padding: 0; color: var(--lav); }
+.find-chip svg, .find-ic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.find-chip[hidden], .find[hidden] { display: none; }
+.find { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 4px 0 12px; border-radius: 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(185,168,255,0.35); }
+.find-ic { flex: none; display: grid; color: var(--lav); }
+.find .find-in { flex: 1; background: transparent; border: 0; padding: 11px 0; border-radius: 0; outline: none; -webkit-appearance: none; appearance: none; }
+.find .find-in::-webkit-search-cancel-button { -webkit-appearance: none; }
+.find-x { flex: none; min-height: 44px; padding: 0 12px; font-size: 15px; font-weight: 600; color: var(--lav); background: transparent; touch-action: manipulation; }
+.find-none { margin: 0 0 8px; }
+.team-list > .find-chip { margin-bottom: 10px; }
+.team-list > [hidden] { display: none; }
